@@ -46,3 +46,12 @@
   server/Bridge versions (ADR 0013). Major mismatch blocks the call; minor/patch mismatch
   only surfaces as a warning (`bridgeState.versionStatus` in describe_project, or result
   text elsewhere). Not a persistent handshake — every check is its own bodyless connection.
+- **Commit**: one per successful read-write `run_lua` call (not per write inside it); the
+  atomic unit of change and of undo. A failed call is rolled back on its own and never
+  counts. Avoid "transaction" or "batch" — there is no open batch spanning calls.
+- **Commit count**: how many live Commits this Session holds; resets at Start. Owned by the
+  bridge, not the agent. Cross-checked against FH's own remaining-commit count.
+- **Undo** (issue #164): step back the Session's last N Commits, N defaults to 1, capped at
+  the Commit count so it never reaches changes from before the Session. Distinct from **FH
+  auto-undo** above. Edits made in FH's own UI can't interleave: the Bridge holds FH's main
+  window locked for the whole plugin load.
