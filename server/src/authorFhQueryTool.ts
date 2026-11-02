@@ -60,7 +60,11 @@ Use it when the user wants a reusable list or report they will run again (e.g. "
 
 After it saves, tell the user the file's path and that it is not installed yet. They can double-click it, or use Manage Queries -> Import in FH's Query Window. Only if they explicitly ask you to install it for them, call install_fh_query with the path this tool returned. Do not call install_fh_query on your own.
 
-Columns: one entry per column, with heading and expression. An expression is either a tag path (INDI, INDI.BIRT.DATE:COMPACT, INDI.BIRT[preferred].PLAC, INDI.NAME[2]) or starts with "=" for a function (=RecordId(), =LifeDates(,STD), =HasFlag(,"Living")). Make the first column the bare record tag (INDI for individuals). sort: "asc"/"desc" on the column(s) to order by. columnType "hidden" for sort-only keys.
+Columns: one entry per column, with heading and expression. Make the first column the bare record tag (INDI for individuals): it already shows the person's name, so do not add a second name column. sort: "asc"/"desc" on any column to order by (several are applied in column order); columnType "hidden" for a sort-only key.
+
+Expressions: look things up BEFORE writing them, never guess and never probe with run_lua.
+- Tag paths and :QUALIFIERs (INDI.BIRT.DATE:COMPACT, INDI.BIRT[preferred].PLAC, INDI.NAME[2], INDI.NAME:SURNAME): search_gedcom_knowledge for "date qualifiers", "name qualifiers" and "data references" lists them. Prefer a qualifier over a function when one exists: age at death is INDI.DEAT.DATE:AGE_AT, not an AgeAt() call.
+- Functions start with "=" (=RecordId(), =LifeDates(,STD), =HasFlag(,"Living")): get the exact signature with search_fh_help or grep_fh_help (pattern "Function Name:\\s*FactName"). Inside a function argument a tag address is wrapped in %...% (=FactName(%FACT%)), and an empty argument means the current row.
 
 Filters (all must match, or any if ungroupedFilters is "or"):
 - GEN: expression + operator (= > >= < <= begins ends contains null null/empty exists true is) + value. Negate with inverse: true, never with a made-up operator. value is TYPE,payload: TEXT,"x"  NUMBER,0  ENUM,"M"  BOOL,True  DATE,"1874". description is optional; one is generated if you omit it.
@@ -71,7 +75,7 @@ Filters (all must match, or any if ungroupedFilters is "or"):
 
 DATE values must be a bare year (DATE,"1874") or upper-case GEDCOM style (DATE,"1 JAN 1874"). Mixed case such as "1 Jan 1874" silently returns no rows, so this tool upper-cases the value for you. For "born between X and Y" use =EstimatedBirthDate(,LATEST,2) and =EstimatedBirthDate(,EARLIEST,2) rather than INDI.BIRT.DATE: they include people with no recorded birth whose date can be inferred from relatives.
 
-The expression text is NOT checked here, only the structure. Before using a function you are unsure of, look up its exact signature with search_fh_help or grep_fh_help (never probe it live with run_lua), since a wrong expression produces a query that loads but shows blanks or nothing.
+The expression text is NOT checked here, only the structure, and a wrong expression produces a query that loads but shows blanks or nothing.
 
 Never overwrites: if a file of that name is already in Downloads the new one is saved as "<Name> V2", then "V3".`;
 

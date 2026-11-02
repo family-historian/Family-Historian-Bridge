@@ -151,6 +151,27 @@ describe("handleAuthorFhQuery", () => {
 });
 
 describe("AUTHOR_FH_QUERY_DESCRIPTION", () => {
+  // Found by giving a fresh agent only this description and the corpora: it guessed
+  // =AgeAt(,INDI.DEAT.DATE) because nothing pointed it at date qualifiers.
+  it("points at the corpora for tags, qualifiers and function signatures", () => {
+    expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/search_gedcom_knowledge/);
+    expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/date qualifiers/i);
+    expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/grep_fh_help/);
+  });
+
+  it("prefers a qualifier over a function, using age at death as the example", () => {
+    expect(AUTHOR_FH_QUERY_DESCRIPTION).toContain("INDI.DEAT.DATE:AGE_AT");
+  });
+
+  it("explains how tag addresses and empty arguments work inside a function", () => {
+    expect(AUTHOR_FH_QUERY_DESCRIPTION).toContain("%FACT%");
+    expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/empty argument/i);
+  });
+
+  it("says the bare record column already shows the name", () => {
+    expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/already shows the (person's )?name/i);
+  });
+
   it("steers Claude on the points that cause bad files", () => {
     expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/upper-?case/i);
     expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/EstimatedBirthDate/);
