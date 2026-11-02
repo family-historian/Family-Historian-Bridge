@@ -26,11 +26,21 @@ export const READ_ONLY_FH_GLOBALS: readonly string[] = [
   "fhGetRecordLinks",
 ];
 
+// fhUtils methods the sandbox's fhu proxy withholds: the ones that write tree data, plus the
+// ones that open a dialog or touch the disk. Copy of FHU_WRITE_METHOD_NAMES and the keys of
+// FHU_UNSUPPORTED_REASONS in bridge/sandbox.lua; the test checks them. Every other fhu method
+// is available, as it is there. stripCommas is refused only with its prompt arguments.
+export const FHU_REFUSED_METHODS: readonly string[] = [
+  "addFamilyAsChild", "addFamilyAsSpouse", "addWitness", "createFact", "createFamilyAsChild",
+  "createFamilyAsSpouse", "createIndi", "createUpdateFact", "createUpdateItem", "createTextFromSource",
+  "getParam", "pickIndividualPrompt", "yes", "saveOptions", "loadOptions", "resetOptions",
+];
+
 // Not in run_lua's sandbox but required of every FH plugin.
 const ALLOWED_FH = new Set([...READ_ONLY_FH_GLOBALS, "fhInitialise"]);
 
 // The sandbox's non-fh globals; os is further limited to os.date.
-const ALLOWED_LUA = new Set(["string", "table", "math", "pairs", "ipairs", "tostring", "tonumber", "pcall", "error", "type", "os"]);
+const ALLOWED_LUA = new Set(["string", "table", "math", "pairs", "ipairs", "tostring", "tonumber", "pcall", "error", "type", "os", "fhu"]);
 
 const KEYWORDS = new Set([
   "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in",
@@ -42,8 +52,13 @@ const KEYWORDS = new Set([
 const NEVER = new Set([
   "io", "debug", "package", "require", "load", "loadstring", "loadfile", "dofile", "_G", "_ENV",
   "getfenv", "setfenv", "rawget", "rawset", "setmetatable", "getmetatable", "collectgarbage",
-  "coroutine", "module", "newproxy", "fhu", "iup",
+  "coroutine", "module", "newproxy", "iup",
 ]);
+
+// The one require a folder script may make: it is how a plugin gets fhUtils, which the
+// sandbox pre-loads as `fhu`. Swapped for a marker before strings are blanked.
+const FHU_REQUIRE = /\brequire\s*(?:\(\s*(["'])fhUtils\1\s*\)|(["'])fhUtils\2)/g;
+const FHU_REQUIRE_MARKER = "__FHU_REQUIRE__";
 
 function blank(match: string): string {
   return match.replace(/[^\n]/g, " ");
@@ -54,6 +69,7 @@ function stripCommentsAndStrings(source: string): string {
   return source
     .replace(/--\[(=*)\[[\s\S]*?\]\1\]/g, blank)
     .replace(/--[^\n]*/g, blank)
+    .replace(FHU_REQUIRE, FHU_REQUIRE_MARKER)
     .replace(/\[(=*)\[[\s\S]*?\]\1\]/g, blank)
     .replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, blank);
 }
@@ -72,11 +88,27 @@ function declaredNames(code: string): Set<string> {
   return declared;
 }
 
+// True when a call's argument list, opening at `code[open]`, has more than one argument.
+function hasSecondArgument(code: string, open: number): boolean {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    const ch = code[i];
+    if ("([{".includes(ch)) depth++;
+    else if (")]}".includes(ch)) {
+      depth--;
+      if (depth === 0) return false;
+    } else if (ch === "," && depth === 1) return true;
+  }
+  return false;
+}
+
 /** Names the script uses that run_lua's Read-only sandbox does not offer, each once. */
 export function findDisallowedLuaNames(script: string): string[] {
   const code = stripCommentsAndStrings(script);
   const declared = declaredNames(code);
   const found = new Set<string>();
+  const fhuAliases = new Set(["fhu"]);
+  for (const m of code.matchAll(new RegExp(`([A-Za-z_]\\w*)\\s*=\\s*${FHU_REQUIRE_MARKER}`, "g"))) fhuAliases.add(m[1]);
   for (const match of code.matchAll(/[A-Za-z_]\w*/g)) {
     const name = match[0];
     const before = code.slice(0, match.index).trimEnd();
@@ -85,7 +117,19 @@ export function findDisallowedLuaNames(script: string): string[] {
     if (/(?<!\.)[.:]$/.test(before)) continue;
     // An assignment target or table key, not a use.
     if (/^\s*=(?!=)/.test(after)) continue;
-    if (KEYWORDS.has(name)) continue;
+    if (KEYWORDS.has(name) || name === FHU_REQUIRE_MARKER) continue;
+    if (fhuAliases.has(name)) {
+      const use = /^\s*[.:]\s*([A-Za-z_]\w*)/.exec(after);
+      if (!use) found.add(name);
+      else if (FHU_REFUSED_METHODS.includes(use[1])) found.add(`fhu.${use[1]}`);
+      else if (use[1] === "stripCommas") {
+        const open = code.indexOf("(", match.index + name.length + use[0].length);
+        if (open !== -1 && /^\s*$/.test(code.slice(match.index + name.length + use[0].length, open)) && hasSecondArgument(code, open)) {
+          found.add("fhu.stripCommas");
+        }
+      }
+      continue;
+    }
     if (name === "os") {
       if (!/^\s*\.\s*date\b/.test(after)) found.add(name);
       continue;
