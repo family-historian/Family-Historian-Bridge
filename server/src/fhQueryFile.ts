@@ -1,4 +1,4 @@
-const UTF8_BOM = "﻿";
+const UTF8_BOM = "\uFEFF";
 const CRLF = "\r\n";
 
 // FH compares FACT, ~SOUR and ~_SHAR case-sensitively in folder sets, so the tags are
@@ -345,4 +345,38 @@ export function buildQueryFile(input: QueryInput): BuildQueryFileResult {
     lines.push(`${columnsLine}}`);
   }
   return { ok: true, content: UTF8_BOM + lines.join(CRLF) };
+}
+
+// The standalone file's name line is the only place `name` appears at the top level, and FH
+// ignores it on load (the file name wins), so versioning an install only rewrites that line.
+export function setQueryFileName(content: string, name: string): string {
+  return content.replace(/^,"name":.*$/m, () => `,"name":${encode(name)}`);
+}
+
+/** Checks a `.fhqx` text is a version 6 query FH can load, returning its name or an error. */
+export function readQueryFile(content: string): { ok: true; name: string } | { ok: false; error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content.replace(/^\uFEFF/, ""));
+  } catch {
+    return { ok: false, error: "The file is not valid JSON, so it is not a Family Historian query." };
+  }
+  const query = parsed as Record<string, unknown> | null;
+  if (typeof query !== "object" || query === null || query["type"] !== "query") {
+    return { ok: false, error: 'The file is not a query: its "type" is not "query".' };
+  }
+  if (query["version"] !== 6) {
+    return { ok: false, error: 'Only version 6 queries can be installed ("version":6).' };
+  }
+  if (!(QUERY_TYPES as readonly string[]).includes(String(query["query-type"]))) {
+    return { ok: false, error: `The file's "query-type" is not one of: ${QUERY_TYPES.join(", ")}.` };
+  }
+  if (!Array.isArray(query["columns"]) || query["columns"].length === 0) {
+    return { ok: false, error: "The query has no columns." };
+  }
+  const name = query["name"];
+  if (typeof name !== "string" || name.trim() === "") {
+    return { ok: false, error: 'The query has no "name".' };
+  }
+  return { ok: true, name };
 }

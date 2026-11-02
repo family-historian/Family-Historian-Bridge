@@ -20,7 +20,8 @@ import { registerRunLuaTool } from "./runLuaTool.js";
 import { registerDescribeProjectTool } from "./describeProjectTool.js";
 import { registerAuthorFhPluginTool } from "./authorFhPluginTool.js";
 import { registerInstallFhPluginTool } from "./installFhPluginTool.js";
-import { registerCreateFhQueryTool } from "./createFhQueryTool.js";
+import { registerAuthorFhQueryTool } from "./authorFhQueryTool.js";
+import { registerInstallFhQueryTool } from "./installFhQueryTool.js";
 import { registerFhHelpTools } from "./fhHelp.js";
 import { registerCheckFhHelpUpdatesTool } from "./fhHelpUpdate.js";
 import type { FhHelpUpdateDeps } from "./fhHelpUpdate.js";
@@ -43,7 +44,8 @@ async function registeredToolNames(): Promise<string[]> {
   registerDescribeProjectTool(server);
   registerAuthorFhPluginTool(server);
   registerInstallFhPluginTool(server);
-  registerCreateFhQueryTool(server);
+  registerAuthorFhQueryTool(server);
+  registerInstallFhQueryTool(server);
 
   const fhHelpStore = { topics: [] };
   registerFhHelpTools(server, fhHelpStore);

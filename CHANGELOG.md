@@ -4,7 +4,7 @@
 
 ### Added
 
-- `create_fh_query` tool (#170): creates a Family Historian Query (`.fhqx`) in FH's `Queries\Custom` folder from structured columns and filters (general, relationship, named-list and grouped filters, prompts with pick-lists). Never overwrites: a name clash saves as `Name V2`, `V3`. Needs a running Bridge Session to find the folder.
+- `author_fh_query` and `install_fh_query` tools (#170): `author_fh_query` saves a Family Historian Query (`.fhqx`) to Downloads from structured columns and filters (general, relationship, named-list and grouped filters, prompts with pick-lists); the user double-clicks it or uses Manage Queries > Import. `install_fh_query` copies it into FH's `Queries\Custom` folder through the Bridge when the user asks. Neither overwrites: a name clash saves as `Name V2`, `V3`.
 
 ## 2.0.0
 
