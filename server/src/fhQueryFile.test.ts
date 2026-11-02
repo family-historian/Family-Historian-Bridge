@@ -79,7 +79,13 @@ describe("buildQueryFile: filters and menu groups", () => {
 });
 
 describe("buildQueryFile: generated filter descriptions", () => {
-  function descriptionOf(filter: { expression: string; operator: string; inverse?: boolean; value?: string }): string {
+  function descriptionOf(filter: {
+    expression: string;
+    operator: string;
+    inverse?: boolean;
+    value?: string;
+    prompt?: string;
+  }): string {
     const result = buildQueryFile({
       name: "Q",
       queryType: "INDI",
@@ -90,7 +96,8 @@ describe("buildQueryFile: generated filter descriptions", () => {
     if (!result.ok) {
       throw new Error(result.error);
     }
-    return result.content.match(/"description":"([^"]*)","expression"/)?.[1] ?? "";
+    const encoded = result.content.match(/"description":("(?:[^"\\]|\\.)*"),"expression"/)?.[1];
+    return encoded === undefined ? "" : (JSON.parse(encoded) as string);
   }
 
   it("summarises expression, operator and value in words when none is given", () => {
@@ -105,6 +112,12 @@ describe("buildQueryFile: generated filter descriptions", () => {
 
   it("omits the value for operators that take none", () => {
     expect(descriptionOf({ expression: "INDI.BIRT.DATE", operator: "null" })).toBe("INDI.BIRT.DATE null");
+  });
+
+  it("shows a prompt as its label in place of the value", () => {
+    expect(
+      descriptionOf({ expression: "INDI.BIRT.DATE", operator: ">", value: 'DATE,"1874"', prompt: "Year" }),
+    ).toBe('INDI.BIRT.DATE > ["Year"]');
   });
 
   it("keeps a caller-supplied description", () => {
@@ -173,6 +186,23 @@ describe("buildQueryFile: structural validation", () => {
   it("rejects a value that is not in TYPE,payload form with a known TYPE", () => {
     expect(errorFor({ filters: [genFilter({ value: "M" })] })).toMatch(/value/);
     expect(errorFor({ filters: [genFilter({ value: 'WORD,"M"' })] })).toMatch(/value/);
+  });
+
+  it("rejects a column with an empty heading or expression, naming it", () => {
+    expect(errorFor({ columns: [{ heading: " ", expression: "INDI" }] })).toMatch(/columns\[0\]\.heading/);
+    expect(errorFor({ columns: [validColumns[0], { heading: "X", expression: "" }] })).toMatch(
+      /columns\[1\]\.expression/,
+    );
+  });
+
+  it("rejects a relationship filter on a query that is not about individuals", () => {
+    expect(errorFor({ queryType: "FAM", filters: [{ type: "REL", relType: "ANC" }] })).toMatch(/INDI/);
+  });
+
+  it("rejects a named-list filter on a non-record query type", () => {
+    expect(errorFor({ queryType: "FACT", filters: [{ type: "LST", list: "Key Individuals" }] })).toMatch(
+      /record/i,
+    );
   });
 
   it("names the failing filter by position", () => {

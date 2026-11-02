@@ -43,6 +43,8 @@ export const FILTER_OPERATORS = [
 const OPERATORS_WITHOUT_VALUE: readonly string[] = ["null", "null/empty", "exists", "true"];
 const VALUE_TYPES = ["TEXT", "DATE", "NUMBER", "FLOAT", "ENUM", "BOOL", "MMDD", "SPAN", "TAGADDR", "ALL", "NO-VALUE"];
 const REL_TYPES = ["ANC", "DESC", "SPOUSE"] as const;
+// Not rows of a record: FH rejects named-list filters on these.
+const NON_RECORD_QUERY_TYPES: readonly string[] = ["FACT", "~SOUR", "~_SHAR"];
 const MAX_MENU_GROUPS = 3;
 const DEFAULT_WIDTH = 80;
 
@@ -163,7 +165,9 @@ function displayValue(value: string): string {
 
 function describeGeneralFilter(filter: GeneralFilter): string {
   const parts = [filter.expression, filter.operator];
-  if (filter.value !== undefined) {
+  if (filter.prompt !== undefined) {
+    parts.push(`["${filter.prompt}"]`);
+  } else if (filter.value !== undefined) {
     parts.push(displayValue(filter.value));
   }
   const summary = parts.join(" ");
@@ -249,26 +253,32 @@ function validateGeneralFilter(filter: GeneralFilter, path: string): string | nu
   return validatePrompt(filter, path);
 }
 
-function validateFilter(filter: QueryFilter, path: string): string | null {
+function validateFilter(filter: QueryFilter, path: string, queryType: QueryType): string | null {
   switch (filter.type) {
     case "GEN":
       return validateGeneralFilter(filter, path);
     case "REL":
+      if (queryType !== "INDI") {
+        return `${path}: relationship (REL) filters only work on INDI queries, not ${queryType}.`;
+      }
       return (REL_TYPES as readonly string[]).includes(filter.relType)
         ? validatePrompt(filter, path)
         : `${path}.relType "${filter.relType}" is not valid. Use one of: ${REL_TYPES.join(", ")}.`;
     case "LST":
+      if (NON_RECORD_QUERY_TYPES.includes(queryType)) {
+        return `${path}: named-list (LST) filters only work on record queries, not ${queryType}.`;
+      }
       return filter.list.trim() === "" ? `${path}.list must name a Named List.` : null;
     case "GRP":
-      return validateFilters(filter.filters, `${path}.filters`);
+      return validateFilters(filter.filters, `${path}.filters`, queryType);
     default:
       return `${path}.type is not a known filter type. Use GEN, REL, LST or GRP.`;
   }
 }
 
-function validateFilters(filters: QueryFilter[], path: string): string | null {
+function validateFilters(filters: QueryFilter[], path: string, queryType: QueryType): string | null {
   for (const [index, filter] of filters.entries()) {
-    const problem = validateFilter(filter, `${path}[${index}]`);
+    const problem = validateFilter(filter, `${path}[${index}]`, queryType);
     if (problem) {
       return problem;
     }
@@ -289,7 +299,15 @@ function validateQuery(input: QueryInput): string | null {
   if ((input.menuGroups?.length ?? 0) > MAX_MENU_GROUPS) {
     return `menuGroups may hold at most ${MAX_MENU_GROUPS} entries.`;
   }
-  return validateFilters(input.filters ?? [], "filters");
+  for (const [index, column] of input.columns.entries()) {
+    if (column.heading.trim() === "") {
+      return `columns[${index}].heading must not be empty.`;
+    }
+    if (column.expression.trim() === "") {
+      return `columns[${index}].expression must not be empty.`;
+    }
+  }
+  return validateFilters(input.filters ?? [], "filters", input.queryType);
 }
 
 function encodeMenuGroups(groups: string[]): string {
