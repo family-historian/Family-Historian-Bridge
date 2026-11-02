@@ -31,7 +31,7 @@ const folderSchema: z.ZodType<FolderInput> = z.lazy(() =>
     groupBy: z.array(groupByColumnSchema).optional().describe("One entry per sub-folder level, outermost first."),
     columns: z.array(columnSchema).optional().describe("Display columns. Give them and the folder shows exactly these; omit to inherit FH's default columns."),
     filters: z.array(filterSchema).optional().describe("Which records the folder shows. No prompting filters."),
-    columnSets: z.array(columnSetSchema).optional().describe("Different columns for particular group values. Needs groupBy."),
+    columnSets: z.array(columnSetSchema).optional().describe("Different columns for particular group values. Needs groupBy, or a plugin (then groupValues are the folder names its script returns)."),
     plugin: pluginSchema.describe("Lua-driven grouping, for what a query cannot group by (multi-valued tags such as OCCU)."),
     children: z.array(folderSchema).optional().describe("Sub-folders; they start from the same records as this folder."),
   }),

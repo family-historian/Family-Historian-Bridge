@@ -63,7 +63,7 @@ Shape: tagType picks the record type; every set automatically starts with an "Al
 - groupBy: one entry per sub-folder level, outermost first (country, then county). Each becomes a level of nested folders.
 - filters: which records the folder shows. Same shapes as author_fh_query (GEN, REL, LST, GRP) but no prompting filters.
 - columns: give them only when the folder should show specific display columns; omit to inherit FH's default columns, which is usually right. When given, the first column must be the bare record tag (INDI for individuals; not for FACT, ~SOUR, ~_SHAR sets).
-- columnSets: other display columns for particular group values; groupValues lists the values outermost level first. Needs groupBy.
+- columnSets: other display columns for particular group values; groupValues lists the values outermost level first. Needs groupBy or a plugin (then the values are the folder names the script returns).
 - plugin: for grouping a query cannot do (multi-valued tags such as occupations). plugin.groupByPath (e.g. "~.OCCU") generates the Lua for you; plugin.script is for your own and must define FH_GetSmartFolderData(tblRecs), read-only, no prompts, no file or program access. The script runs inside FH when the folder opens, so prefer groupByPath.
 - children: sub-folders that start from the same records.
 

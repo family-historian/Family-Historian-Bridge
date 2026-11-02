@@ -319,3 +319,32 @@ describe("buildFolderSetFile: custom script safety", () => {
     expect(result.ok).toBe(false);
   });
 });
+
+describe("buildFolderSetFile: column sets on plugin folders", () => {
+  const base = { name: "S", tagType: "INDI" as const, description: "" };
+  const person = { heading: "Individual", expression: "INDI" };
+  const jobs: FolderInput = {
+    name: "Jobs",
+    plugin: { groupByPath: "~.OCCU" },
+    columns: [person],
+    columnSets: [{ groupValues: ["farmer"], columns: [person, { heading: "Occupation", expression: "INDI.OCCU" }] }],
+  };
+
+  it("writes the column set as a child bound to the group name the script returns", () => {
+    const folder = parsed(buildFolderSetFile({ ...base, folders: [jobs] })).folders[1];
+
+    expect(folder.subtype).toBe("plugin-query");
+    expect(folder.children).toHaveLength(1);
+    expect(folder.children[0].subtype).toBe("column-set");
+    expect(folder.children[0].query.filters).toEqual([{ "filter-type": "GBY", value: "farmer" }]);
+    expect(folder.children[0].query.columns.map((c: any) => c.expression)).toEqual(["INDI", "INDI.OCCU"]);
+  });
+
+  it("still requires at least one group value", () => {
+    const result = buildFolderSetFile({
+      ...base,
+      folders: [{ ...jobs, columnSets: [{ groupValues: [], columns: [person] }] }],
+    });
+    expect(result.ok).toBe(false);
+  });
+});

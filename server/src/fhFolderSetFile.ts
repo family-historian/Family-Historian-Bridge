@@ -34,6 +34,11 @@ const ALL_FOLDER_NAMES: Record<QueryType, string> = {
 
 export type GroupByColumn = Omit<QueryColumn, "columnType">;
 
+export interface ColumnSetInput {
+  groupValues: string[];
+  columns: QueryColumn[];
+}
+
 export interface FolderInput {
   name: string;
   /** One expression per sub-folder level, outermost first. */
@@ -42,7 +47,7 @@ export interface FolderInput {
   columns?: QueryColumn[];
   filters?: QueryFilter[];
   /** Per-group column overrides; each lists the group values (outermost level first) it applies to. */
-  columnSets?: { groupValues: string[]; columns: QueryColumn[] }[];
+  columnSets?: ColumnSetInput[];
   /** A Lua-driven folder: either a generated grouping by a tag path, or the caller's own script. */
   plugin?: { groupByPath: string } | { script: string };
   children?: FolderInput[];
@@ -156,8 +161,15 @@ function hasQuery(folder: FolderInput): boolean {
   return Boolean(folder.groupBy?.length || folder.columns || folder.filters?.length || folder.columnSets?.length);
 }
 
+function encodeColumnSet(folder: FolderInput, set: ColumnSetInput, tagType: QueryType): string {
+  const gby = set.groupValues.map((value) => `{"filter-type":"GBY","value":${encode(value)}}`);
+  const columns = queryColumns({ groupBy: folder.groupBy, columns: set.columns, name: "" }, tagType);
+  return encodeFolderNode("", "column-set", encodeQuery(columns, gby, tagType), []);
+}
+
 function encodeFolder(folder: FolderInput, tagType: QueryType): string {
-  const nested = (folder.children ?? []).map((child) => encodeFolder(child, tagType));
+  const columnSets = (folder.columnSets ?? []).map((set) => encodeColumnSet(folder, set, tagType));
+  const nested = [...columnSets, ...(folder.children ?? []).map((child) => encodeFolder(child, tagType))];
   const script = pluginScript(folder);
   if (script !== undefined) {
     const query = folder.columns ? encodeQuery(folder.columns, [], tagType) : [];
@@ -168,12 +180,7 @@ function encodeFolder(folder: FolderInput, tagType: QueryType): string {
   }
   const columns = queryColumns(folder, tagType);
   const filters = (folder.filters ?? []).map(encodeFilter);
-  const columnSets = (folder.columnSets ?? []).map((set) => {
-    const gby = set.groupValues.map((value) => `{"filter-type":"GBY","value":${encode(value)}}`);
-    const setColumns = queryColumns({ groupBy: folder.groupBy, columns: set.columns, name: "" }, tagType);
-    return encodeFolderNode("", "column-set", encodeQuery(setColumns, gby, tagType), []);
-  });
-  return encodeFolderNode(folder.name, folder.columns ? "query" : "query-ex-cols", encodeQuery(columns, filters, tagType), [...columnSets, ...nested]);
+  return encodeFolderNode(folder.name, folder.columns ? "query" : "query-ex-cols", encodeQuery(columns, filters, tagType), nested);
 }
 
 // Rows that are not records, so their first column is not the record itself.
@@ -211,8 +218,8 @@ const LUA_ESCAPE_HATCHES = ["os.execute", "os.remove", "os.rename", "io.open", "
 
 function validatePlugin(folder: FolderInput, path: string): string | null {
   const plugin = folder.plugin!;
-  if (folder.groupBy?.length || folder.filters?.length || folder.columnSets?.length) {
-    return `${path}: a plugin folder is grouped by its script, so groupBy, filters and columnSets do not apply.`;
+  if (folder.groupBy?.length || folder.filters?.length) {
+    return `${path}: a plugin folder is grouped by its script, so groupBy and filters do not apply.`;
   }
   if ("script" in plugin) {
     if (!plugin.script.includes("FH_GetSmartFolderData")) {
@@ -248,8 +255,14 @@ function validateFolder(folder: FolderInput, path: string, tagType: QueryType): 
   ];
   for (const [index, set] of (folder.columnSets ?? []).entries()) {
     const setPath = `${path}.columnSets[${index}]`;
-    if (set.groupValues.length === 0 || set.groupValues.length > groupLevels) {
-      problems.push(`${setPath}.groupValues must name between 1 and ${groupLevels} group values (one per groupBy level, outermost first).`);
+    // A plugin names its own folder levels, so only a query folder can be checked against groupBy.
+    const maxValues = folder.plugin ? Infinity : groupLevels;
+    if (set.groupValues.length === 0 || set.groupValues.length > maxValues) {
+      problems.push(
+        groupLevels === 0 && !folder.plugin
+          ? `${setPath}: a column set applies to a group, so the folder needs groupBy.`
+          : `${setPath}.groupValues must name between 1 and ${folder.plugin ? "as many" : groupLevels} group values (outermost level first).`,
+      );
     }
     problems.push(validateDisplayColumns(set.columns, `${setPath}.columns`, tagType));
   }
