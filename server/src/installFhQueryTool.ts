@@ -9,7 +9,7 @@ import {
 import { textResult } from "./bridgeResponse.js";
 import { resolveFhDataFolder, type FhDataFolderDeps } from "./fhDataFolder.js";
 import { pickVersionedName, sanitizeFilenameBase } from "./fhFileNaming.js";
-import { readQueryFile, setQueryFileName } from "./fhQueryFile.js";
+import { readQueryFile, renameQueryFile } from "./fhQueryFile.js";
 import { SERVER_VERSION } from "./serverVersion.js";
 import { appendVersionNote } from "./versionCheck.js";
 
@@ -72,7 +72,7 @@ export async function handleInstallFhQuery(
   const filename = `${finalName}${EXTENSION}`;
   const fullPath = `${resolved.path}\\${filename}`;
   try {
-    await deps.writeFile(fullPath, withFhEncoding(setQueryFileName(fileContent, finalName)));
+    await deps.writeFile(fullPath, withFhEncoding(renameQueryFile(fileContent, finalName)));
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     return textResult(`Could not write the query file to ${fullPath}: ${message}`, true);

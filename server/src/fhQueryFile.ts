@@ -347,10 +347,17 @@ export function buildQueryFile(input: QueryInput): BuildQueryFileResult {
   return { ok: true, content: UTF8_BOM + lines.join(CRLF) };
 }
 
-// The standalone file's name line is the only place `name` appears at the top level, and FH
-// ignores it on load (the file name wins), so versioning an install only rewrites that line.
-export function setQueryFileName(content: string, name: string): string {
-  return content.replace(/^,"name":.*$/m, () => `,"name":${encode(name)}`);
+// FH ignores the `name` line on load (the file name wins), but a versioned copy should still
+// say which copy it is, so `name` is rewritten to match the file name. The title is only
+// followed when it was just the old name: a title the author chose is theirs to keep.
+export function renameQueryFile(content: string, newName: string): string {
+  const oldName = /^,"name":(.*)$/m.exec(content)?.[1];
+  const oldTitle = /^,"title":(.*)$/m.exec(content)?.[1];
+  let renamed = content.replace(/^,"name":.*$/m, () => `,"name":${encode(newName)}`);
+  if (oldName !== undefined && oldTitle === oldName) {
+    renamed = renamed.replace(/^,"title":.*$/m, () => `,"title":${encode(newName)}`);
+  }
+  return renamed;
 }
 
 /** Checks a `.fhqx` text is a version 6 query FH can load, returning its name or an error. */

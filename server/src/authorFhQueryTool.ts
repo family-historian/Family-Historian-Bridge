@@ -20,9 +20,9 @@ export async function handleAuthorFhQuery(
   input: QueryInput,
   deps: AuthorFhQueryDeps,
 ): Promise<CallToolResult> {
-  const built = buildQueryFile(input);
-  if (!built.ok) {
-    return textResult(built.error, true);
+  const validation = buildQueryFile(input);
+  if (!validation.ok) {
+    return textResult(validation.error, true);
   }
 
   let existingNames: string[];
@@ -33,7 +33,14 @@ export async function handleAuthorFhQuery(
     return textResult(`Could not read the Downloads folder at ${deps.downloadsFolder}: ${message}`, true);
   }
 
-  const filename = `${pickVersionedName(existingNames, sanitizeFilenameBase(input.name), EXTENSION)}${EXTENSION}`;
+  const finalName = pickVersionedName(existingNames, sanitizeFilenameBase(input.name), EXTENSION);
+  // The file name, the query name and (unless the caller chose one) the title all carry the
+  // version, so two copies are told apart in FH's list and on a printed report.
+  const built = buildQueryFile({ ...input, name: finalName, title: input.title ?? finalName });
+  if (!built.ok) {
+    return textResult(built.error, true);
+  }
+  const filename = `${finalName}${EXTENSION}`;
   const fullPath = join(deps.downloadsFolder, filename);
   try {
     await deps.writeFile(fullPath, built.content);
@@ -43,7 +50,7 @@ export async function handleAuthorFhQuery(
   }
 
   return textResult(
-    `Saved the query "${input.name}" as ${fullPath}. It is not installed in Family Historian yet.\n\nTo install it, the user can double-click the file, or in FH open the Query Window's Manage Queries dialog and click Import and choose it. Or, if they ask you to, call install_fh_query with filePath set to the path above to put it straight into FH's Queries\\Custom folder (this needs the FH Bridge running).`,
+    `Saved the query "${finalName}" as ${fullPath}. It is not installed in Family Historian yet.\n\nTo install it, the user can double-click the file, or in FH open the Query Window's Manage Queries dialog and click Import and choose it. Or, if they ask you to, call install_fh_query with filePath set to the path above to put it straight into FH's Queries\\Custom folder (this needs the FH Bridge running).`,
   );
 }
 

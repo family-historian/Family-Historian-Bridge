@@ -232,10 +232,16 @@ describe("handleInstallFhQuery: never overwrites", () => {
     expect(path).toBe(`${CUSTOM}\\Men Born 1900 V5.fhqx`);
   });
 
-  it("writes the final versioned name into the file but leaves the title alone", async () => {
+  it("writes the versioned name into the file, and into the title when the title was just the name", async () => {
     const { content } = await written(["Men Born 1900.fhqx"]);
     expect(content).toContain('"name":"Men Born 1900 V2"');
-    expect(content).toContain('"title":"Men Born 1900"');
+    expect(content).toContain('"title":"Men Born 1900 V2"');
+  });
+
+  it("leaves a title that was chosen separately from the name alone", async () => {
+    const { content } = await written(["Men Born 1900.fhqx"], authored({ title: "Men born in 1900" }));
+    expect(content).toContain('"name":"Men Born 1900 V2"');
+    expect(content).toContain('"title":"Men born in 1900"');
   });
 
   it("reports the final name so the caller can tell the user", async () => {

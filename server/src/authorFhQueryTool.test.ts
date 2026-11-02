@@ -72,7 +72,7 @@ describe("handleAuthorFhQuery", () => {
     expect(writtenPath).toBe(join(DOWNLOADS, `Men Born 1900 V3.fhqx`));
   });
 
-  it("keeps the requested name inside the file even when the download is versioned", async () => {
+  it("puts the versioned name into the file's name and default title, so copies are told apart", async () => {
     let writtenContent = "";
     await handleAuthorFhQuery(
       QUERY,
@@ -84,7 +84,24 @@ describe("handleAuthorFhQuery", () => {
       }),
     );
 
-    expect(writtenContent).toContain('"name":"Men Born 1900"');
+    expect(writtenContent).toContain('"name":"Men Born 1900 V2"');
+    expect(writtenContent).toContain('"title":"Men Born 1900 V2"');
+  });
+
+  it("leaves a title the caller chose alone when the name is versioned", async () => {
+    let writtenContent = "";
+    await handleAuthorFhQuery(
+      { ...QUERY, title: "Men born in 1900" },
+      makeDeps({
+        readdir: async () => ["Men Born 1900.fhqx"],
+        writeFile: async (_path, content) => {
+          writtenContent = content;
+        },
+      }),
+    );
+
+    expect(writtenContent).toContain('"name":"Men Born 1900 V2"');
+    expect(writtenContent).toContain('"title":"Men born in 1900"');
   });
 
   it("returns the validation message and writes nothing for an invalid query", async () => {
