@@ -6,6 +6,8 @@
 
 - `author_fh_query` and `install_fh_query` tools (#170): `author_fh_query` saves a Family Historian Query (`.fhqx`) to Downloads from structured columns and filters (general, relationship, named-list and grouped filters, prompts with pick-lists); the user double-clicks it or uses Manage Queries > Import. `install_fh_query` copies it into FH's `Queries\Custom` folder through the Bridge when the user asks. Neither overwrites: a name clash saves as `Name V2`, `V3`.
 
+- `author_fh_smart_folder` and `install_fh_smart_folder` tools (#172): `author_fh_smart_folder` saves a Family Historian Smart Folder set (`.fhsf`) to Downloads from a folder tree (group-by levels, filters, display columns, per-group column sets, nested folders, and Lua-driven grouping by tag path); `install_fh_smart_folder`, on the user's explicit request, puts it into Smart Folders\Custom via the Bridge. Neither overwrites: copies are versioned.
+
 ## 2.0.0
 
 **Major release: update the Bridge plugin and the server together.** The server refuses to run scripts against a Bridge whose major version differs. Install the 2.0.0 `AI_Connector.fh_lua` and the 2.0.0 `.mcpb`, then reload the plugin in FH (Tools -> Plugins; FH does not hot-reload an open plugin) and click Start.

@@ -54,7 +54,7 @@ export interface QueryColumn {
   width?: number;
   sort?: "asc" | "desc";
   align?: "left" | "centre" | "right";
-  columnType?: "normal" | "hidden" | "buddy";
+  columnType?: "normal" | "hidden" | "buddy" | "group-by";
 }
 
 export interface ListValue {
@@ -124,15 +124,15 @@ export type BuildQueryFileResult = { ok: true; content: string } | { ok: false; 
 
 // FH escapes every forward slash as \/ and writes everything else literally, so
 // JSON.stringify alone would produce a file that differs from FH's own on save.
-function encode(value: unknown): string {
+export function encode(value: unknown): string {
   return JSON.stringify(value).replace(/\//g, "\\/");
 }
 
-function encodeObject(members: [string, unknown][]): string {
+export function encodeObject(members: [string, unknown][]): string {
   return `{${members.map(([key, value]) => `${encode(key)}:${encode(value)}`).join(",")}}`;
 }
 
-function encodeColumn(column: QueryColumn): string {
+export function encodeColumn(column: QueryColumn): string {
   const members: [string, unknown][] = [
     ["type", "column"],
     ["width", column.width ?? DEFAULT_WIDTH],
@@ -178,7 +178,7 @@ function promptMembers(filter: PromptFields): [string, unknown][] {
   return filter.prompt === undefined ? [] : [["prompt", 1], ["prompt-label", filter.prompt]];
 }
 
-function encodeFilter(filter: QueryFilter): string {
+export function encodeFilter(filter: QueryFilter): string {
   switch (filter.type) {
     case "GEN": {
       const members: [string, unknown][] = [
@@ -276,7 +276,7 @@ function validateFilter(filter: QueryFilter, path: string, queryType: QueryType)
   }
 }
 
-function validateFilters(filters: QueryFilter[], path: string, queryType: QueryType): string | null {
+export function validateFilters(filters: QueryFilter[], path: string, queryType: QueryType): string | null {
   for (const [index, filter] of filters.entries()) {
     const problem = validateFilter(filter, `${path}[${index}]`, queryType);
     if (problem) {

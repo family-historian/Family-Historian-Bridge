@@ -1,0 +1,21 @@
+﻿{"type":"folder-set"
+,"tag-type":"INDI"
+,"desc":"Hand-written plugin test set."
+,"folders":[{"type":"folder"
+,"name":"All Individuals"
+,"subtype":"std"
+,"auto-template":false},{"type":"folder"
+,"name":"Occupations (plugin-query)"
+,"subtype":"plugin-query"
+,"auto-template":false
+,"query":{"type":"query"
+,"version":6
+,"name":""
+,"query-type":"INDI"
+,"description":""
+,"columns":[{"type":"column","width":120,"heading":"Individual","expression":"INDI","sort":"asc","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Record Id","expression":"=RecordId()","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Dates","expression":"=LifeDates(,STD)","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":80,"heading":"Occupation","expression":"INDI.OCCU","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":80,"heading":"Occupation","expression":"INDI.OCCU[2]","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":80,"heading":"Occupation","expression":"INDI.OCCU[3]","column-type":"normal","enabled":1,"align":"left"}]}
+,"plugin-script":"--[[\r\n@Title: Test Occupations\r\n@Type: Smart Folder\r\n@Author: Test\r\n@Version: 1.0\r\n@Keywords: Individuals\r\n@LastUpdated: 29.10.2026\r\n@Description: Test smart folder\r\n]]\r\n\r\nfhInitialise(8);\r\n\r\nlocal g_pi = fhNewItemPtr();\r\n\r\nfunction FH_GetSmartFolderData(tblInds)\r\n\tlocal tblResult = {};\r\n\tlocal tblWork = {};\r\n\tfor iIndex = 1, #tblInds do\r\n\t\tlocal pi = tblInds[iIndex];\r\n\t\tg_pi:MoveTo(pi, \"~.OCCU\");\r\n\t\twhile g_pi:IsNotNull() do\r\n\t\t\tlocal sValue = fhGetValueAsText(g_pi);\r\n\t\t\tif sValue ~= \"\" then\r\n\t\t\t\tlocal tblValue = tblWork[sValue];\r\n\t\t\t\tif tblValue == nil then\r\n\t\t\t\t\ttblValue = {};\r\n\t\t\t\t\ttblValue[\"name\"] = sValue;\r\n\t\t\t\t\ttblWork[sValue] = tblValue;\r\n\t\t\t\t\ttable.insert(tblResult, tblValue);\r\n\t\t\t\tend\r\n\t\t\t\ttable.insert(tblValue, pi:Clone());\r\n\t\t\tend\r\n\t\t\tg_pi:MoveNext(\"SAME_TAG\");\r\n\t\tend\r\n\tend\r\n\ttable.sort(tblResult, function(a,b) return (string.lower(a.name) < string.lower(b.name)) end);\r\n\treturn tblResult;\r\nend\r\n"},{"type":"folder"
+,"name":"Sex (plugin)"
+,"subtype":"plugin"
+,"auto-template":false
+,"plugin-script":"--[[\r\n@Title: Test Sex\r\n@Type: Smart Folder\r\n@Author: Test\r\n@Version: 1.0\r\n@Keywords: Individuals\r\n@LastUpdated: 29.10.2026\r\n@Description: Test smart folder\r\n]]\r\n\r\nfhInitialise(8);\r\n\r\nlocal g_pi = fhNewItemPtr();\r\n\r\nfunction FH_GetSmartFolderData(tblInds)\r\n\tlocal tblResult = {};\r\n\tlocal tblWork = {};\r\n\tfor iIndex = 1, #tblInds do\r\n\t\tlocal pi = tblInds[iIndex];\r\n\t\tg_pi:MoveTo(pi, \"~.SEX\");\r\n\t\twhile g_pi:IsNotNull() do\r\n\t\t\tlocal sValue = fhGetValueAsText(g_pi);\r\n\t\t\tif sValue ~= \"\" then\r\n\t\t\t\tlocal tblValue = tblWork[sValue];\r\n\t\t\t\tif tblValue == nil then\r\n\t\t\t\t\ttblValue = {};\r\n\t\t\t\t\ttblValue[\"name\"] = sValue;\r\n\t\t\t\t\ttblWork[sValue] = tblValue;\r\n\t\t\t\t\ttable.insert(tblResult, tblValue);\r\n\t\t\t\tend\r\n\t\t\t\ttable.insert(tblValue, pi:Clone());\r\n\t\t\tend\r\n\t\t\tg_pi:MoveNext(\"SAME_TAG\");\r\n\t\tend\r\n\tend\r\n\ttable.sort(tblResult, function(a,b) return (string.lower(a.name) < string.lower(b.name)) end);\r\n\treturn tblResult;\r\nend\r\n"}]}

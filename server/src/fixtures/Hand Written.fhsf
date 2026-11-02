@@ -1,0 +1,47 @@
+﻿{"type":"folder-set"
+,"tag-type":"INDI"
+,"desc":"Hand-written test set."
+,"folders":[{"type":"folder"
+,"name":"All Individuals"
+,"subtype":"std"
+,"auto-template":false},{"type":"folder"
+,"name":"Born by Place"
+,"subtype":"query-ex-cols"
+,"auto-template":false
+,"query":{"type":"query"
+,"version":6
+,"name":""
+,"query-type":"INDI"
+,"description":""
+,"columns":[{"type":"column","width":80,"heading":"Country","expression":"=TextIfAny(TextPart(%INDI.BIRT[preferred].PLAC%,-1,1,STD),\"-\")","sort":"asc","column-type":"group-by","enabled":1,"align":"left"},{"type":"column","width":80,"heading":"County","expression":"=TextIfAny(TextPart(%INDI.BIRT[preferred].PLAC%,-2,1,STD),\"-\")","sort":"asc","column-type":"group-by","enabled":1,"align":"left"},{"type":"column","width":120,"heading":"Individual","expression":"INDI","sort":"asc","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Record Id","expression":"=RecordId()","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Dates","expression":"=LifeDates(,STD)","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":80,"heading":"Birth Place","expression":"INDI.BIRT[preferred].PLAC","column-type":"normal","enabled":1,"align":"left"}]}},{"type":"folder"
+,"name":"Born by Place (England columns)"
+,"subtype":"query"
+,"auto-template":false
+,"query":{"type":"query"
+,"version":6
+,"name":""
+,"query-type":"INDI"
+,"description":""
+,"columns":[{"type":"column","width":80,"heading":"Country","expression":"=TextIfAny(TextPart(%INDI.BIRT[preferred].PLAC%,-1,1,STD),\"-\")","sort":"asc","column-type":"group-by","enabled":1,"align":"left"},{"type":"column","width":80,"heading":"County","expression":"=TextIfAny(TextPart(%INDI.BIRT[preferred].PLAC%,-2,1,STD),\"-\")","sort":"asc","column-type":"group-by","enabled":1,"align":"left"},{"type":"column","width":120,"heading":"Individual","expression":"INDI","sort":"asc","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Record Id","expression":"=RecordId()","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Dates","expression":"=LifeDates(,STD)","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":233,"heading":"Birth Place","expression":"INDI.BIRT[preferred].PLAC","column-type":"normal","enabled":1,"align":"left"}]}
+,"children":[
+{"type":"folder"
+,"name":""
+,"subtype":"column-set"
+,"auto-template":false
+,"query":{"type":"query"
+,"version":6
+,"name":""
+,"query-type":"INDI"
+,"description":""
+,"columns":[{"type":"column","width":80,"heading":"Country","expression":"=TextIfAny(TextPart(%INDI.BIRT[preferred].PLAC%,-1,1,STD),\"-\")","sort":"asc","column-type":"group-by","enabled":1,"align":"left"},{"type":"column","width":80,"heading":"County","expression":"=TextIfAny(TextPart(%INDI.BIRT[preferred].PLAC%,-2,1,STD),\"-\")","sort":"asc","column-type":"group-by","enabled":1,"align":"left"},{"type":"column","width":120,"heading":"Individual","expression":"INDI","sort":"asc","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":80,"heading":"Birth Date","expression":"INDI.BIRT[preferred].DATE:COMPACT","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":160,"heading":"Birth Place","expression":"INDI.BIRT[preferred].PLAC","column-type":"normal","enabled":1,"align":"left"}]
+,"filters":[{"filter-type":"GBY","value":"England"}]}}]},{"type":"folder"
+,"name":"Living"
+,"subtype":"query-ex-cols"
+,"auto-template":false
+,"query":{"type":"query"
+,"version":6
+,"name":""
+,"query-type":"INDI"
+,"description":""
+,"columns":[{"type":"column","width":120,"heading":"Individual","expression":"INDI","sort":"asc","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Record Id","expression":"=RecordId()","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Dates","expression":"=LifeDates(,STD)","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":80,"heading":"Birth Place","expression":"INDI.BIRT[preferred].PLAC","column-type":"normal","enabled":1,"align":"left"}]
+,"filters":[{"filter-type":"GEN","description":"","expression":"=HasFlag(,\"Living\")","operator":"true","inverse":0,"match-case":0,"enabled":1}]}}]}

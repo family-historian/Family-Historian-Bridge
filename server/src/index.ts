@@ -7,6 +7,8 @@ import { registerAuthorFhPluginTool } from "./authorFhPluginTool.js";
 import { registerInstallFhPluginTool } from "./installFhPluginTool.js";
 import { registerAuthorFhQueryTool } from "./authorFhQueryTool.js";
 import { registerInstallFhQueryTool } from "./installFhQueryTool.js";
+import { registerAuthorFhSmartFolderTool } from "./authorFhSmartFolderTool.js";
+import { registerInstallFhSmartFolderTool } from "./installFhSmartFolderTool.js";
 import { loadCorpusFromFile, registerFhHelpTools } from "./fhHelp.js";
 import type { FhHelpCorpusStore } from "./fhHelp.js";
 import { makeDefaultFhHelpUpdateDeps, registerCheckFhHelpUpdatesTool } from "./fhHelpUpdate.js";
@@ -42,6 +44,8 @@ registerAuthorFhPluginTool(server);
 registerInstallFhPluginTool(server);
 registerAuthorFhQueryTool(server);
 registerInstallFhQueryTool(server);
+registerAuthorFhSmartFolderTool(server);
+registerInstallFhSmartFolderTool(server);
 
 const fhHelpStore: FhHelpCorpusStore = { topics: loadCorpusFromFile(FH_HELP_CORPUS_PATH) };
 registerFhHelpTools(server, fhHelpStore);

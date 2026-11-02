@@ -20,6 +20,10 @@ local TCP socket. No GEDCOM export, no separate app.
   one record type, as a `.fhqx` file in Downloads for the user to double-click or Import. On
   the user's explicit say-so, `install_fh_query` puts it straight into FH's Queries\Custom
   folder through the Bridge.
+- Let Claude create Smart Folder sets (`author_fh_smart_folder`): grouped, filtered folder
+  trees in the Records Window, as a `.fhsf` file in Downloads for the user to double-click or
+  Import. On the user's explicit say-so, `install_fh_smart_folder` puts it straight into FH's
+  Smart Folders\Custom folder through the Bridge.
 - Keep everything local: both halves talk to each other on `127.0.0.1` only. The one
   deliberate exception is an explicit, user-triggered check for an updated copy of FH8's
   bundled help content from family-historian.co.uk.

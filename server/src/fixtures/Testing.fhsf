@@ -1,0 +1,17 @@
+﻿{"type":"folder-set"
+,"tag-type":"INDI"
+,"desc":""
+,"folders":[{"type":"folder"
+,"name":"All Individuals"
+,"subtype":"std"
+,"auto-template":false},{"type":"folder"
+,"name":"test"
+,"subtype":"query-ex-cols"
+,"auto-template":false
+,"query":{"type":"query"
+,"version":6
+,"name":""
+,"query-type":"INDI"
+,"description":""
+,"columns":[{"type":"column","width":120,"heading":"Individual Records","expression":"INDI","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":80,"heading":"Name(GIVEN_ALL)","expression":"INDI.NAME:GIVEN_ALL","sort":"asc","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":120,"heading":"Individual Records","expression":"INDI","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":120,"heading":"Individual","expression":"INDI","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Record Id","expression":"=RecordId()","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Dates","expression":"=LifeDates(,STD)","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":52,"heading":"Birth Place","expression":"INDI.BIRT[preferred].PLAC","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":100,"heading":"Relationship to Root","expression":"=Relationship(FileRoot(),,TEXT,1)","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Living","expression":"=HasFlag(,\"Living\")","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Private","expression":"=HasFlag(,\"Private\")","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"\"Bookmarks\"","expression":"=IsInList(,\"Bookmarks\")","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":64,"heading":"Updated","expression":"=LastUpdated()","column-type":"normal","enabled":1,"align":"left"}]
+,"filters":[{"filter-type":"GEN","description":"","expression":"INDI.NAME:GIVEN_ALL","operator":">","inverse":0,"match-case":0,"value":"TEXT,\"T\"","enabled":1}]}}]}

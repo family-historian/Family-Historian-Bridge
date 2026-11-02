@@ -45,6 +45,14 @@
       "bundleDescription": "Install an authored query into FH's own Queries\\Custom folder."
     },
     {
+      "name": "author_fh_smart_folder",
+      "bundleDescription": "Save a Smart Folder set (.fhsf) to Downloads for the user to install."
+    },
+    {
+      "name": "install_fh_smart_folder",
+      "bundleDescription": "Install an authored folder set into FH's own Smart Folders\\Custom folder."
+    },
+    {
       "name": "search_fh_help",
       "bundleDescription": "Search FH's own help corpus."
     },

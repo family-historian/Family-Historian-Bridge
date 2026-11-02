@@ -41,7 +41,7 @@ const namedListFilterSchema = z.object({
 
 type GroupFilterShape = { type: "GRP"; groupType: "and" | "or"; filters: QueryFilter[] };
 
-const filterSchema: z.ZodType<QueryFilter> = z.lazy(() =>
+export const filterSchema: z.ZodType<QueryFilter> = z.lazy(() =>
   z.union([generalFilterSchema, relationshipFilterSchema, namedListFilterSchema, groupFilterSchema]),
 );
 
@@ -51,7 +51,7 @@ const groupFilterSchema: z.ZodType<GroupFilterShape> = z.object({
   filters: z.array(filterSchema),
 });
 
-const columnSchema = z.object({
+export const columnSchema = z.object({
   heading: z.string(),
   expression: z.string().describe("Tag path (INDI.BIRT.DATE:COMPACT) or =Function(...)."),
   width: z.number().int().positive().optional().describe("In quarter-characters; default 80."),
