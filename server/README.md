@@ -21,6 +21,10 @@ implements.
   Bridge.
 - `src/installFhPluginTool.ts`: the `install_fh_plugin` tool. Stages a plugin file into FH's
   Plugins folder via the Bridge's app-data-folder lookup, then a write.
+- `src/createFhQueryTool.ts`: the `create_fh_query` tool. Writes a Family Historian Query
+  (`.fhqx`) into FH's `Queries\Custom` folder, never overwriting (`Name V2`, ...).
+  `src/fhQueryFile.ts` builds and validates the file text (FH's exact layout);
+  `src/fhDataFolder.ts` finds FH's per-user data folders via the Bridge.
 - `src/gedcomKnowledge.ts`: the `search_gedcom_knowledge` tool. Searches the bundled GEDCOM
   domain-knowledge corpus (distinct from the FH8 help corpus).
 - `src/index.ts`: entry point. Registers the tools/resources and connects over stdio.

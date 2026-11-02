@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `create_fh_query` tool (#170): creates a Family Historian Query (`.fhqx`) in FH's `Queries\Custom` folder from structured columns and filters (general, relationship, named-list and grouped filters, prompts with pick-lists). Never overwrites: a name clash saves as `Name V2`, `V3`. Needs a running Bridge Session to find the folder.
+
 ## 2.0.0
 
 **Major release: update the Bridge plugin and the server together.** The server refuses to run scripts against a Bridge whose major version differs. Install the 2.0.0 `AI_Connector.fh_lua` and the 2.0.0 `.mcpb`, then reload the plugin in FH (Tools -> Plugins; FH does not hot-reload an open plugin) and click Start.

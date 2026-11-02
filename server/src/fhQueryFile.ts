@@ -1,0 +1,330 @@
+const UTF8_BOM = "﻿";
+const CRLF = "\r\n";
+
+// FH compares FACT, ~SOUR and ~_SHAR case-sensitively in folder sets, so the tags are
+// always written exactly as listed here.
+export const QUERY_TYPES = [
+  "INDI",
+  "FAM",
+  "NOTE",
+  "OBJE",
+  "REPO",
+  "SOUR",
+  "SUBM",
+  "SUBN",
+  "_SRCT",
+  "_PLAC",
+  "_ADDR",
+  "_RNOT",
+  "FACT",
+  "~SOUR",
+  "~_SHAR",
+] as const;
+
+export type QueryType = (typeof QUERY_TYPES)[number];
+
+// The strings FH stores for GEN filters; the UI's friendlier wording is never written.
+export const FILTER_OPERATORS = [
+  "=",
+  ">",
+  ">=",
+  "<",
+  "<=",
+  "begins",
+  "ends",
+  "contains",
+  "null",
+  "null/empty",
+  "exists",
+  "true",
+  "is",
+] as const;
+
+const OPERATORS_WITHOUT_VALUE: readonly string[] = ["null", "null/empty", "exists", "true"];
+const VALUE_TYPES = ["TEXT", "DATE", "NUMBER", "FLOAT", "ENUM", "BOOL", "MMDD", "SPAN", "TAGADDR", "ALL", "NO-VALUE"];
+const REL_TYPES = ["ANC", "DESC", "SPOUSE"] as const;
+const MAX_MENU_GROUPS = 3;
+const DEFAULT_WIDTH = 80;
+
+export interface QueryColumn {
+  heading: string;
+  expression: string;
+  width?: number;
+  sort?: "asc" | "desc";
+  align?: "left" | "centre" | "right";
+  columnType?: "normal" | "hidden" | "buddy";
+}
+
+export interface ListValue {
+  /** "text" (default) is a value to pick; "all" matches every row; "none" matches none. */
+  match?: "text" | "all" | "none";
+  text: string;
+}
+
+interface PromptFields {
+  /** Makes the filter a parameter: FH asks for the value at run time, under this label. */
+  prompt?: string;
+}
+
+export interface GeneralFilter extends PromptFields {
+  type: "GEN";
+  /** Plain-words summary shown to the user; generated from the other fields when omitted. */
+  description?: string;
+  expression: string;
+  operator: string;
+  inverse?: boolean;
+  matchCase?: boolean;
+  /** Typed value string as FH stores it, e.g. `ENUM,"M"` or `DATE,"1 JAN 1874"`. */
+  value?: string;
+  /** With `prompt`: offer these values to pick from instead of free entry. */
+  listValues?: ListValue[];
+}
+
+export interface RelationshipFilter extends PromptFields {
+  type: "REL";
+  relType: (typeof REL_TYPES)[number];
+  inverse?: boolean;
+  /** 0 (default) is unlimited. */
+  maxGens?: number;
+  incOriginal?: boolean;
+  incSpouses?: boolean;
+}
+
+export interface NamedListFilter {
+  type: "LST";
+  list: string;
+  inverse?: boolean;
+}
+
+export interface GroupFilter {
+  type: "GRP";
+  groupType: "and" | "or";
+  filters: QueryFilter[];
+}
+
+export type QueryFilter = GeneralFilter | RelationshipFilter | NamedListFilter | GroupFilter;
+
+export interface QueryInput {
+  name: string;
+  queryType: QueryType;
+  description: string;
+  title?: string;
+  printOrientation?: "landscape" | "portrait";
+  /** Up to three FH query-menu groups; a "A | B" entry is a submenu path. */
+  menuGroups?: string[];
+  columns: QueryColumn[];
+  filters?: QueryFilter[];
+  /** "or" combines the top-level filters with OR instead of the default AND. */
+  ungroupedFilters?: "or";
+}
+
+export type BuildQueryFileResult = { ok: true; content: string } | { ok: false; error: string };
+
+// FH escapes every forward slash as \/ and writes everything else literally, so
+// JSON.stringify alone would produce a file that differs from FH's own on save.
+function encode(value: unknown): string {
+  return JSON.stringify(value).replace(/\//g, "\\/");
+}
+
+function encodeObject(members: [string, unknown][]): string {
+  return `{${members.map(([key, value]) => `${encode(key)}:${encode(value)}`).join(",")}}`;
+}
+
+function encodeColumn(column: QueryColumn): string {
+  const members: [string, unknown][] = [
+    ["type", "column"],
+    ["width", column.width ?? DEFAULT_WIDTH],
+    ["heading", column.heading],
+    ["expression", column.expression],
+  ];
+  if (column.sort) {
+    members.push(["sort", column.sort]);
+  }
+  members.push(
+    ["column-type", column.columnType ?? "normal"],
+    ["enabled", 1],
+    ["align", column.align ?? "left"],
+  );
+  return encodeObject(members);
+}
+
+// FH silently returns no rows for a DATE value with a mixed-case month ("1 Jan 1874"),
+// so the GEDCOM-style upper-case form is the only one written.
+function normaliseFilterValue(value: string): string {
+  const match = value.match(/^(DATE,")(.*)(")$/i);
+  return match ? `DATE,"${match[2].toUpperCase()}"` : value;
+}
+
+// "TEXT,\"Open\"" -> Open, "NUMBER,0" -> 0; the TYPE prefix and quoting are storage detail.
+function displayValue(value: string): string {
+  const payload = value.slice(value.indexOf(",") + 1);
+  return payload.replace(/^"(.*)"$/, "$1").replace(/""/g, '"');
+}
+
+function describeGeneralFilter(filter: GeneralFilter): string {
+  const parts = [filter.expression, filter.operator];
+  if (filter.value !== undefined) {
+    parts.push(displayValue(filter.value));
+  }
+  const summary = parts.join(" ");
+  return filter.inverse ? `not (${summary})` : summary;
+}
+
+function promptMembers(filter: PromptFields): [string, unknown][] {
+  return filter.prompt === undefined ? [] : [["prompt", 1], ["prompt-label", filter.prompt]];
+}
+
+function encodeFilter(filter: QueryFilter): string {
+  switch (filter.type) {
+    case "GEN": {
+      const members: [string, unknown][] = [
+        ["filter-type", "GEN"],
+        ["description", filter.description ?? describeGeneralFilter(filter)],
+        ["expression", filter.expression],
+        ["operator", filter.operator],
+        ["inverse", filter.inverse ? 1 : 0],
+        ["match-case", filter.matchCase ? 1 : 0],
+      ];
+      if (filter.value !== undefined) {
+        members.push(["value", normaliseFilterValue(filter.value)]);
+      }
+      members.push(...promptMembers(filter));
+      if (filter.listValues?.length) {
+        members.push(
+          ["use-list-values", 1],
+          ["list-values", filter.listValues.map((item) => ({ match: item.match ?? "text", text: item.text }))],
+        );
+      }
+      members.push(["enabled", 1]);
+      return encodeObject(members);
+    }
+    case "REL":
+      return encodeObject([
+        ["filter-type", "REL"],
+        ["rel-type", filter.relType],
+        ["inverse", filter.inverse ? 1 : 0],
+        ["max-gens", filter.maxGens ?? 0],
+        ["inc-original", filter.incOriginal ? 1 : 0],
+        ["inc-spouses", filter.incSpouses ? 1 : 0],
+        ...promptMembers(filter),
+        ["enabled", 1],
+      ]);
+    case "LST":
+      return encodeObject([
+        ["filter-type", "LST"],
+        ["inverse", filter.inverse ? 1 : 0],
+        ["list", filter.list],
+        ["enabled", 1],
+      ]);
+    case "GRP":
+      return `{"filter-type":"GRP","group-type":${encode(filter.groupType)},"child-filters":[${filter.filters
+        .map(encodeFilter)
+        .join(",")}],"enabled":1}`;
+  }
+}
+
+function validatePrompt(filter: PromptFields, path: string): string | null {
+  return filter.prompt !== undefined && filter.prompt.trim() === ""
+    ? `${path}.prompt must not be empty when given: it is the label FH shows.`
+    : null;
+}
+
+function validateGeneralFilter(filter: GeneralFilter, path: string): string | null {
+  if (!(FILTER_OPERATORS as readonly string[]).includes(filter.operator)) {
+    return `${path}.operator "${filter.operator}" is not one FH stores. Use one of: ${FILTER_OPERATORS.join(", ")}.`;
+  }
+  if (filter.value === undefined) {
+    if (!OPERATORS_WITHOUT_VALUE.includes(filter.operator)) {
+      return `${path}.value is required for operator "${filter.operator}".`;
+    }
+  } else {
+    const type = filter.value.split(",", 1)[0].toUpperCase();
+    if (!filter.value.includes(",") || !VALUE_TYPES.includes(type)) {
+      return `${path}.value must be TYPE,payload with TYPE one of ${VALUE_TYPES.join(", ")} (e.g. ENUM,"M" or NUMBER,0).`;
+    }
+  }
+  if (filter.listValues?.length && filter.prompt === undefined) {
+    return `${path}.listValues only applies to a prompting filter; set ${path}.prompt too.`;
+  }
+  return validatePrompt(filter, path);
+}
+
+function validateFilter(filter: QueryFilter, path: string): string | null {
+  switch (filter.type) {
+    case "GEN":
+      return validateGeneralFilter(filter, path);
+    case "REL":
+      return (REL_TYPES as readonly string[]).includes(filter.relType)
+        ? validatePrompt(filter, path)
+        : `${path}.relType "${filter.relType}" is not valid. Use one of: ${REL_TYPES.join(", ")}.`;
+    case "LST":
+      return filter.list.trim() === "" ? `${path}.list must name a Named List.` : null;
+    case "GRP":
+      return validateFilters(filter.filters, `${path}.filters`);
+    default:
+      return `${path}.type is not a known filter type. Use GEN, REL, LST or GRP.`;
+  }
+}
+
+function validateFilters(filters: QueryFilter[], path: string): string | null {
+  for (const [index, filter] of filters.entries()) {
+    const problem = validateFilter(filter, `${path}[${index}]`);
+    if (problem) {
+      return problem;
+    }
+  }
+  return null;
+}
+
+function validateQuery(input: QueryInput): string | null {
+  if (input.name.trim() === "") {
+    return "name must not be empty.";
+  }
+  if (!(QUERY_TYPES as readonly string[]).includes(input.queryType)) {
+    return `queryType "${input.queryType}" is not valid. Use one of: ${QUERY_TYPES.join(", ")}.`;
+  }
+  if (input.columns.length === 0) {
+    return "A query needs at least one column.";
+  }
+  if ((input.menuGroups?.length ?? 0) > MAX_MENU_GROUPS) {
+    return `menuGroups may hold at most ${MAX_MENU_GROUPS} entries.`;
+  }
+  return validateFilters(input.filters ?? [], "filters");
+}
+
+function encodeMenuGroups(groups: string[]): string {
+  return encode([groups[0] ?? "", groups[1] ?? "", groups[2] ?? ""]);
+}
+
+export function buildQueryFile(input: QueryInput): BuildQueryFileResult {
+  const problem = validateQuery(input);
+  if (problem) {
+    return { ok: false, error: problem };
+  }
+  const lines = [
+    `{"type":"query"`,
+    `,"version":6`,
+    `,"name":${encode(input.name)}`,
+    `,"query-type":${encode(input.queryType)}`,
+  ];
+  if (input.ungroupedFilters === "or") {
+    lines.push(`,"ungrouped-filters":"or"`);
+  }
+  lines.push(
+    `,"description":${encode(input.description)}`,
+    `,"title":${encode(input.title ?? input.name)}`,
+    `,"subtitle":"%#x"`,
+    `,"print-orientation":${encode(input.printOrientation ?? "landscape")}`,
+    `,"multi-page-handling":"down-then-across"`,
+  );
+  if (input.menuGroups?.some((group) => group !== "")) {
+    lines.push(`,"menu-groups":${encodeMenuGroups(input.menuGroups)}`);
+  }
+  const columnsLine = `,"columns":[${input.columns.map(encodeColumn).join(",")}]`;
+  if (input.filters?.length) {
+    lines.push(columnsLine, `,"filters":[${input.filters.map(encodeFilter).join(",")}]}`);
+  } else {
+    lines.push(`${columnsLine}}`);
+  }
+  return { ok: true, content: UTF8_BOM + lines.join(CRLF) };
+}

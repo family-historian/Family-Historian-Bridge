@@ -16,6 +16,8 @@ local TCP socket. No GEDCOM export, no separate app.
   Session's Access mode, since the user runs it under FH's own permission model, not the
   Bridge's. On the user's explicit say-so, Claude can also write it straight into FH's
   Plugins folder for them (`install_fh_plugin`), rather than them saving it by hand.
+- Let Claude create reusable FH Queries (`create_fh_query`): saved, re-runnable tables over
+  one record type, written into FH's Queries\Custom folder where they appear straight away.
 - Keep everything local: both halves talk to each other on `127.0.0.1` only. The one
   deliberate exception is an explicit, user-triggered check for an updated copy of FH8's
   bundled help content from family-historian.co.uk.

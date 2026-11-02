@@ -1,0 +1,12 @@
+﻿{"type":"query"
+,"version":6
+,"name":"WW1 Conscription Age Men"
+,"query-type":"INDI"
+,"description":"Males born 1874-1900, i.e. aged 18-41 at some point during the Military Service Acts (1916-1918). Uses estimated birth dates, so people with no recorded birth but e.g. a baptism are included."
+,"title":"WW1 Conscription Age Men"
+,"subtitle":"%#x"
+,"print-orientation":"landscape"
+,"multi-page-handling":"down-then-across"
+,"menu-groups":["Dates, Timelines and Living","",""]
+,"columns":[{"type":"column","width":160,"heading":"Individual","expression":"INDI","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":57,"heading":"Record Id","expression":"=RecordId()","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":80,"heading":"Birth Date","expression":"INDI.BIRT.DATE:COMPACT","sort":"asc","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":120,"heading":"Birth Place","expression":"INDI.BIRT[preferred].PLAC","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":80,"heading":"Death Date","expression":"INDI.DEAT.DATE:COMPACT","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":60,"heading":"Age at Death","expression":"INDI.DEAT.DATE:AGE_AT","column-type":"normal","enabled":1,"align":"centre"}]
+,"filters":[{"filter-type":"GEN","description":"person is male","expression":"INDI.SEX","operator":"=","inverse":0,"match-case":0,"value":"ENUM,\"M\"","enabled":1},{"filter-type":"GEN","description":"person's estimated birth date is not earlier than 1874","expression":"=EstimatedBirthDate(,LATEST,2)","operator":"<","inverse":1,"match-case":0,"value":"DATE,\"1 JAN 1874\"","enabled":1},{"filter-type":"GEN","description":"person's estimated birth date is not later than 1900","expression":"=EstimatedBirthDate(,EARLIEST,2)","operator":"<=","inverse":0,"match-case":0,"value":"DATE,\"30 DEC 1900\"","enabled":1}]}

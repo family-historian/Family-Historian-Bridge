@@ -1,0 +1,10 @@
+﻿{"type":"query"
+,"version":6
+,"name":"Testing"
+,"query-type":"INDI"
+,"description":"This is my test query"
+,"title":"New Custom Query"
+,"subtitle":"%#x"
+,"print-orientation":"landscape"
+,"multi-page-handling":"down-then-across"
+,"columns":[{"type":"column","width":120,"heading":"Individual","expression":"INDI","sort":"asc","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Record Id","expression":"=RecordId()","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Dates","expression":"=LifeDates(,STD)","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":52,"heading":"Birth Place","expression":"INDI.BIRT[preferred].PLAC","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":100,"heading":"Relationship to Root","expression":"=Relationship(FileRoot(),,TEXT,1)","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Living","expression":"=HasFlag(,\"Living\")","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"Private","expression":"=HasFlag(,\"Private\")","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":44,"heading":"\"Bookmarks\"","expression":"=IsInList(,\"Bookmarks\")","column-type":"normal","enabled":1,"align":"left"},{"type":"column","width":64,"heading":"Updated","expression":"=LastUpdated()","column-type":"normal","enabled":1,"align":"left"}]}

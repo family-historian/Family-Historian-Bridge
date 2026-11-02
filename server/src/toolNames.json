@@ -37,6 +37,10 @@
       "bundleDescription": "Write a plugin author_fh_plugin generated into FH's own Plugins folder."
     },
     {
+      "name": "create_fh_query",
+      "bundleDescription": "Create a reusable FH Query (.fhqx) in FH's own Queries\\Custom folder."
+    },
+    {
       "name": "search_fh_help",
       "bundleDescription": "Search FH's own help corpus."
     },
