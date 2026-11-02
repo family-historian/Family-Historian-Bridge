@@ -60,10 +60,12 @@ Use it when the user wants a reusable list or report they will run again (e.g. "
 
 After it saves, tell the user the file's path and that it is not installed yet. They can double-click it, or use Manage Queries -> Import in FH's Query Window. Only if they explicitly ask you to install it for them, call install_fh_query with the path this tool returned. Do not call install_fh_query on your own.
 
-Columns: one entry per column, with heading and expression. Make the first column the bare record tag (INDI for individuals): it already shows the person's name, so do not add a second name column. sort: "asc"/"desc" on any column to order by (several are applied in column order); columnType "hidden" for a sort-only key.
+Columns: one entry per column, with heading and expression. Make the first column the bare record tag (INDI for individuals): it already shows the person's name, so do not add a second name column. sort: "asc"/"desc" on any column to order by; several sort keys apply in column order, and an empty value sorts first. columnType "hidden" for a sort-only key (e.g. INDI.NAME:SURNAME then INDI.NAME:GIVEN_ALL to sort by surname, then first name).
+
+queryType decides what a row is: INDI is one row per individual, FACT is one row per fact. Use FACT when each event should be its own row (every census, every marriage); use INDI when each person should appear once, since a person with two matching facts would only show one of them.
 
 Expressions: look things up BEFORE writing them, never guess and never probe with run_lua.
-- Tag paths and :QUALIFIERs (INDI.BIRT.DATE:COMPACT, INDI.BIRT[preferred].PLAC, INDI.NAME[2], INDI.NAME:SURNAME): search_gedcom_knowledge for "date qualifiers", "name qualifiers" and "data references" lists them. Prefer a qualifier over a function when one exists: age at death is INDI.DEAT.DATE:AGE_AT, not an AgeAt() call.
+- Tag paths and :QUALIFIERs (INDI.BIRT.DATE:COMPACT, INDI.BIRT[preferred].PLAC, INDI.NAME[2], INDI.NAME:SURNAME). Pick one occurrence of a repeated tag by position [2], [preferred] or year: INDI.CENS[year=1911].PLAC is the place of the 1911 census, and the same path with no .PLAC works as an "exists" filter. Look them up: search_gedcom_knowledge for "date qualifiers", "name qualifiers" and "data references" lists them. Prefer a qualifier over a function when one exists: age at death is INDI.DEAT.DATE:AGE_AT, not an AgeAt() call.
 - Functions start with "=" (=RecordId(), =LifeDates(,STD), =HasFlag(,"Living")): get the exact signature with search_fh_help or grep_fh_help (pattern "Function Name:\\s*FactName"). Inside a function argument a tag address is wrapped in %...% (=FactName(%FACT%)), and an empty argument means the current row.
 
 Filters (all must match, or any if ungroupedFilters is "or"):

@@ -168,6 +168,20 @@ describe("AUTHOR_FH_QUERY_DESCRIPTION", () => {
     expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/empty argument/i);
   });
 
+  it("says when to use a FACT query rather than an individuals one", () => {
+    expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/one row per (individual|person)/i);
+    expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/one row per fact/i);
+  });
+
+  it("shows how to pick one occurrence of a repeated tag, with the year form", () => {
+    expect(AUTHOR_FH_QUERY_DESCRIPTION).toContain("INDI.CENS[year=1911].PLAC");
+  });
+
+  it("says a missing value sorts first and that sort keys apply in column order", () => {
+    expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/column order/i);
+    expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/empty value sorts first/i);
+  });
+
   it("says the bare record column already shows the name", () => {
     expect(AUTHOR_FH_QUERY_DESCRIPTION).toMatch(/already shows the (person's )?name/i);
   });
