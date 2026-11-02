@@ -1,6 +1,5 @@
 import { z } from "zod";
-import type { FolderInput } from "./fhFolderSetFile.js";
-import { QUERY_TYPES } from "./fhQueryFile.js";
+import { SUPPORTED_TAG_TYPES, type FolderInput } from "./fhFolderSetFile.js";
 import { columnSchema, filterSchema } from "./fhQuerySchema.js";
 
 const groupByColumnSchema = z.object({
@@ -40,7 +39,7 @@ const folderSchema: z.ZodType<FolderInput> = z.lazy(() =>
 /** The MCP input shape for describing a folder set (author_fh_smart_folder's schema). */
 export const folderSetInputShape = {
   name: z.string().describe("The set's name; also its file name."),
-  tagType: z.enum(QUERY_TYPES).describe("The record type the set browses: INDI, FAM, SOUR, FACT, ..."),
+  tagType: z.enum(SUPPORTED_TAG_TYPES as [string, ...string[]]).describe("The record type the set browses: INDI, FAM, SOUR, REPO, ..."),
   description: z.string().describe("What the set is for, shown in FH's folder-set list."),
   folders: z.array(folderSchema).describe('The folders after the automatic first "All ..." folder.'),
 };

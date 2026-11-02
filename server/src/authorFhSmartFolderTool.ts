@@ -62,12 +62,12 @@ After it saves, tell the user the file's path and that it is not installed yet. 
 Shape: tagType picks the record type; every set automatically starts with an "All ..." folder, so list only your own folders. A folder with just name and children is a plain container. A folder with groupBy, filters or columns is a query folder:
 - groupBy: one entry per sub-folder level, outermost first (country, then county). Each becomes a level of nested folders.
 - filters: which records the folder shows. Same shapes as author_fh_query (GEN, REL, LST, GRP) but no prompting filters.
-- columns: give them only when the folder should show specific display columns; omit to inherit FH's default columns, which is usually right. When given, the first column must be the bare record tag (INDI for individuals; not for FACT, ~SOUR, ~_SHAR sets).
+- columns: give them only when the folder should show specific display columns; omit to inherit FH's default columns, which is usually right. When given, the first column must be the bare record tag (INDI for individuals).
 - columnSets: other display columns for particular group values; groupValues lists the values outermost level first. Needs groupBy or a plugin (then the values are the folder names the script returns).
 - plugin: for grouping a query cannot do (multi-valued tags such as occupations). plugin.groupByPath (e.g. "~.OCCU") generates the Lua for you; plugin.script is for your own: it must define FH_GetSmartFolderData(tblRecs) and may use only what run_lua's read-only sandbox offers (basic Lua, os.date, the read-side fh* functions, and fhu via require("fhUtils") except its write and dialog methods; declare variables local). Anything else is rejected. The script runs inside FH when the folder opens, so prefer groupByPath.
 - children: sub-folders that start from the same records.
 
-FACT, ~SOUR and ~_SHAR sets (facts, source citations, witnesses): query folders do not work for these types in Family Historian, so groupBy, filters, columns and columnSets are rejected there. Group them with plugin folders instead: a folder with plugin.groupByPath or plugin.script (optionally with columns), alone or inside a plain container folder. These sets also appear only in FH's Query Window, never the Records Window.
+Only record types are supported. Fact, source-citation and witness sets (FACT, ~SOUR, ~_SHAR) are refused: FH shows them only in the Query Window, which would confuse users. If asked for one, say it is not supported and suggest author_fh_query for a fact table.
 
 Expressions: look things up BEFORE writing them, never guess and never probe with run_lua. Tag paths and :QUALIFIERs: search_gedcom_knowledge. Functions: search_fh_help or grep_fh_help (pattern "Function Name:\\s*FactName"). The expression text is NOT checked here, only the structure.
 

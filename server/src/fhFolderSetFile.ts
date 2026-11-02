@@ -184,7 +184,16 @@ function encodeFolder(folder: FolderInput, tagType: QueryType): string {
 }
 
 // Rows that are not records, so their first column is not the record itself.
-const NON_RECORD_TAG_TYPES: readonly QueryType[] = ["FACT", "~SOUR", "~_SHAR"];
+const UNSUPPORTED_TAG_TYPES: readonly QueryType[] = ["FACT", "~SOUR", "~_SHAR"];
+
+/** Folder set types the tool writes: the record types. */
+export const SUPPORTED_TAG_TYPES: readonly QueryType[] = QUERY_TYPES.filter((type) => !UNSUPPORTED_TAG_TYPES.includes(type));
+
+function unsupportedTagType(tagType: string): string | null {
+  return UNSUPPORTED_TAG_TYPES.includes(tagType as QueryType)
+    ? `${tagType} folder sets are not supported: FH shows them only in the Query Window, never the Records Window, which would confuse users. Use one of: ${SUPPORTED_TAG_TYPES.join(", ")}.`
+    : null;
+}
 
 function findPrompt(filters: QueryFilter[], path: string): string | null {
   for (const [index, filter] of filters.entries()) {
@@ -207,7 +216,7 @@ function validateDisplayColumns(columns: QueryColumn[], path: string, tagType: Q
       return `${path}[${index}] needs a heading and an expression.`;
     }
   }
-  if (!NON_RECORD_TAG_TYPES.includes(tagType) && columns.length > 0 && columns[0].expression !== tagType) {
+  if (columns.length > 0 && columns[0].expression !== tagType) {
     return `${path}[0].expression must be "${tagType}", the bare record column: FH requires it first among a ${tagType} folder's display columns.`;
   }
   return null;
@@ -237,9 +246,6 @@ function validateFolder(folder: FolderInput, path: string, tagType: QueryType): 
     return `${path}.name must not be empty.`;
   }
   const groupLevels = folder.groupBy?.length ?? 0;
-  if (!folder.plugin && NON_RECORD_TAG_TYPES.includes(tagType) && hasQuery(folder)) {
-    return `${path}: a ${tagType} set cannot use query folders (groupBy, filters, columns or columnSets) because FH does not load them for this type. Use a plugin folder instead (plugin.groupByPath or plugin.script, with columns if needed), or a plain container folder with plugin folders as children.`;
-  }
   if (folder.plugin) {
     const pluginProblem = validatePlugin(folder, path);
     if (pluginProblem) {
@@ -272,7 +278,11 @@ function validateFolder(folder: FolderInput, path: string, tagType: QueryType): 
 
 export function buildFolderSetFile(input: FolderSetInput): BuildFolderSetFileResult {
   if (!(QUERY_TYPES as readonly string[]).includes(input.tagType)) {
-    return { ok: false, error: `tagType "${input.tagType}" is not valid. Use one of: ${QUERY_TYPES.join(", ")}.` };
+    return { ok: false, error: `tagType "${input.tagType}" is not valid. Use one of: ${SUPPORTED_TAG_TYPES.join(", ")}.` };
+  }
+  const unsupported = unsupportedTagType(input.tagType);
+  if (unsupported) {
+    return { ok: false, error: unsupported };
   }
   if (input.name.trim() === "") {
     return { ok: false, error: "name must not be empty." };
@@ -322,7 +332,11 @@ export function readFolderSetFile(
   }
   const tagType = String(set["tag-type"]);
   if (!(QUERY_TYPES as readonly string[]).includes(tagType)) {
-    return { ok: false, error: `The file's "tag-type" is not one of: ${QUERY_TYPES.join(", ")}.` };
+    return { ok: false, error: `The file's "tag-type" is not one of: ${SUPPORTED_TAG_TYPES.join(", ")}.` };
+  }
+  const unsupported = unsupportedTagType(tagType);
+  if (unsupported) {
+    return { ok: false, error: unsupported };
   }
   if (!Array.isArray(set["folders"]) || set["folders"].length === 0) {
     return { ok: false, error: "The folder set has no folders." };

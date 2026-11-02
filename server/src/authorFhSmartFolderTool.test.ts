@@ -139,23 +139,21 @@ describe("AUTHOR_FH_SMART_FOLDER_DESCRIPTION", () => {
 });
 
 describe("author_fh_smart_folder for non-record types", () => {
-  it("rejects a query folder in a FACT set, telling the agent to use a plugin folder", async () => {
+  it("refuses a FACT set and writes nothing", async () => {
+    let wrote = false;
     const result = await handleAuthorFhSmartFolder(
-      {
-        name: "Facts",
-        tagType: "FACT",
-        description: "",
-        folders: [{ name: "Events", groupBy: [{ heading: "Event", expression: "=FactLabel(%FACT%)" }] }],
-      },
-      makeDeps(),
+      { name: "Facts", tagType: "FACT", description: "", folders: [] },
+      makeDeps({ writeFile: async () => void (wrote = true) }),
     );
 
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toMatch(/plugin folder/);
+    expect(textOf(result)).toMatch(/not supported/);
+    expect(wrote).toBe(false);
   });
 
-  it("explains the restriction in the description", () => {
-    expect(AUTHOR_FH_SMART_FOLDER_DESCRIPTION).toMatch(/FACT, ~SOUR and ~_SHAR sets/);
-    expect(AUTHOR_FH_SMART_FOLDER_DESCRIPTION).toMatch(/Query Window/);
+  it("tells agents the types are not supported and to offer a query instead", () => {
+    expect(AUTHOR_FH_SMART_FOLDER_DESCRIPTION).toMatch(/FACT, ~SOUR, ~_SHAR/);
+    expect(AUTHOR_FH_SMART_FOLDER_DESCRIPTION).toMatch(/not supported/);
+    expect(AUTHOR_FH_SMART_FOLDER_DESCRIPTION).toMatch(/author_fh_query/);
   });
 });
