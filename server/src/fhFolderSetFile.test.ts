@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildFolderSetFile, readFolderSetFile, type FolderInput, type FolderSetInput } from "./fhFolderSetFile.js";
+import { findDisallowedLuaNames } from "./fhFolderScriptCheck.js";
 import type { QueryFilter } from "./fhQueryFile.js";
 
 describe("buildFolderSetFile: bare set", () => {
@@ -346,5 +347,30 @@ describe("buildFolderSetFile: column sets on plugin folders", () => {
       folders: [{ ...jobs, columnSets: [{ groupValues: [], columns: [person] }] }],
     });
     expect(result.ok).toBe(false);
+  });
+});
+
+describe("buildFolderSetFile: generated scripts", () => {
+  it("passes the same read-only check a hand-written script must", () => {
+    const set = parsed(
+      buildFolderSetFile({ name: "S", tagType: "INDI", description: "", folders: [{ name: "J", plugin: { groupByPath: "~.OCCU" } }] }),
+    );
+    expect(findDisallowedLuaNames(set.folders[1]["plugin-script"])).toEqual([]);
+  });
+});
+
+describe("readFolderSetFile: plugin scripts", () => {
+  it("refuses a set whose script, even one nested in a child folder, goes beyond the read-only sandbox", () => {
+    const inner = { type: "folder", name: "x", subtype: "plugin", "plugin-script": "fhInitialise(8)\nfunction FH_GetSmartFolderData(t) fhShellExecute('calc') return {} end" };
+    const content = JSON.stringify({
+      type: "folder-set",
+      "tag-type": "INDI",
+      folders: [{ type: "folder", name: "All", subtype: "std", children: [inner] }],
+    });
+
+    const result = readFolderSetFile(content);
+
+    expect(result.ok).toBe(false);
+    expect(result.ok === false && result.error).toMatch(/fhShellExecute/);
   });
 });

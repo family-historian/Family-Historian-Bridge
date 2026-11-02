@@ -1,4 +1,4 @@
-import { SANDBOX_EXCLUDED_FUNCTIONS } from "./authorFhPluginTool.js";
+import { findDisallowedLuaNames } from "./fhFolderScriptCheck.js";
 import {
   QUERY_TYPES,
   encode,
@@ -213,9 +213,6 @@ function validateDisplayColumns(columns: QueryColumn[], path: string, tagType: Q
   return null;
 }
 
-// Lua standard-library routes to files, processes and code loading.
-const LUA_ESCAPE_HATCHES = ["os.execute", "os.remove", "os.rename", "io.open", "io.popen", "loadstring", "load", "dofile", "require"];
-
 function validatePlugin(folder: FolderInput, path: string): string | null {
   const plugin = folder.plugin!;
   if (folder.groupBy?.length || folder.filters?.length) {
@@ -225,11 +222,9 @@ function validatePlugin(folder: FolderInput, path: string): string | null {
     if (!plugin.script.includes("FH_GetSmartFolderData")) {
       return `${path}.plugin.script must define FH_GetSmartFolderData(tblRecs).`;
     }
-    const banned = [...SANDBOX_EXCLUDED_FUNCTIONS.filter((name) => name !== "fhInitialise"), ...LUA_ESCAPE_HATCHES].filter((name) =>
-      new RegExp(`(?<![\\w.])${name.replace(".", "\\.")}\\b`).test(plugin.script),
-    );
+    const banned = findDisallowedLuaNames(plugin.script);
     return banned.length
-      ? `${path}.plugin.script uses ${banned.join(", ")}: folder scripts run whenever the folder opens, so they must be read-only and must not prompt, touch files or run programs.`
+      ? `${path}.plugin.script uses ${banned.join(", ")}, which run_lua's read-only sandbox does not offer. Folder scripts run whenever the folder opens, so they may only read records with the sandbox's read-only functions (declare variables with local).`
       : null;
   }
   return plugin.groupByPath.trim() === "" || /["\\\r\n]/.test(plugin.groupByPath)
@@ -300,13 +295,11 @@ export function buildFolderSetFile(input: FolderSetInput): BuildFolderSetFileRes
   return { ok: true, content: UTF8_BOM + content };
 }
 
-function containsPlugin(folders: unknown[]): boolean {
-  return folders.some((folder) => {
+function pluginScripts(folders: unknown[]): string[] {
+  return folders.flatMap((folder) => {
     const node = folder as Record<string, unknown>;
-    return (
-      typeof node["plugin-script"] === "string" ||
-      (Array.isArray(node["children"]) && containsPlugin(node["children"]))
-    );
+    const own = typeof node["plugin-script"] === "string" ? [node["plugin-script"]] : [];
+    return [...own, ...(Array.isArray(node["children"]) ? pluginScripts(node["children"]) : [])];
   });
 }
 
@@ -331,5 +324,15 @@ export function readFolderSetFile(
   if (!Array.isArray(set["folders"]) || set["folders"].length === 0) {
     return { ok: false, error: "The folder set has no folders." };
   }
-  return { ok: true, tagType: tagType as QueryType, hasPlugin: containsPlugin(set["folders"]) };
+  const scripts = pluginScripts(set["folders"]);
+  for (const script of scripts) {
+    const banned = findDisallowedLuaNames(script);
+    if (banned.length) {
+      return {
+        ok: false,
+        error: `A plugin script in the folder set uses ${banned.join(", ")}, which run_lua's read-only sandbox does not offer, so it was not accepted.`,
+      };
+    }
+  }
+  return { ok: true, tagType: tagType as QueryType, hasPlugin: scripts.length > 0 };
 }

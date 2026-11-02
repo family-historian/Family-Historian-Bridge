@@ -21,7 +21,7 @@ const columnSetSchema = z.object({
 const pluginSchema = z
   .union([
     z.object({ groupByPath: z.string().describe("Tag path whose values become sub-folders, e.g. ~.OCCU or ~.SEX.") }),
-    z.object({ script: z.string().describe("Own Lua. Must define FH_GetSmartFolderData(tblRecs); read-only, no prompts.") }),
+    z.object({ script: z.string().describe("Own Lua. Must define FH_GetSmartFolderData(tblRecs); only run_lua's read-only sandbox functions are allowed.") }),
   ])
   .optional();
 
