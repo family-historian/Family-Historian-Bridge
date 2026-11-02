@@ -67,6 +67,8 @@ Shape: tagType picks the record type; every set automatically starts with an "Al
 - plugin: for grouping a query cannot do (multi-valued tags such as occupations). plugin.groupByPath (e.g. "~.OCCU") generates the Lua for you; plugin.script is for your own: it must define FH_GetSmartFolderData(tblRecs) and may use only what run_lua's read-only sandbox offers (basic Lua, os.date, the read-side fh* functions, and fhu via require("fhUtils") except its write and dialog methods; declare variables local). Anything else is rejected. The script runs inside FH when the folder opens, so prefer groupByPath.
 - children: sub-folders that start from the same records.
 
+FACT, ~SOUR and ~_SHAR sets (facts, source citations, witnesses): query folders do not work for these types in Family Historian, so groupBy, filters, columns and columnSets are rejected there. Group them with plugin folders instead: a folder with plugin.groupByPath or plugin.script (optionally with columns), alone or inside a plain container folder. These sets also appear only in FH's Query Window, never the Records Window.
+
 Expressions: look things up BEFORE writing them, never guess and never probe with run_lua. Tag paths and :QUALIFIERs: search_gedcom_knowledge. Functions: search_fh_help or grep_fh_help (pattern "Function Name:\\s*FactName"). The expression text is NOT checked here, only the structure.
 
 Never overwrites: if a file of that name is already in Downloads the new one is saved as "<Name> V2", then "V3".`;

@@ -191,7 +191,7 @@ describe("buildFolderSetFile: validation", () => {
     const result = buildFolderSetFile({
       ...base,
       tagType: "FACT",
-      folders: [{ name: "F", columns: [{ heading: "Date", expression: "FACT.DATE" }] }],
+      folders: [{ name: "F", plugin: { groupByPath: "~.PLAC" }, columns: [{ heading: "Date", expression: "FACT.DATE" }] }],
     });
     expect(result.ok).toBe(true);
   });
@@ -372,5 +372,49 @@ describe("readFolderSetFile: plugin scripts", () => {
 
     expect(result.ok).toBe(false);
     expect(result.ok === false && result.error).toMatch(/fhShellExecute/);
+  });
+});
+
+describe("buildFolderSetFile: non-record sets take plugin folders only", () => {
+  const person = { heading: "Fact", expression: "FACT.DATE:COMPACT" };
+  const queryFolders: [string, FolderInput][] = [
+    ["groupBy", { name: "F", groupBy: [{ heading: "Event", expression: "=FactLabel(%FACT%)" }] }],
+    ["filters", { name: "F", filters: [{ type: "GEN", expression: "=IsAttribute(%FACT%)", operator: "true" }] }],
+    ["columns", { name: "F", columns: [person] }],
+  ];
+
+  it.each(["FACT", "~SOUR", "~_SHAR"] as const)("rejects a query folder in a %s set and says to use a plugin folder", (tagType) => {
+    for (const [, folder] of queryFolders) {
+      const result = buildFolderSetFile({ name: "S", tagType, description: "", folders: [folder] });
+      expect(result.ok).toBe(false);
+      expect(result.ok === false && result.error).toMatch(/folders\[0\].*plugin/s);
+    }
+  });
+
+  it("finds a query folder nested inside a container", () => {
+    const result = buildFolderSetFile({
+      name: "S",
+      tagType: "FACT",
+      description: "",
+      folders: [{ name: "Box", children: [queryFolders[0][1]] }],
+    });
+    expect(result.ok === false && result.error).toMatch(/folders\[0\]\.children\[0\]/);
+  });
+
+  it("still accepts containers and plugin folders, with or without display columns", () => {
+    const result = buildFolderSetFile({
+      name: "S",
+      tagType: "FACT",
+      description: "",
+      folders: [
+        { name: "Box", children: [{ name: "Names", plugin: { groupByPath: "~.DATE" }, columns: [person] }] },
+        { name: "Plain", plugin: { groupByPath: "~.PLAC" } },
+      ],
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("leaves record sets alone", () => {
+    expect(buildFolderSetFile({ name: "S", tagType: "INDI", description: "", folders: [queryFolders[0][1]] }).ok).toBe(true);
   });
 });

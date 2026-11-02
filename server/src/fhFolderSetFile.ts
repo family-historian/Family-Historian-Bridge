@@ -237,6 +237,9 @@ function validateFolder(folder: FolderInput, path: string, tagType: QueryType): 
     return `${path}.name must not be empty.`;
   }
   const groupLevels = folder.groupBy?.length ?? 0;
+  if (!folder.plugin && NON_RECORD_TAG_TYPES.includes(tagType) && hasQuery(folder)) {
+    return `${path}: a ${tagType} set cannot use query folders (groupBy, filters, columns or columnSets) because FH does not load them for this type. Use a plugin folder instead (plugin.groupByPath or plugin.script, with columns if needed), or a plain container folder with plugin folders as children.`;
+  }
   if (folder.plugin) {
     const pluginProblem = validatePlugin(folder, path);
     if (pluginProblem) {

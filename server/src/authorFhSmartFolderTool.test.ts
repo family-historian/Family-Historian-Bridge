@@ -137,3 +137,25 @@ describe("AUTHOR_FH_SMART_FOLDER_DESCRIPTION", () => {
     expect(AUTHOR_FH_SMART_FOLDER_DESCRIPTION).toMatch(/bare record tag/i);
   });
 });
+
+describe("author_fh_smart_folder for non-record types", () => {
+  it("rejects a query folder in a FACT set, telling the agent to use a plugin folder", async () => {
+    const result = await handleAuthorFhSmartFolder(
+      {
+        name: "Facts",
+        tagType: "FACT",
+        description: "",
+        folders: [{ name: "Events", groupBy: [{ heading: "Event", expression: "=FactLabel(%FACT%)" }] }],
+      },
+      makeDeps(),
+    );
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toMatch(/plugin folder/);
+  });
+
+  it("explains the restriction in the description", () => {
+    expect(AUTHOR_FH_SMART_FOLDER_DESCRIPTION).toMatch(/FACT, ~SOUR and ~_SHAR sets/);
+    expect(AUTHOR_FH_SMART_FOLDER_DESCRIPTION).toMatch(/Query Window/);
+  });
+});
