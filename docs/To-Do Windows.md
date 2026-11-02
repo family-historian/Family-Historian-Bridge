@@ -27,7 +27,7 @@ Record pass/fail per row as a comment on #170.
 
 | # | Do this | It passes if |
 |---|---|---|
-| S1 | Double-click a `.fhsf` file (any saved by `author_fh_smart_folder`) | FH imports it, or offers to, and the set appears in the Records Window. Note what actually happens. If nothing does, try Manage Folder Sets -> Import with the same file. |
+| S1 | Double-click a `.fhsf` file (any saved by `author_fh_smart_folder`) | FH imports it, or offers to, and the set appears in the Records Window. Note what actually happens. If nothing does, try Manage Folder Sets -> Import with the same file. (Both routes worked on macOS.) |
 | S2 | Ask Claude for a smart folder set: two group-by levels, a filter folder, and a plugin folder (e.g. by sex) | The file appears in your real Downloads folder with the right name. If Downloads is redirected (e.g. OneDrive), note the path it reports. |
 | S3 | Ask Claude to install it, with the Session started | The file lands in `C:\ProgramData\Calico Pie\Family Historian 8\Smart Folders\Custom` and the set shows in the Records Window with no restart. |
 | S4 | Author and install the same name again | Both the Downloads file and the installed one are `Name V2`, listed separately. |
