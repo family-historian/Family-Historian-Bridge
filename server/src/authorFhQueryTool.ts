@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import os from "node:os";
+import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { textResult } from "./bridgeResponse.js";
@@ -33,7 +34,7 @@ export async function handleAuthorFhQuery(
   }
 
   const filename = `${pickVersionedName(existingNames, sanitizeFilenameBase(input.name), EXTENSION)}${EXTENSION}`;
-  const fullPath = `${deps.downloadsFolder}\\${filename}`;
+  const fullPath = join(deps.downloadsFolder, filename);
   try {
     await deps.writeFile(fullPath, built.content);
   } catch (err) {
@@ -69,7 +70,7 @@ Never overwrites: if a file of that name is already in Downloads the new one is 
 
 function makeDefaultAuthorFhQueryDeps(): AuthorFhQueryDeps {
   return {
-    downloadsFolder: `${os.homedir()}\\Downloads`,
+    downloadsFolder: join(os.homedir(), "Downloads"),
     readdir: (dirPath) => fs.readdir(dirPath),
     // "wx" refuses to overwrite an existing file: a last-line-of-defence race guard on top
     // of the version-name scan, not a substitute for it.

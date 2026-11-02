@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AuthorFhQueryDeps } from "./authorFhQueryTool.js";
 import { AUTHOR_FH_QUERY_DESCRIPTION, handleAuthorFhQuery } from "./authorFhQueryTool.js";
@@ -40,7 +41,7 @@ describe("handleAuthorFhQuery", () => {
     );
 
     expect(result.isError).toBeFalsy();
-    expect(writtenPath).toBe(`${DOWNLOADS}\\Men Born 1900.fhqx`);
+    expect(writtenPath).toBe(join(DOWNLOADS, `Men Born 1900.fhqx`));
     const expected = buildQueryFile(QUERY);
     expect(expected.ok && writtenContent).toBe(expected.ok && expected.content);
   });
@@ -49,7 +50,7 @@ describe("handleAuthorFhQuery", () => {
     const result = await handleAuthorFhQuery(QUERY, makeDeps());
     const text = textOf(result);
 
-    expect(text).toContain(`${DOWNLOADS}\\Men Born 1900.fhqx`);
+    expect(text).toContain(join(DOWNLOADS, `Men Born 1900.fhqx`));
     expect(text).toMatch(/not (yet )?installed/i);
     expect(text).toMatch(/double-click/i);
     expect(text).toMatch(/Import/);
@@ -68,7 +69,7 @@ describe("handleAuthorFhQuery", () => {
       }),
     );
 
-    expect(writtenPath).toBe(`${DOWNLOADS}\\Men Born 1900 V3.fhqx`);
+    expect(writtenPath).toBe(join(DOWNLOADS, `Men Born 1900 V3.fhqx`));
   });
 
   it("keeps the requested name inside the file even when the download is versioned", async () => {
@@ -127,7 +128,7 @@ describe("handleAuthorFhQuery", () => {
     );
 
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain(`${DOWNLOADS}\\Men Born 1900.fhqx`);
+    expect(textOf(result)).toContain(join(DOWNLOADS, `Men Born 1900.fhqx`));
     expect(textOf(result)).toContain("EACCES");
   });
 });
