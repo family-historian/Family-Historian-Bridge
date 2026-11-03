@@ -36,7 +36,7 @@ Contract (what/params/returns) + load-bearing gotchas only. Drop bare issue-numb
 - **code-review-graph**: use its MCP tools before planning refactors or validating changes — trace callers, graph dependents, map execution flows, surface test-coverage gaps. Don't guess blast radius or hand-parse trees.
 
 ## File Handling Rules
-- **changelog.md**: Do not read or pull the existing contents of `changelog.md` into your active context or reasoning. Treat it as a write-only file. Only open or write to `changelog.md` when you need to append a new entry for changes you have just completed.
+- **CHANGELOG.md** (repo root; `changelog.md` in older notes): don't read it into context. To add an entry, insert it with a script (python/sed) directly under the `## Unreleased` heading (line 3). Format: a `### Added` / `### Changed` / `### Fixed` subheading (only those needed; if one already exists under Unreleased, add to it), then one bullet per change: user-visible behaviour in plain prose, backticked identifiers, ending with the issue as `(#N)`. Blank line between subheading and bullets. Never touch released `## X.Y.Z` sections; release cutting is in `docs/release.md`.
 
 ## Git workflow
 Commit straight to the current branch (usually `main`) — don't create a feature branch before committing unless the user explicitly asks for one.

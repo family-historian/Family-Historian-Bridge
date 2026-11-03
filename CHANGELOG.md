@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- `citeSource` accepts a standard citation field (`Page`, `Text`, `EntryDate`, `Assessment`) in the wrong case (`page`, `PAGE`) and uses the standard field, on templated and untemplated sources; a template that defines its own field of that name keeps it as a template field (#171).
+
 ## 2.1.0
 
 ### Added
