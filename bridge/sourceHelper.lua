@@ -298,6 +298,35 @@ local function validateStandardFields(fields)
   validateAssessment(fields.Assessment)
 end
 
+-- Returns fields with any key that differs from a standard citation field only by case
+-- renamed to the standard spelling ('page' -> 'Page'). Left alone when the template defines
+-- a field folding to the same name (defs), so that field keeps its exact-match / "did you
+-- mean" handling. Errors if the folded key collides with one already supplied.
+local function foldStandardFieldCases(fields, defs)
+  local standardByFold = {}
+  for name in pairs(STANDARD_CITATION_FIELDS) do
+    standardByFold[utf8Fold.lower(name)] = name
+  end
+  local templateFolds = {}
+  for defCode in pairs(defs or {}) do
+    templateFolds[utf8Fold.lower(defCode)] = true
+  end
+  local folded = {}
+  for code, value in pairs(fields) do
+    local folds = utf8Fold.lower(tostring(code))
+    local standard = standardByFold[folds]
+    if standard and code ~= standard and not templateFolds[folds] then
+      if fields[standard] ~= nil then
+        error("citeSource: fields has both '" .. tostring(code) .. "' and '" .. standard .. "' - they are the same standard citation field")
+      end
+      folded[standard] = value
+    else
+      folded[code] = value
+    end
+  end
+  return folded
+end
+
 -- Splits citeSource's fields table into standard vs template fields -- a reserved
 -- standard-field key always wins over a same-named template field code.
 local function splitCitationFields(fields)
@@ -447,14 +476,18 @@ function M.validateCiteSource(ptrTarget, sourceNameOrId, fields)
   local source = resolveSource(sourceNameOrId)
   fields = fields or {}
 
-  local standardFields, templateFields = splitCitationFields(fields)
-  validateStandardFields(standardFields)
-
   local defs = nil
   if next(fields) ~= nil then
     local template = linkedTemplate(source)
     if template and not template:IsNull() then
       defs = fieldDefs(template)
+    end
+  end
+  local standardFields, templateFields = splitCitationFields(foldStandardFieldCases(fields, defs))
+  validateStandardFields(standardFields)
+
+  if next(fields) ~= nil then
+    if defs then
       for code in pairs(standardFields) do
         if defs[code] and defs[code].citation then
           error("field '" .. code .. "' is defined by this source's template as a citation-specific field, which collides with the reserved standard citation field of the same name - rename the template field, or omit '" .. code .. "' from this call's fields and set the template field manually (fhGetMetafieldShortcut + fhCreateItem + fhSetValueAsText) on the citation pointer a fields-less citeSource call returns")

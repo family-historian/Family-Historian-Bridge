@@ -1393,6 +1393,41 @@ do
 end
 
 ------------------------------------------------------------------
+-- A code differing from a standard citation field only by case is folded to the standard
+-- spelling, templated or not, unless the template defines a field folding to the same name.
+------------------------------------------------------------------
+
+do
+  local function childValue(citation, tag)
+    for _, child in ipairs(currentNode(citation).children) do
+      if child.tag == tag then return child.value end
+    end
+  end
+
+  resetTree()
+
+  local plainSource = fhCreateItem("SOUR")
+  local plainTemplate = buildTemplate("Fold Fixture")
+  addFieldDef(plainTemplate, "Reg_No", "Text", nil, true)
+  local target = fhCreateItem("INDI")
+  local okPlain, citationPlain = pcall(sourceHelper.citeSource, target, fhGetRecordId(plainSource), { page = "p. 3" })
+  check(okPlain and childValue(citationPlain, "PAGE") == "p. 3", 'lower-case page is folded to Page on an untemplated source')
+
+  local templated = sourceHelper.createSourceFromTemplate(fhGetRecordId(plainTemplate), {})
+  local okTpl, citationTpl = pcall(sourceHelper.citeSource, target, templated.id, { PAGE = "p. 4" })
+  check(okTpl and childValue(citationTpl, "PAGE") == "p. 4", 'upper-case PAGE is folded to Page on a templated source')
+
+  local okBoth, errBoth = pcall(sourceHelper.citeSource, target, fhGetRecordId(plainSource), { page = "a", Page = "b" })
+  check(not okBoth and contains(errBoth, "same standard citation field"), 'page and Page together are rejected')
+
+  local ownPage = buildTemplate("Own Page Template")
+  addFieldDef(ownPage, "page", "Text", nil, true)
+  local ownPageSource = sourceHelper.createSourceFromTemplate(fhGetRecordId(ownPage), {})
+  local okOwn, citationOwn = pcall(sourceHelper.citeSource, target, ownPageSource.id, { page = "tpl" })
+  check(okOwn and childValue(citationOwn, "PAGE") == nil, 'a template defining its own page field keeps it as a template field, not folded')
+end
+
+------------------------------------------------------------------
 -- Values are converted to each template field's own type: a Date object or {year,month,day}
 -- table given for a Text-typed field (Record Book templates keep their "Date" as Text) is
 -- written as its text, and an unknown field code that differs only by case is named in the
