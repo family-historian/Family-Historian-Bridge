@@ -364,24 +364,26 @@ local function eachFamilyMember(famPtr, memberTag, onIndi)
   end
 end
 
-local VALID_FAMILY_GROUP_TYPES = { all = true, parents = true, siblings = true, spouses = true }
+local VALID_FAMILY_GROUP_TYPES = { all = true, parents = true, siblings = true, spouses = true, children = true }
 
 -- familyHelper.getFamilyGroup(indiPtr, type)
 -- indiPtr: live pointer or qualified id string (see resolvePointer).
--- type: "all" (default), "parents", "siblings", or "spouses". Walks every FAMC/FAMS
--- record indiPtr belongs to, not just the first.
+-- type: "all" (default; parents + siblings + spouses + children), "parents", "siblings",
+-- "spouses", or "children". Walks every FAMC/FAMS record indiPtr belongs to, not just the
+-- first.
 --
 -- Returns an array of { relationship, individual, family }. relationship is
 -- "father"/"mother" (read off the FAMC record's HUSB/WIFE role, not the parent's own SEX
--- field -- FH allows the two to differ), "sibling", or "spouse". family identifies which
--- FAMC/FAMS record the relationship came through, so a caller can tell full siblings from
--- half-siblings by comparing .family.id. Never includes indiPtr itself; deduplicates by
+-- field -- FH allows the two to differ), "sibling", "spouse", or "child" (every CHIL of
+-- every FAMS record, so children of all partnerships). family identifies which FAMC/FAMS
+-- record the relationship came through, so a caller can tell full siblings from
+-- half-siblings, or one partnership's children from another's, by comparing .family.id. Never includes indiPtr itself; deduplicates by
 -- relationship + id.
 function M.getFamilyGroup(indiPtr, type)
   indiPtr = resolvePointer(indiPtr)
   type = type or "all"
   if not VALID_FAMILY_GROUP_TYPES[type] then
-    error("getFamilyGroup: type must be one of 'all', 'parents', 'siblings', 'spouses' (got '" .. tostring(type) .. "')")
+    error("getFamilyGroup: type must be one of 'all', 'parents', 'siblings', 'spouses', 'children' (got '" .. tostring(type) .. "')")
   end
   local problem = pointerProblem(indiPtr)
   if problem then
@@ -426,6 +428,12 @@ function M.getFamilyGroup(indiPtr, type)
     eachFamilyLink(indiPtr, "FAMS", function(fam)
       eachFamilyMember(fam, "HUSB", function(p) add("spouse", p, fam) end)
       eachFamilyMember(fam, "WIFE", function(p) add("spouse", p, fam) end)
+    end)
+  end
+
+  if type == "all" or type == "children" then
+    eachFamilyLink(indiPtr, "FAMS", function(fam)
+      eachFamilyMember(fam, "CHIL", function(p) add("child", p, fam) end)
     end)
   end
 

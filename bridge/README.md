@@ -133,9 +133,9 @@ implements.
   granted in the Read-only half of the sandbox, so `sandbox.lua` wires `env.fhBridge` up with
   these for both access modes, and only *adds* the read-write-only members above on top of
   that same table. `fhBridge.getFamilyGroup(indiPtr, type)` (`type`:
-  `"all"`/`"parents"`/`"siblings"`/`"spouses"`, default `"all"`) walks every FAMC/FAMS record
+  `"all"`/`"parents"`/`"siblings"`/`"spouses"`/`"children"`, default `"all"`, which includes children) walks every FAMC/FAMS record
   the Individual belongs to and returns an array of `{ relationship, individual, family }`.
-  `relationship` is `"father"`/`"mother"`/`"sibling"`/`"spouse"`, and `family` identifies
+  `relationship` is `"father"`/`"mother"`/`"sibling"`/`"spouse"`/`"child"`, and `family` identifies
   which FAMC/FAMS record the relationship came through (so a caller can tell full siblings
   from half-siblings, or one marriage from another, by comparing `.family.id`).
   `fhBridge.getAncestors(indiPtr, maxGenerations, dnaLine)` walks the same FAMC chain

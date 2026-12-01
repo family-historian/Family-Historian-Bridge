@@ -15,6 +15,10 @@ cousins who married, say, is reported once, at its shallowest generation). No
 `getDescendants(ptr, 1)` already covers that case, and one implementation serving both
 needs is simpler than two.
 
+*Reversed by #175 (2026-12-01):* `getFamilyGroup` now has a `"children"` type, included in
+`"all"`. Leaving children out of a type named `"all"` made it read as complete and an answer
+omitted two of a person's four children. `getDescendants(ptr, 1)` still works.
+
 **`line` entries are "son"/"daughter", not `getAncestors`' "father"/"mother".** A
 `CHIL` item carries no role of its own the way a `FAMC` record's `HUSB`/`WIFE` link
 does, so there's no direct mirror of `getAncestors`' role label. Recording each step's

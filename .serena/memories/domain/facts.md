@@ -37,3 +37,8 @@
 - **Linked participation**: a Shared Fact participant that resolves to an Individual record
   (`_SHAR`). A name-only participant (`_SHAN`) or a name merely mentioned in a note is never
   linked participation and is never matched to a Person.
+
+- **Family group** (of an Individual): their parents, siblings, spouses and children — the
+  immediate relatives `fhBridge.getFamilyGroup(ptr, "all")` returns. Not the same as a single
+  FAM record. Children reached via each FAMS record, one entry per child per family, so
+  half-siblings' and step-families' children stay distinguishable by `.family`.

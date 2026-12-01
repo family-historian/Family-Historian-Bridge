@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- `fhBridge.getFamilyGroup` returns children: new `"children"` type, and `"all"` now includes them (relationship `"child"`, `.family` identifies the partnership). Previously `"all"` omitted children, so answers about a person could miss them. (#175)
+
 ### Fixed
 
 - `citeSource` accepts a standard citation field (`Page`, `Text`, `EntryDate`, `Assessment`) in the wrong case (`page`, `PAGE`) and uses the standard field, on templated and untemplated sources; a template that defines its own field of that name keeps it as a template field (#171).

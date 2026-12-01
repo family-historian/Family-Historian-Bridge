@@ -461,6 +461,42 @@ do
 end
 
 ------------------------------------------------------------------
+-- getFamilyGroup: children (every FAMS record's CHIL, tagged by partnership)
+------------------------------------------------------------------
+
+do
+  local parent = newIndi("Multi Partner Parent", "Male")
+  local partnerA = newIndi("Partner A Plugin", "Female")
+  local partnerB = newIndi("Partner B Plugin", "Female")
+  local kidA1 = newIndi("Kid A1 Plugin", "Male")
+  local kidA2 = newIndi("Kid A2 Plugin", "Female")
+  local kidB1 = newIndi("Kid B1 Plugin", "Male")
+  newFamily(parent, partnerA, { kidA1, kidA2 })
+  newFamily(parent, partnerB, { kidB1 })
+
+  local kids = familyHelper.getFamilyGroup(ptrFor(parent), "children")
+  check(#kids == 3, 'getFamilyGroup(parent, "children") returns children of every FAMS record (2 + 1)')
+  local names = {}
+  for _, k in ipairs(kids) do
+    check(k.relationship == "child", 'child entry has relationship "child"')
+    names[k.individual.name] = k.family.id
+  end
+  check(names["Kid A1 Plugin"] ~= nil and names["Kid A2 Plugin"] ~= nil and names["Kid B1 Plugin"] ~= nil,
+    'children from both partnerships are returned')
+  check(names["Kid A1 Plugin"] == names["Kid A2 Plugin"] and names["Kid A1 Plugin"] ~= names["Kid B1 Plugin"],
+    'child .family.id tells one partnership\'s children from another\'s')
+
+  local all = familyHelper.getFamilyGroup(ptrFor(parent), "all")
+  local childCount = 0
+  for _, e in ipairs(all) do
+    if e.relationship == "child" then childCount = childCount + 1 end
+  end
+  check(childCount == 3, 'getFamilyGroup(parent, "all") includes children')
+
+  check(#familyHelper.getFamilyGroup(ptrFor(kidA1), "children") == 0, 'a childless Individual has no children entries')
+end
+
+------------------------------------------------------------------
 -- getFamilyGroup: all (union), default type
 ------------------------------------------------------------------
 
@@ -523,6 +559,18 @@ do
   check(dadViaAncestors ~= nil and #dadViaAncestors.line > 0,
     'getAncestors redacts an Excluded ancestor\'s individual field, but keeps generation/line')
 
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
+end
+
+do
+  local parent = newIndi("Redaction Parent", "Male")
+  local kid = newIndi("Redaction Kid", "Female")
+  newFamily(parent, nil, { kid })
+  familyHelper.setPrivacySettings({ privateVisibility = "exclude", livingVisibility = "all" })
+  addFlag(kid, "__PRIVATE")
+  local kids = familyHelper.getFamilyGroup(ptrFor(parent), "children")
+  check(#kids == 1 and kids[1].relationship == "child" and kids[1].individual.redacted == true and kids[1].individual.id == nil,
+    'getFamilyGroup redacts an Excluded child\'s individual field, but keeps the relationship entry')
   familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
 end
 
