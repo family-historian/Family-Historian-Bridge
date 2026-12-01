@@ -149,7 +149,7 @@ interface GedcomKnowledgeGrepResponseBody extends GedcomKnowledgeGrepResult {
 }
 
 // Unlike grep_fh_help's 10/25 (tuned for a ~1000-topic, up to ~50KB-per-entry corpus),
-// this corpus is ~40 entries totaling well under 100KB, so the match-count default is set
+// this corpus is ~70 entries (its "run_lua guidance" family alone is ~75KB), so the match-count default is set
 // to the same value as the max -- there's no real risk of dumping "most of the corpus" the
 // way a low default guards against for fh-help, and a caller who wants everything a
 // pattern matches shouldn't have to pass limit explicitly to get it. The byte cap stays
