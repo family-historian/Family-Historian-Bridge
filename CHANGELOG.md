@@ -5,6 +5,7 @@
 ### Changed
 
 - `fhBridge.getFamilyGroup` returns children: new `"children"` type, and `"all"` now includes them (relationship `"child"`, `.family` identifies the partnership). Previously `"all"` omitted children, so answers about a person could miss them. (#175)
+- `run_lua` guidance now says a failed raw `fhSetValueAs*`/`fhCreateItem` returns `false`/NULL rather than raising, so scripts must check it and log only changes that happened; also notes that Unknown sex cannot be set on a Spouse or Parent and reads back as an empty string. (#176)
 
 ### Fixed
 

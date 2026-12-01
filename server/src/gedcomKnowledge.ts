@@ -155,8 +155,8 @@ interface GedcomKnowledgeGrepResponseBody extends GedcomKnowledgeGrepResult {
 // pattern matches shouldn't have to pass limit explicitly to get it. The byte cap stays
 // generous rather than being tightened to match, since it's already far larger than this
 // corpus could ever fill.
-const GREP_DEFAULT_MATCH_LIMIT = 25;
-const GREP_MAX_MATCH_LIMIT = 25;
+const GREP_DEFAULT_MATCH_LIMIT = 50;
+const GREP_MAX_MATCH_LIMIT = 50;
 const GREP_MAX_TOTAL_BYTES = 200_000;
 
 /** Full-text grep across the whole corpus (title, breadcrumb, and body), returning the

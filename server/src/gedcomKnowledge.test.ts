@@ -219,7 +219,7 @@ describe("grepGedcomKnowledge", () => {
   });
 
   it("defaults to a higher match cap than grep_fh_help, matching this corpus's own small size", () => {
-    const manyEntries = Array.from({ length: 30 }, (_, i) =>
+    const manyEntries = Array.from({ length: 60 }, (_, i) =>
       JSON.stringify({
         id: `topic-${i}`,
         title: `Topic ${i}`,
@@ -231,8 +231,8 @@ describe("grepGedcomKnowledge", () => {
     ).join("\n");
     const bigCorpus = parseGedcomKnowledgeCorpus(manyEntries);
     const result = grepGedcomKnowledge(bigCorpus, "needle");
-    expect(result.matches).toHaveLength(25);
-    expect(result.totalMatches).toBe(30);
+    expect(result.matches).toHaveLength(50);
+    expect(result.totalMatches).toBe(60);
     expect(result.truncated).toBe(true);
   });
 });
