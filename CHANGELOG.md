@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.2.0
+
 ### Changed
 
 - `fhBridge.getFamilyGroup` returns children: new `"children"` type, and `"all"` now includes them (relationship `"child"`, `.family` identifies the partnership). Previously `"all"` omitted children, so answers about a person could miss them. (#175)
