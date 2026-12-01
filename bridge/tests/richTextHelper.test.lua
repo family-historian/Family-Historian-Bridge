@@ -6,8 +6,7 @@
 -- fake RichText here models GetText()'s 4-return-value shape (sText, bRich, tblRecLinks,
 -- tblCitations) directly as canned per-scenario fixtures, since richTextHelper.lua's own
 -- logic (index->qualifiedId text substitution, the citation-count guard) is what's under
--- test here -- not FH's own SetText/GetText engine, which was live-verified separately
--- against Family Historian Sample Project 8 (2026-08-15 grilling session, issue #107).
+-- test here -- not FH's own SetText/GetText engine.
 
 package.path = package.path .. ';' .. arg[0]:match("(.*[/\\])") .. '../?.lua'
   .. ';' .. arg[0]:match("(.*[/\\])") .. '?.lua'
@@ -61,7 +60,7 @@ end
 -- Needed only for richTextHelper.lua's own Exclude check: ptrRef is a
 -- rich-text field pointer, optionally carrying a .owner fixture ({ name, children }
 -- describing the Individual record it belongs to) set per-test below. No .owner set (every
--- pre-#141 fixture) climbs to a generic non-INDI owner, so recordVisibility trivially
+-- fixture without one) climbs to a generic non-INDI owner, so recordVisibility trivially
 -- returns "all" for it, same as today.
 function PtrMethods:MoveToRecordItem(ptrRef)
   -- Idempotent on a pointer that is already an owner record (carries .children), as the
@@ -124,7 +123,7 @@ fhGetQualifiedRecordId = function(ptr)
   return ptr.name
 end
 
--- Used by setTftfText's own write-result error message (issue #111, docs/adr/0028) to name
+-- Used by setTftfText's own write-result error message to name
 -- which field a failed write targeted (ptr.name, the ordinary case), and by
 -- familyHelper.recordVisibility's _FLGS walk to read a child/flag node's own
 -- tag once MoveToFirstChildItem has positioned ptr onto one (currentChildNode(ptr) ~= nil).
@@ -134,7 +133,7 @@ fhGetTag = function(ptr)
   return ptr.name
 end
 
--- Write-result failure injection (issue #111, docs/adr/0028): set true immediately before
+-- Write-result failure injection: set true immediately before
 -- the one call a fixture wants to fail; self-resets after firing once.
 local forceNextWriteFailure = false
 
@@ -296,7 +295,7 @@ local okNullPtr = pcall(richTextHelper.getTftfText, nullFieldPtr)
 check(okNullPtr == false, 'getTftfText rejects a non-nil but IsNull() ptr')
 
 local okStringPtr, errStringPtr = pcall(richTextHelper.getTftfText, "not a pointer")
-check(okStringPtr == false, 'getTftfText rejects a wrong-typed (string) ptr rather than a raw Lua crash (issue #110)')
+check(okStringPtr == false, 'getTftfText rejects a wrong-typed (string) ptr rather than a raw Lua crash')
 check(contains(errStringPtr, 'must point to'), 'the error is getTftfText\'s own message, not a raw "attempt to call a nil value (method \'IsNull\')" crash')
 
 ------------------------------------------------------------------
@@ -362,7 +361,7 @@ check(okNilPtrWrite == false, 'setTftfText rejects a nil ptr')
 check(contains(errNilPtrWrite, 'ptr'), 'the nil-ptr error names ptr specifically')
 
 local okBoolPtrWrite, errBoolPtrWrite = pcall(richTextHelper.setTftfText, true, 'text')
-check(okBoolPtrWrite == false, 'setTftfText rejects a wrong-typed (boolean) ptr rather than a raw Lua crash (issue #110)')
+check(okBoolPtrWrite == false, 'setTftfText rejects a wrong-typed (boolean) ptr rather than a raw Lua crash')
 check(contains(errBoolPtrWrite, 'must point to'), 'the error is setTftfText\'s own message, not a raw "attempt to index a boolean value" crash')
 
 local okNonStringText, errNonStringText = pcall(richTextHelper.setTftfText, fieldWrite, 123)
@@ -374,7 +373,7 @@ check(#setValueAsRichTextCalls == setValueCallCountBeforeInvalid, 'none of the i
 
 ------------------------------------------------------------------
 -- validateSetTftfText: the pure validation half, exported so sandbox.lua can run it
--- untracked before arming the write tracker (issue #97 pattern). Never writes, even on
+-- untracked before arming the write tracker. Never writes, even on
 -- success.
 ------------------------------------------------------------------
 
@@ -395,7 +394,7 @@ check(contains(errValidateOnlyBadType, 'must point to'), 'the rejection is valid
 check(contains(errValidateOnlyBadType, '99'), 'the rejection names the actual value given')
 
 ------------------------------------------------------------------
--- Write-result check (issue #111, docs/adr/0028): a bOK=false from fhSetValueAsRichText
+-- Write-result check: a bOK=false from fhSetValueAsRichText
 -- now raises via familyHelper.checkWrite instead of being silently discarded.
 -- checkWrite itself is unit-tested directly in familyHelper.test.lua -- this just proves
 -- setTftfText is wired to it.
@@ -454,7 +453,6 @@ familyHelper.setPrivacySettings(nil)
 -- proves the block is driven by the Session setting, not something baked into the fixture.
 local okAfterReset = pcall(richTextHelper.validateSetTftfText, fieldOnExcluded, 'some text')
 check(okAfterReset == true, 'the same field is no longer blocked once privateVisibility is back to "all"')
-
 
 ------------------------------------------------------------------
 -- setNote: sets the inline NOTE2 note on a record, fact or citation -- creates it when there
@@ -517,13 +515,13 @@ do
   check(okCited == false and contains(errCited, 'citation'), 'setNote refuses to replace a note that has embedded citations')
   check(#setValueAsRichTextCalls == writesBefore, 'a citation-bearing note is left untouched')
 
-  local okNilPtr = pcall(richTextHelper.setNote, nil, 'text')
-  check(okNilPtr == false, 'setNote rejects a nil ptr')
+  local okNilPtrNote = pcall(richTextHelper.setNote, nil, 'text')
+  check(okNilPtrNote == false, 'setNote rejects a nil ptr')
   local okBadText = pcall(richTextHelper.setNote, factNoNote, 123)
   check(okBadText == false, 'setNote rejects a non-string text')
 
-  local okValidateOnly = pcall(richTextHelper.validateSetNote, factTwoNotes, 'text')
-  check(okValidateOnly == false, 'validateSetNote rejects what setNote rejects, without writing')
+  local okValidateNote = pcall(richTextHelper.validateSetNote, factTwoNotes, 'text')
+  check(okValidateNote == false, 'validateSetNote rejects what setNote rejects, without writing')
 
   local excludedFact = newPtr('fact-on-excluded')
   excludedFact.children = {}

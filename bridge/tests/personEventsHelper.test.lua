@@ -202,12 +202,6 @@ local function listOf(...)
   return out
 end
 
-local function byQualifiedId(entries, qualifiedId)
-  for _, entry in ipairs(entries) do
-    if entry.qualifiedId == qualifiedId then return entry end
-  end
-end
-
 local function setVisibility(private, living)
   familyHelper.setPrivacySettings({ privateVisibility = private, livingVisibility = living })
 end
@@ -227,7 +221,7 @@ local dora = newIndi("Dora DAVIS")
 local marriage = newFamily(bob, anne, {}, "Bob ADAMS and Anne ADAMS")
 
 local birth = addFact(anne, "BIRT", "Born 1 May 1900 in Leeds", "1 May 1900", "Leeds")
-local factNote = addChild(birth, "NOTE2", { valueType = "richtext", plainText = "Born at home." })
+addChild(birth, "NOTE2", { valueType = "richtext", plainText = "Born at home." })
 local source = newRecord("SOUR", "Parish register")
 local citation = addLink(birth, "SOUR", source)
 addText(citation, "PAGE", "p. 12")
@@ -237,7 +231,7 @@ addLink(birth, "OBJE", media)
 local marr = addFact(marriage, "MARR", "Married 3 June 1925", "3 June 1925", "York")
 local baptism = addFact(carl, "CHR", "Baptised 5 July 1950", "5 July 1950", "Selby")
 local godparent = addWitness(baptism, anne, "Godparent")
-local participantNote = addChild(godparent, "NOTE2", { valueType = "richtext", plainText = "Stood for his cousin." })
+addChild(godparent, "NOTE2", { valueType = "richtext", plainText = "Stood for his cousin." })
 local will = addFact(dora, "PROB", "Will proved 9 Sept 1960", "9 Sept 1960", "London")
 local beneficiary = addWitness(will, anne, "Beneficiary")
 
@@ -323,7 +317,7 @@ check(factListArgs[1] == false and factListArgs[2] == true and factListArgs[3] =
   'each option maps to its fhIndGetFactList flag')
 
 local okOpt, errOpt = pcall(personEventsHelper.getPersonEvents, ptrFor(anne), { witnesses = true })
-check(not okOpt and contains(errOpt, "witnesses") and contains(errOpt, "witness"), 'an unknown option raises, naming it and the valid ones')
+check(not okOpt and contains(errOpt, "witnesses") and contains(errOpt, "timelinePrefsOnly"), 'an unknown option raises, naming it and the valid ones')
 
 local okType, errType = pcall(personEventsHelper.getPersonEvents, ptrFor(anne), { timeline = "yes" })
 check(not okType and contains(errType, "timeline"), 'a non-boolean option raises, naming it')
@@ -377,6 +371,7 @@ setVisibility("exclude", "all")
 factListResult = listOf(birth, marr)
 events = personEventsHelper.getPersonEvents(ptrFor(anne))
 check(#events == 1 and events[1].tag == "BIRT", 'a family fact with an Excluded principal is hidden entirely')
+removeFlag(bob)
 setVisibility("all", "all")
 
 -- Private Name Only and both flags: the more restrictive level wins.
