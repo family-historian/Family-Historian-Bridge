@@ -597,7 +597,7 @@ It's tested manually, inside FH:
    "
    ```
    Expected output: a JSON object with `group` (an array of `{relationship, individual,
-   family}` entries for the first Individual's parents/siblings/spouses, cross-check
+   family}` entries for the first Individual's parents/siblings/spouses/children, cross-check
    names/relationships against FH's own Family view for that person), `details` (a nested
    tree with the record's own `tag`/`id`/`qualifiedId` and a `children` array covering
    every field FH's own Property Box shows for that person), `ancestors` (an array of
