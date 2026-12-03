@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.3.0
+
 ### Added
 
 - New `run_lua` helpers find and reuse existing material instead of duplicating it: `fhBridge.findExistingSources` (title, archive reference, URL, repository, or `citedBy` a person or family, with where each source is cited), `fhBridge.findMedia` (filename, path or title; optional file status and size), `fhBridge.linkMedia` (link an existing media record), `fhBridge.auditMedia` (media records whose files are missing, and files in the Media folder no record uses), and `fhBridge.hashMediaFiles` / `fhBridge.findMediaByContent` (MD5 cross-check for duplicate files). Disk access is read-only, limited to media record paths and the project's Media folder (#162).
