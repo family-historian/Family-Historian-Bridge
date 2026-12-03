@@ -67,10 +67,10 @@
   skipped if linked owners exist but none are visible, visible if none are linked. A transcription is
   returned once per citation. A note on a witness link (`_SHAR`) to a hidden person is skipped, like the person's own. Source titles are always visible. `[[private]]` spans are excluded
   while Private visibility is restricted.
-- **Existing-material discovery** (planned, issue #162, ADR 0045): `findExistingSources` (phrase over source
+- **Existing-material discovery** (`bridge/sourceDiscoveryHelper.lua`, `bridge/mediaHelper.lua`, issue #162, ADR 0045): `findExistingSources` (phrase over source
   title, populated Text/URL template fields on source and citations, repository; normalised identifiers; `citedBy`),
   `findMedia` (filename/path/title; no query lists all; `checkFiles`), `linkMedia` (link an existing media record;
-  already-linked is a no-op), `auditMedia` (`missing` = no file of a media record exists; `unreferenced` = file under
+  already-linked is a no-op), `auditMedia` (no `sizes` option: `findMedia checkFiles` returns file sizes; `missing` = no file of a media record exists; `unreferenced` = file under
   the project media folder no record points at; both paged, scan capped at 20,000 files), `hashMediaFiles` and
   `findMediaByContent` (MD5, size-prefiltered, 25 MB/20 files per call). Filesystem access is helper-side only,
   read-only, no caller-supplied paths; raw scripts stay barred.

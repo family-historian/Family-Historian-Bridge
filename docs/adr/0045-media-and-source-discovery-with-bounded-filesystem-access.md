@@ -38,11 +38,27 @@ Decisions:
    record id or an unreferenced file as `auditMedia` returned it; never a free-form path.
    25 MB and 20 files per call, over-limit reported `skipped`. `findMediaByContent(ref)`
    pre-filters by size then hashes only same-size candidates. `auditMedia` never hashes.
-   Pure-Lua MD5 speed and `io.open` availability are verified live before implementation;
-   the cap follows the `run_lua` timeout.
+   Hashing uses FH's bundled native `md5` library (`md5.sumhexa`, FH help "Additional Lua
+   Libraries"), not a pure-Lua implementation; `lfs` (attributes, directory iteration) and
+   `fhFileUtils` are also bundled, but `lfs` handles extended UTF-8 file names poorly, so prefer
+   `fhFileUtils` for listing and existence. Whether `io.open` is available host-side is verified
+   live before implementation.
 8. **Visibility.** Media linked only to Excluded or hidden people is omitted from results,
    with the omitted count in the summary. Unreferenced files are always listed. `linkMedia`
    refuses an Excluded owner.
+
+Live findings (FH 8.0.6, sample project, 2026-12-03): a media record's `FILE` value is relative to the
+project **data folder**, `fhGetContextInfo("CI_PROJECT_DATA_FOLDER")` (`<name>.fh_data`), so the
+scanned media folder is `<data folder>\\Media` -- not the folder holding the `.fh_proj` file
+(`CI_PROJECT_FILE`), which was the first, wrong, reading. The sample's 24 records each have exactly
+one relative `FILE` under `Media\\` (sub-folders `Certs`, `Places`, `Census`); none are absolute
+or URL. A person links media with an `OBJE` child whose pointer target is the record.
+URL-only records remain unverified: any `FILE` matching `^%a+://` is reported `kind = "url"`.
+
+Implementation notes: `citedBy` takes the qualified id of a person or family (covering their
+facts), not a fact locator. `auditMedia` has no `sizes` option: unreferenced entries always carry
+size and modified, and `findMedia`'s `checkFiles` adds `size` to present files, which serves the
+size pre-filter. `linkMedia` is the only write helper; everything else is read-only.
 
 Rejected: a new MCP tool; caller-supplied paths; fuzzy title matching; hashing during every
 audit; widening the raw-script filesystem exclusions.

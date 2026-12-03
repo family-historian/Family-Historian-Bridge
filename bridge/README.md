@@ -103,6 +103,7 @@ implements.
   under that entry, with the location in parentheses when one was mentioned. This never
   touches the media file's bytes or the filesystem; the user drags the file into FH
   themselves after the Session ends.
+- `sourceDiscoveryHelper.lua`/`mediaHelper.lua`/`mediaFileSystem.lua`/`discoveryUtil.lua`: `fhBridge.findExistingSources`, `findMedia`, `linkMedia`, `auditMedia`, `hashMediaFiles`, `findMediaByContent`. Find existing sources and media (including missing files, unused files in the Media folder and identical-content duplicates) so they are reused, not duplicated. `mediaFileSystem.lua` is the only code that touches the disk, read-only, at paths from media records or the project's Media folder; scripts have no filesystem access. The 20,000-file scan cap limits what is returned, not the work: FH lists the whole Media folder first.
 - `noteEditHelper.lua`: `fhBridge.getNote(ptr)`/`fhBridge.editNote(ptr, edits, opts)` edit part of a
   rich-text field (including ones with embedded citations) without losing links, citations,
   tables or `[[private]]` spans; loss is refused unless named in `opts.allowLoss`.

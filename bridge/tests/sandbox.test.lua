@@ -282,6 +282,26 @@ local fakeNoteEditHelper = {
 }
 package.loaded.noteEditHelper = fakeNoteEditHelper
 
+-- sourceDiscoveryHelper/mediaHelper: five pure reads, plus linkMedia in the validate-then-
+-- mutate shape of editNote above.
+local fakeSourceDiscoveryHelper = { findExistingSources = function() return 'findexistingsources' end }
+package.loaded.sourceDiscoveryHelper = fakeSourceDiscoveryHelper
+local fakeMediaHelper = {
+  findMedia = function() return 'findmedia' end,
+  auditMedia = function() return 'auditmedia' end,
+  hashMediaFiles = function() return 'hashmediafiles' end,
+  findMediaByContent = function() return 'findmediabycontent' end,
+  validateLinkMedia = function(ptr)
+    table.insert(helperCallLog, { 'validateLinkMedia', ptr })
+    if ptr == 'BAD' then error('validateLinkMedia rejected it') end
+  end,
+  linkMedia = function(ptr)
+    table.insert(helperCallLog, { 'linkMedia', ptr })
+    return 'linkmedia:' .. tostring(ptr)
+  end,
+}
+package.loaded.mediaHelper = fakeMediaHelper
+
 -- familyHelper.lua (family/detail query helpers) is stubbed the same way, for the same
 -- reason: this test stays a pure allowlist check, independent of familyHelper.lua's own
 -- behavior (covered by familyHelper.test.lua). Every stub returns an identifiable value
@@ -488,6 +508,11 @@ check(env.fhBridge.getTemplateFieldCensus == fakeSourceHelper.getTemplateFieldCe
 check(env.fhBridge.getTftfText == fakeRichTextHelper.getTftfText, 'fhBridge.getTftfText present under read-only, by reference (issue #107 -- a pure read, same as findSources)')
 check(env.fhBridge.getNote == fakeNoteEditHelper.getNote, 'fhBridge.getNote present under read-only, by reference (a pure read)')
 check(env.fhBridge.editNote == nil, 'fhBridge.editNote absent under read-only (writes through the real fhSetValueAsRichText)')
+check(env.fhBridge.findExistingSources == fakeSourceDiscoveryHelper.findExistingSources, 'fhBridge.findExistingSources present under read-only, by reference')
+for _, name in ipairs({ 'findMedia', 'auditMedia', 'hashMediaFiles', 'findMediaByContent' }) do
+  check(env.fhBridge[name] == fakeMediaHelper[name], 'fhBridge.' .. name .. ' present under read-only, by reference')
+end
+check(env.fhBridge.linkMedia == nil, 'fhBridge.linkMedia absent under read-only (creates an OBJE link)')
 check(env.fhBridge.createSourceFromTemplate == nil, 'fhBridge.createSourceFromTemplate absent under read-only (calls real fh* write globals directly — must not be reachable without the write gate)')
 check(env.fhBridge.citeSource == nil, 'fhBridge.citeSource absent under read-only')
 check(env.fhBridge.logActivity == nil, 'fhBridge.logActivity absent under read-only')
@@ -905,6 +930,17 @@ check(okRejectEditNote == false and trackerReadWriteEditNote.wrote == false and 
   'an editNote call rejected by validation raises, never reaches editNote, and leaves tracker.wrote false')
 check(envReadWriteEditNote.fhBridge.editNote('ptr', {}) == 'editnote:ptr' and trackerReadWriteEditNote.wrote == true,
   'a valid editNote call forwards through to noteEditHelper.editNote and flips the tracker')
+
+-- fhBridge.linkMedia (mediaHelper): wrapped, and a call its validation rejects never arms the tracker.
+helperCallLog = {}
+local envReadWriteLinkMedia, trackerReadWriteLinkMedia = sandbox.build("read-write")
+check(envReadWriteLinkMedia.fhBridge.findMedia == fakeMediaHelper.findMedia, 'read-only media readers stay unwrapped under read-write')
+check(type(envReadWriteLinkMedia.fhBridge.linkMedia) == 'function' and envReadWriteLinkMedia.fhBridge.linkMedia ~= fakeMediaHelper.linkMedia,
+  'read-write fhBridge.linkMedia is wrapped, not the raw function')
+check(pcall(envReadWriteLinkMedia.fhBridge.linkMedia, 'BAD', 'O1') == false and trackerReadWriteLinkMedia.wrote == false and #helperCallLog == 1,
+  'a linkMedia call rejected by validation raises and leaves tracker.wrote false')
+check(envReadWriteLinkMedia.fhBridge.linkMedia('ptr', 'O1') == 'linkmedia:ptr' and trackerReadWriteLinkMedia.wrote == true,
+  'a valid linkMedia call forwards through and flips the tracker')
 
 -- A raw fhSetValueAsText on a NOTE sub-item silently stores nothing (NOTE links a shared Note
 -- record; an inline note is NOTE2): refused with a pointer to the right tag, before the

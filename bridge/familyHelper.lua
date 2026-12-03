@@ -150,6 +150,26 @@ M.parseQualifiedId = parseQualifiedId
 -- helpers already do.
 M.recordVisibility = recordVisibility
 
+-- False when the Session's Visibility hides the record: an Individual below "all", or a Family
+-- with a spouse below "all". Any other record type carries no Record Flags.
+function M.recordVisible(record)
+  local tag = fhGetTag(record)
+  if tag == "INDI" then
+    return M.recordVisibility(record) == "all"
+  elseif tag == "FAM" then
+    for _, spouseTag in ipairs({ "HUSB", "WIFE" }) do
+      local spouse = fhNewItemPtr()
+      spouse:MoveTo(record, "~." .. spouseTag)
+      local target = spouse:IsNotNull() and fhGetValueAsLink(spouse)
+      if target and target:IsNotNull() and M.recordVisibility(target) ~= "all" then
+        return false
+      end
+    end
+  end
+  return true
+end
+
+
 -- The shared "is v a usable live pointer" check every validate*/get* function uses instead
 -- of hand-rolling "not ptr or ptr:IsNull()", which raises a raw, unhelpful Lua error for a
 -- non-pointer value (string/number/table). Returns nil when v is a usable, non-null

@@ -62,25 +62,6 @@ local function factOf(item, record)
   end
 end
 
--- False when the Session's Visibility hides the record: an Individual below "all", or a Family
--- with a spouse below "all". Any other record type carries no Record Flags.
-local function recordVisible(record)
-  local tag = fhGetTag(record)
-  if tag == "INDI" then
-    return familyHelper.recordVisibility(record) == "all"
-  elseif tag == "FAM" then
-    for _, spouseTag in ipairs({ "HUSB", "WIFE" }) do
-      local spouse = fhNewItemPtr()
-      spouse:MoveTo(record, "~." .. spouseTag)
-      local target = spouse:IsNotNull() and fhGetValueAsLink(spouse)
-      if target and target:IsNotNull() and familyHelper.recordVisibility(target) ~= "all" then
-        return false
-      end
-    end
-  end
-  return true
-end
-
 -- The visible records linking to record, one descriptor each, and whether any record links to
 -- it at all.
 local function linkedOwners(record)
@@ -92,7 +73,7 @@ local function linkedOwners(record)
     if not seen[qualifiedId] then
       seen[qualifiedId] = true
       linked = true
-      if recordVisible(owner) then table.insert(owners, recordDescriptor(owner)) end
+      if familyHelper.recordVisible(owner) then table.insert(owners, recordDescriptor(owner)) end
     end
   end
   return owners, linked
@@ -120,7 +101,7 @@ end
 local function eachText(wanted, found)
   for _, recordTag in ipairs(ITEM_RECORD_TAGS) do
     eachRecord(recordTag, function(record)
-      if not recordVisible(record) then return end
+      if not familyHelper.recordVisible(record) then return end
       if recordTag == "SOUR" and wanted.sourceTitle then
         found("sourceTitle", function() return fhGetItemText(record, "~.TITL") end, record)
       end
@@ -130,7 +111,7 @@ local function eachText(wanted, found)
         if tag == "_SHAR" then
           -- A witness link: what hangs off it describes the linked person.
           local person = fhGetValueAsLink(item)
-          if person:IsNotNull() and not recordVisible(person) then return false end
+          if person:IsNotNull() and not familyHelper.recordVisible(person) then return false end
         end
         if tag == "NOTE2" and wanted.note then
           found("note", function() return richText(item) end, record, factOf(item, record))

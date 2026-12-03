@@ -4,6 +4,8 @@
 
 ### Added
 
+- New `run_lua` helpers find and reuse existing material instead of duplicating it: `fhBridge.findExistingSources` (title, archive reference, URL, repository, or `citedBy` a person or family, with where each source is cited), `fhBridge.findMedia` (filename, path or title; optional file status and size), `fhBridge.linkMedia` (link an existing media record), `fhBridge.auditMedia` (media records whose files are missing, and files in the Media folder no record uses), and `fhBridge.hashMediaFiles` / `fhBridge.findMediaByContent` (MD5 cross-check for duplicate files). Disk access is read-only, limited to media record paths and the project's Media folder (#162).
+
 - New `fhBridge.getNote` and `fhBridge.editNote` edit part of a note (or any rich-text field) without losing its person links, embedded citations, web links, tables or private spans, including notes with citations that `getTftfText`/`setTftfText` refuse. Edits are literal find-and-replace/insert/remove/append operations; new person links and `<addCit=S7>` citations can be inserted; any edit that would drop a link or citation is refused and names each item unless listed in `allowLoss` (an allowed citation is deleted outright); the stored result is re-read and the call rolled back on a mismatch (#163).
 
 - New `undo_commits` tool undoes the newest committed `run_lua` changes in the Session, newest first (default 1). It refuses a count above the Session's commits, checks FH's own remaining-commit count after each step, adds an "undone commit N" entry to the Session log note, and lists what was undone and what remains. `run_lua` now tells the assistant to confirm intended writes with the user first (#164).

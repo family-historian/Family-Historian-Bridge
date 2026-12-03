@@ -396,6 +396,8 @@ function M.build(accessMode, privacySettings, modules)
   local realSourceHelper = require('sourceHelper')
   local realRichTextHelper = require('richTextHelper')
   local realNoteEditHelper = require('noteEditHelper')
+  local realSourceDiscoveryHelper = require('sourceDiscoveryHelper')
+  local realMediaHelper = require('mediaHelper')
   local realPersonEventsHelper = require('personEventsHelper')
   local realCandidateHelper = require('candidateHelper')
   local realTextSearchHelper = require('textSearchHelper')
@@ -447,6 +449,11 @@ function M.build(accessMode, privacySettings, modules)
     getTemplateFieldCensus = realSourceHelper.getTemplateFieldCensus,
     getTftfText = realRichTextHelper.getTftfText,
     getNote = realNoteEditHelper.getNote,
+    findExistingSources = realSourceDiscoveryHelper.findExistingSources,
+    findMedia = realMediaHelper.findMedia,
+    auditMedia = realMediaHelper.auditMedia,
+    hashMediaFiles = realMediaHelper.hashMediaFiles,
+    findMediaByContent = realMediaHelper.findMediaByContent,
   }
 
   if accessMode == "read-write" then
@@ -488,6 +495,8 @@ function M.build(accessMode, privacySettings, modules)
       realRichTextHelper.validateSetNote, realRichTextHelper.setNote)
     env.fhBridge.editNote = validatedTrackedWrite(
       realNoteEditHelper.validateEditNote, realNoteEditHelper.editNote)
+    env.fhBridge.linkMedia = validatedTrackedWrite(
+      realMediaHelper.validateLinkMedia, realMediaHelper.linkMedia)
     env.fhBridge.createFact = validatedTrackedWrite(
       realFactHelper.validateCreateFact, realFactHelper.createFact)
     -- A repeat add of an existing participation writes nothing, so it doesn't arm the tracker.
