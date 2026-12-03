@@ -194,6 +194,14 @@ end
 fhGetItemText = function(ptr, dataReference)
   local node = ptr.node
   if not node then return "" end
+  -- "~:FULL" reads the qualifier off the NAME item the pointer already sits on.
+  local selfQualifier = dataReference:match("^~:(%w+)$")
+  if selfQualifier then
+    if node.tag ~= "NAME" or selfQualifier ~= "FULL" then
+      error("fake fhGetItemText: unexpected self reference '" .. dataReference .. "'")
+    end
+    return node.value or ""
+  end
   local tag, qualifier = dataReference:match("^~%.([%w]+):?([%w_]*)$")
   if not tag then return "" end
   if tag == "NAME" and qualifier ~= "" and qualifier ~= "FULL" then
@@ -1100,6 +1108,43 @@ do
   for _, entry in ipairs(exact.matches) do exactNames[entry.name] = true end
   check(exact.totalMatches == 1 and exactNames["Rob TAUBMANTWO"],
     'findByNames("Rob Taubmantwo", true) matches only the whole-word "Rob", not "Robert" via substring')
+end
+
+------------------------------------------------------------------
+-- findByNames: alternative NAME records are searched, and the matching name is reported
+------------------------------------------------------------------
+
+do
+  local multi = newIndi("Therese STROUPALT", "Female")
+  multi.lifeDates = "1850-1920"
+  addTextChild(multi, "NAME", "Therese STRUPPEALT")
+  local plain = newIndi("Solo ALTPLAIN", "Male")
+
+  local viaAlt = familyHelper.findByNames("Struppealt")
+  check(viaAlt.totalMatches == 1 and viaAlt.matches[1].id == multi.id,
+    'findByNames finds a person via an alternative NAME')
+  check(viaAlt.matches[1].matchedName.text == "Therese STRUPPEALT" and viaAlt.matches[1].matchedName.alternative == true,
+    'matchedName reports the alternative name text and alternative = true')
+  check(viaAlt.matches[1].lifeDates == "1850-1920", 'lifeDates still attached on an alternative-name match')
+
+  local viaPrimary = familyHelper.findByNames("Stroupalt")
+  check(viaPrimary.totalMatches == 1 and viaPrimary.matches[1].matchedName.alternative == false
+      and viaPrimary.matches[1].matchedName.text == "Therese STROUPALT",
+    'matchedName reports the primary name with alternative = false')
+
+  local both = familyHelper.findByNames("Therese")
+  check(both.totalMatches == 1, 'a person matching via several NAMEs appears once')
+
+  check(familyHelper.findByNames("Altplain").matches[1].matchedName.alternative == false and plain,
+    'single-NAME person reports the primary as matched')
+
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
+  addFlag(multi, "__PRIVATE")
+  familyHelper.setPrivacySettings({ privateVisibility = "exclude", livingVisibility = "all" })
+  local hidden = familyHelper.findByNames("Struppealt")
+  check(hidden.matches[1].redacted == true and hidden.matches[1].matchedName == nil,
+    'Exclude visibility redacts an alternative-name match without leaking matchedName')
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
 end
 
 ------------------------------------------------------------------

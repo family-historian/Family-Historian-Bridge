@@ -179,13 +179,13 @@ implements.
   name string, or an array of them; `exactMatch` (default `false`, scoped to the whole call)
   switches from substring to exact-whole-word matching. Matching is word-set containment --
   `query` splits on whitespace and every word must independently match, case-insensitive,
-  against the NAME field's `FULL` Data Reference qualifier (the resolved complete name, not
-  the raw stored NAME text), so word order never matters: `findByNames("Crabb Issac")` and
+  against the `FULL` Data Reference qualifier of any NAME on the record, primary or
+  alternative (the resolved complete name, not the raw stored NAME text), so word order never matters: `findByNames("Crabb Issac")` and
   `findByNames("Issac Crabb")` match the same people, and both also match "Robert Henry
   TAUBMAN" for the query "Robert Taubman". Each search's result is `{matches, totalMatches}`
   -- `matches` holds up to the top 30 ranked entries (exact-word matches outrank
   substring-only, ties broken by closer overall name length to the query), `totalMatches`
-  the true pre-cap count, never a silent slice. Output shape mirrors input shape: a single
+  the true pre-cap count, never a silent slice. Each visible match carries `matchedName` (`{text, alternative}`), the NAME that matched, and a person matching via several NAMEs appears once. Output shape mirrors input shape: a single
   `query` string returns one such object; a list returns an array of them, one per entry,
   position-preserving -- a no-match entry stays in place (empty `matches`, `totalMatches:
   0`) rather than being dropped; note `jsonEncode.lua` sends an empty `matches` over the

@@ -853,14 +853,15 @@ end
 -- is an optional boolean (default false), scoped to the whole call, not per entry.
 --
 -- Matching is word-set containment: query splits on whitespace, and every resulting word
--- must independently match, case-insensitive, against ~.NAME:FULL (the resolved complete
--- name, not the raw slash-delimited NAME text) -- substring anywhere in it by default, an
+-- must independently match, case-insensitive, against the resolved NAME:FULL (the complete
+-- name, not the raw slash-delimited NAME text) of ANY NAME on the record, primary or
+-- alternative -- substring anywhere in it by default, an
 -- exact whole word under exactMatch. Word order never matters on either side, so "Issac
 -- Crabb" and "Crabb Issac" match the same people.
 --
 -- Ranking: a query word that exactly equals a whole name-word outranks one that only
--- matched as a substring; ties break by which candidate's NAME:FULL is closer in length to
--- the query.
+-- matched as a substring; ties break by which NAME:FULL is closer in length to the query.
+-- A person matching via several NAMEs appears once, ranked by their best-matching NAME.
 --
 -- Each search's result is {matches = {...}, totalMatches = N} -- matches capped at the top
 -- 30 ranked entries, totalMatches the true pre-cap count, never a silent slice (large
@@ -876,6 +877,8 @@ end
 -- wants. Walks the INDI table once regardless of list length -- every query is tested
 -- against each record as it's visited, not once per query.
 --
+-- Each visible match also carries matchedName = {text, alternative}: the NAME:FULL that
+-- matched and whether it is an alternative (non-first) NAME rather than the primary.
 -- Each match also carries lifeDates (e.g. "1865-1932"), FH's own built-in
 -- fhCallBuiltInFunction("LifeDates", ptr, "STD") -- omitted entirely (not "") when FH has
 -- nothing to report, not shared with indiDescriptor (getFamilyGroup/getAncestors/
@@ -910,24 +913,49 @@ function M.findByNames(query, exactMatch)
   end
 
   local ptr = fhNewItemPtr()
+  local nameItem = fhNewItemPtr()
   ptr:MoveToFirstRecord("INDI")
   local walkIndex = 0
   while ptr:IsNotNull() do
     walkIndex = walkIndex + 1
-    local nameFull = fhGetItemText(ptr, "~.NAME:FULL")
-    local nameFullLower = utf8Fold.lower(nameFull)
-    local nameWords = splitWords(nameFullLower) -- already lowercase; avoids re-lowering per word
+    -- Every NAME on the record, in record order; the first is the primary name.
+    local names = {}
+    nameItem:MoveToFirstChildItem(ptr)
+    while nameItem:IsNotNull() do
+      if fhGetTag(nameItem) == "NAME" then
+        local full = fhGetItemText(nameItem, "~:FULL")
+        local lower = utf8Fold.lower(full)
+        table.insert(names, {
+          text = full, lower = lower, words = splitWords(lower), -- already lowercase; avoids re-lowering per word
+          alternative = #names > 0,
+        })
+      end
+      nameItem:MoveNext()
+    end
     for _, p in ipairs(prepared) do
-      local matched, exactCount = matchQuery(p.words, nameFullLower, nameWords, exactMatch)
-      if matched then
+      -- Best-matching NAME wins: most exact words, then closest length to the query; ties keep
+      -- the earlier (primary-first) name.
+      local best
+      for _, n in ipairs(names) do
+        local matched, exactCount = matchQuery(p.words, n.lower, n.words, exactMatch)
+        if matched then
+          local delta = math.abs(#n.text - #p.raw)
+          if not best or exactCount > best.exactCount
+              or (exactCount == best.exactCount and delta < best.lengthDelta) then
+            best = { name = n, exactCount = exactCount, lengthDelta = delta }
+          end
+        end
+      end
+      if best then
         local descriptor, level = indiDescriptor(ptr)
         if level == "all" then
           descriptor.lifeDates = lifeDatesFor(ptr)
+          descriptor.matchedName = { text = best.name.text, alternative = best.name.alternative }
         end
         table.insert(p.results, {
           descriptor = descriptor,
-          exactCount = exactCount,
-          lengthDelta = math.abs(#nameFull - #p.raw),
+          exactCount = best.exactCount,
+          lengthDelta = best.lengthDelta,
           walkIndex = walkIndex,
         })
       end

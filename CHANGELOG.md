@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- `findByNames` now searches every `NAME` on a record, not just the primary, so a person recorded under an alternative name is found. Each visible match carries `matchedName` (`text`, `alternative`) saying which name matched. (#178)
+
 ## 2.2.0
 
 ### Changed
