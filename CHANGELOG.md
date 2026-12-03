@@ -4,6 +4,8 @@
 
 ### Added
 
+- New `undo_commits` tool undoes the newest committed `run_lua` changes in the Session, newest first (default 1). It refuses a count above the Session's commits, checks FH's own remaining-commit count after each step, adds an "undone commit N" entry to the Session log note, and lists what was undone and what remains. `run_lua` now tells the assistant to confirm intended writes with the user first (#164).
+
 - `fhBridge.findText(query, options)` searches note text (inline and shared), Research Notes, citation transcriptions and source titles for a phrase, case-insensitive, one result per query with `field`, `excerpt` and a fact `locator`. Results page like `findByNames` (`limit`, `offset`, `hasMore`); `options.fields` narrows the search. Hits on records hidden by Visibility are skipped and not counted. (#181)
 - `fhBridge.getDefinedRoles(tag, kind)` returns the roles FH defines for a fact type, and `fhBridge.getUsedRoles(tag, kind, options)` tallies the `ROLE` text actually used on existing facts (for data cleanup). (#183)
 - `fhBridge.addWitnessChecked(ptrFact, witness, role, options)` adds a witness (a person or a name-only witness) with the role checked against the fact type's defined roles (`allowUndefinedRole` overrides), an existing participation detected, and the result read back and verified; it returns a `locator` for `getFactByLocator`. (#183)

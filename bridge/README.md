@@ -23,8 +23,10 @@ implements.
   instead (see "Manual test" below). Issue #88 proposes a second split, on ADR 0018's
   reasoning, to get the policy logic (access mode, idle timeout, ADR 0020's freshness-confirm
   rule) under test.
+- `commitStack.lua`: the Session's stack of FH commits and the bounded newest-first undo over
+  it (rollback injected, so testable standalone; ADR 0043).
 - `requestFraming.lua`: parses a request's first line (`STOP` / `LUA <n>` / `LUA_RO <n>` /
-  `VERSION <server-version>`) into a structured form. `LUA_RO` forces the Read-only sandbox
+  `UNDO <n>` / `VERSION <server-version>`) into a structured form. `LUA_RO` forces the Read-only sandbox
   regardless of the Session's own Access mode (issue #16, used exclusively by
   `describe_project`). `VERSION <server-version>` (issue #45) carries no body: the server's
   version travels in the header line itself, ahead of every actual `LUA`/`LUA_RO` connection.

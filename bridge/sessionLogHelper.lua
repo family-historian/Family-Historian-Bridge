@@ -29,6 +29,10 @@ local sessionAssistant = nil
 local noteAssistant = nil
 local callAssistant = nil
 
+-- Actions logged by logActivity since the last takeActions call: the per-commit summary
+-- bridgeSession.lua stores so an undo can say what each undone commit did.
+local pendingActions = {}
+
 local function timestamp(now)
   return os.date("%Y-%m-%d %H:%M", now)
 end
@@ -172,6 +176,7 @@ end
 -- Does not touch commitCount -- bridgeSession.lua manages that separately since it isn't
 -- reset by a rollback.
 function M.recoverAfterRollback()
+  pendingActions = {}
   if noteConfirmed then
     buffer = fhGetValueAsRichText(textPtr)
   else
@@ -179,6 +184,48 @@ function M.recoverAfterRollback()
     textPtr = nil
     buffer = nil
   end
+end
+
+-- sessionLogHelper.takeActions()
+-- Bridge-side only. Returns the actions logged since the previous call (in order) and
+-- clears them. bridgeSession.lua calls it once per committed call.
+function M.takeActions()
+  local taken = pendingActions
+  pendingActions = {}
+  return taken
+end
+
+-- sessionLogHelper.resetNote()
+-- Bridge-side only. Forgets the cached note, for when an undo has rolled back the commit
+-- that created it: the next logActivity call starts a fresh note.
+function M.resetNote()
+  notePtr = nil
+  textPtr = nil
+  buffer = nil
+  noteConfirmed = false
+  pendingActions = {}
+end
+
+-- sessionLogHelper.logUndo(serials)
+-- Bridge-side only. Appends an "undone commit N" bullet (no record link) to the existing
+-- note after an undo; the caller commits the save. Resyncs the buffer from disk first --
+-- the rollback undid the note's own earlier entries too. Returns false, writing nothing,
+-- when this Session has no note.
+function M.logUndo(serials)
+  if not notePtr then return false end
+  buffer = fhGetValueAsRichText(textPtr)
+  local parts = {}
+  for _, serial in ipairs(serials) do parts[#parts + 1] = tostring(serial) end
+  local entryTag = ""
+  if callAssistant and callAssistant ~= noteAssistant then
+    entryTag = "[" .. callAssistant .. "] "
+  end
+  buffer:AddText("\n", false)
+  buffer:AddText("* ", true)
+  buffer:AddText(timeOnly() .. " - " .. entryTag .. "undone commit" .. (#serials > 1 and "s " or " ") ..
+    table.concat(parts, ", "), false)
+  familyHelper.checkWrite(fhSetValueAsRichText(textPtr, buffer), "logUndo: failed to save this entry to the session's research note")
+  return true
 end
 
 function M.logActivity(ptrRecord, action, media)
@@ -237,6 +284,7 @@ function M.logActivity(ptrRecord, action, media)
   end
 
   familyHelper.checkWrite(fhSetValueAsRichText(textPtr, buffer), "logActivity: failed to save this entry to the session's research note")
+  pendingActions[#pendingActions + 1] = action
 end
 
 return M

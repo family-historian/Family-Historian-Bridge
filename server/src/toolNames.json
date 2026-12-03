@@ -25,6 +25,10 @@
       "bundleDescription": "Run a freshly-authored Lua script against the open FH project via the Bridge plugin."
     },
     {
+      "name": "undo_commits",
+      "bundleDescription": "Undo the newest committed run_lua changes this Session, newest first."
+    },
+    {
       "name": "describe_project",
       "bundleDescription": "Fixed, built-in census of the open FH project (record counts, flag/tag breakdowns)."
     },

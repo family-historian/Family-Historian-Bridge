@@ -4,6 +4,7 @@ import {
   BridgeConnectionRefusedError,
   queryBridgeVersion,
   runLuaOnBridge,
+  undoOnBridge,
 } from "./bridgeClient.js";
 
 // A fake Bridge: speaks the same STOP/LUA<n>/LUA_RO<n> request framing and
@@ -129,6 +130,27 @@ describe("queryBridgeVersion", () => {
     await expect(queryBridgeVersion("0.5.0", { port })).rejects.toBeInstanceOf(
       BridgeConnectionRefusedError,
     );
+  });
+});
+
+describe("undoOnBridge", () => {
+  it("sends the bodyless UNDO <n> header and returns the raw response", async () => {
+    let header: string | undefined;
+    const server = net.createServer((socket) => {
+      socket.on("data", (chunk) => {
+        header = chunk.toString("utf8");
+        socket.end('{"remainingCount":0}');
+      });
+    });
+    await new Promise<void>((res) => server.listen(0, "127.0.0.1", () => res()));
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("no address");
+
+    const result = await undoOnBridge(2, { port: address.port });
+    await new Promise((res) => server.close(() => res(undefined)));
+
+    expect(header).toBe("UNDO 2\n");
+    expect(result).toBe('{"remainingCount":0}');
   });
 });
 

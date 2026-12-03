@@ -47,6 +47,7 @@ iup.SetGlobal("CUSTOMQUITMESSAGE", "YES") -- avoids known FH/IUP interaction iss
 local runScript = require("runScript")
 local json = require("jsonEncode")
 local requestFraming = require("requestFraming")
+local commitStack = require("commitStack")
 local sessionPolicy = require("sessionPolicy")
 local timeoutDisplay = require("timeoutDisplay")
 local versionCompare = require("versionCompare")
@@ -297,14 +298,61 @@ local timPoll = iup.timer{time=100, run="NO"}
 -- itself fails.
 local pendingRethrow = nil
 
--- Session-scoped commit counter: counts one per committed read-write run_lua
--- call, never decrements on a rollback, resets at Start (a fresh dialog/plugin load, same
--- lifetime as every other module-level local here). sessionLogHelper.setCommitCount is
--- given commitCount + 1 (the optimistic "count so far including this pending call") before
--- every read-write call, since the true post-commit value isn't known until after the
--- script -- and any logActivity call inside it -- has already run; see runScript.run's own
--- transactionResult return value for how this gets confirmed/adjusted afterward.
-local commitCount = 0
+-- Session-scoped stack of committed read-write run_lua calls (see commitStack.lua): one
+-- per commit, dropped by an UNDO request, never touched by a rolled-back call, reset at
+-- Start (a fresh dialog/plugin load, same lifetime as every other module-level local here).
+-- sessionLogHelper.setCommitCount is given the next serial (the optimistic "number this
+-- pending call will carry") before every read-write call, since the true post-commit value
+-- isn't known until after the script -- and any logActivity call inside it -- has already
+-- run. Serials are monotonic: an undone commit's number is never reused.
+local commits = commitStack.new()
+
+-- Handles one UNDO request: rolls back the newest n committed calls, resyncs the Session
+-- note, and (when a note exists) appends and commits an "undone commit N" entry. Returns
+-- the response table.
+local function handleUndo(count)
+    if currentAccessMode() ~= "read-write" then
+        return { error = "this Session is read-only, so there are no committed changes to undo" }
+    end
+    local result = commitStack.undo(commits, count, fhRollback)
+    local response = {
+        undone = result.undone,
+        remaining = result.remaining,
+        remainingCount = result.remainingCount,
+        noteEntry = false,
+        error = result.error,
+        incomplete = result.incomplete,
+    }
+    if #result.undone == 0 then return response end
+
+    -- The rollback also undid the note's own entries for those commits (and the note
+    -- itself, if one of them created it), so resync the cached note state with the disk.
+    if result.noteCreationUndone then
+        sessionLogHelper.resetNote()
+    else
+        sessionLogHelper.recoverAfterRollback()
+    end
+    -- After a failed or disagreeing step FH's state is uncertain: don't add a commit on top.
+    if result.error then return response end
+
+    local serials = {}
+    for _, undone in ipairs(result.undone) do serials[#serials + 1] = undone.commit end
+    local ok, appended = pcall(sessionLogHelper.logUndo, serials)
+    if ok and appended then
+        if pcall(fhCommit) then
+            commitStack.push(commits, "undoNote")
+            sessionLogHelper.markNoteCommitted()
+            response.noteEntry = true
+        else
+            pcall(fhRollback)
+            sessionLogHelper.recoverAfterRollback()
+        end
+    elseif not ok then
+        pcall(fhRollback)
+        sessionLogHelper.recoverAfterRollback()
+    end
+    return response
+end
 
 -- Request framing: the bridge reads one line first, parsed by requestFraming.lua.
 --   STOP           -- ends the Session immediately, same as clicking Stop.
@@ -312,6 +360,7 @@ local commitCount = 0
 --                     Runs under the Session's own current Access mode.
 --   LUA_RO <n>     -- same, but forces the Read-only sandbox regardless of the Session's
 --                     Access mode (used exclusively by describe_project).
+--   UNDO <n>       -- no body. Rolls back the newest n committed read-write calls.
 --   VERSION <v>    -- no body. Replies with this Bridge's own version and current Access
 --                     mode, compares the version against the server's, surfacing a
 --                     mismatch via currentVersionWarning rather than the LUA/LUA_RO
@@ -357,6 +406,20 @@ function timPoll:action_cb()
         return btnStop:action()
     end
 
+    if request.kind == "undo" then
+        lastActivityTime = os.time()
+        lastRequestHandledTime = lastActivityTime
+        local response = handleUndo(request.count)
+        client:send(json.encode(response) .. "\n")
+        client:close()
+        fhUpdateDisplay()
+        lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (" .. currentAccessMode() .. ")" ..
+            "\nLast request handled at " .. os.date("%H:%M:%S") .. (currentVersionWarning or "")
+        local undoMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
+        if undoMarker then lblStatus.title = lblStatus.title .. "\n" .. undoMarker end
+        return
+    end
+
     if request.kind == "version" then
         lastActivityTime = os.time()
         lastRequestHandledTime = lastActivityTime
@@ -387,11 +450,12 @@ function timPoll:action_cb()
 
     local accessMode = requestFraming.resolveAccessMode(request, currentAccessMode())
     -- Optimistic count-so-far, set before the script runs so a logActivity call inside it
-    -- reports the right total -- see commitCount's own comment above. Harmless to set on
+    -- reports the right total -- see the commits comment above. Harmless to set on
     -- every call regardless of access mode: sessionLogHelper.logActivity only ever runs
     -- during a read-write call anyway (sandbox.lua only wires fhBridge.logActivity through
     -- then), and a read-only call never reaches it.
-    sessionLogHelper.setCommitCount(commitCount + 1)
+    sessionLogHelper.setCommitCount(commitStack.nextSerial(commits))
+    local hadNote = sessionLogHelper.getNotePtr() ~= nil
     sessionLogHelper.setAssistant(request.assistant)
     -- forceReadOnly (describe_project/install_fh_plugin's fixed, internal scripts) always
     -- gets unfiltered "all"/"all" privacySettings, never the Session's actual restriction:
@@ -411,7 +475,10 @@ function timPoll:action_cb()
     client:close()
 
     if transactionResult == "committed" then
-        commitCount = commitCount + 1
+        commitStack.push(commits, "run", {
+            actions = sessionLogHelper.takeActions(),
+            createdNote = not hadNote and sessionLogHelper.getNotePtr() ~= nil,
+        })
         -- Tells sessionLogHelper this call's note writes (if any) are now durable, so a
         -- later rollback in this Session knows the note itself survives rather than having
         -- been created in that later, uncommitted call. See noteConfirmed's own comment.
@@ -438,7 +505,7 @@ function timPoll:action_cb()
     dlg.bgcolor = statusColorForMode(currentAccessMode())
     lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (" .. currentAccessMode() .. ")" ..
         "\nLast request handled at " .. os.date("%H:%M:%S") .. (currentVersionWarning or "")
-    local changesMarker = sessionPolicy.changesAppliedMarker(commitCount)
+    local changesMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
     if changesMarker then lblStatus.title = lblStatus.title .. "\n" .. changesMarker end
 
     -- Send-then-rethrow: a write-mode runtime error is already reported to the client
@@ -466,7 +533,7 @@ function btnStart:action()
     server:settimeout(0)
     lastActivityTime = os.time()
     currentVersionWarning = nil
-    commitCount = 0
+    commits = commitStack.new()
     -- Persist the values that just took effect -- only here, after the bind above has
     -- already succeeded, never on every toggle/spin-box edit and never for a failed Start.
     -- clampMinutes(txtIdleTimeout.value) is the minutes figure the settings file stores

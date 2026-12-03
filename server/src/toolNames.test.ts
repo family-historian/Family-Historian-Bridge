@@ -17,6 +17,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerRunLuaTool } from "./runLuaTool.js";
+import { registerUndoCommitsTool } from "./undoCommitsTool.js";
 import { registerDescribeProjectTool } from "./describeProjectTool.js";
 import { registerAuthorFhPluginTool } from "./authorFhPluginTool.js";
 import { registerInstallFhPluginTool } from "./installFhPluginTool.js";
@@ -43,6 +44,7 @@ async function registeredToolNames(): Promise<string[]> {
   const server = new McpServer({ name: "fh-mcp-bridge", version: "0.0.0-test" });
 
   registerRunLuaTool(server);
+  registerUndoCommitsTool(server);
   registerDescribeProjectTool(server);
   registerAuthorFhPluginTool(server);
   registerInstallFhPluginTool(server);

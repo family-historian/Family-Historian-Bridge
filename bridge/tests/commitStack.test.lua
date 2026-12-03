@@ -1,0 +1,133 @@
+-- Standalone tests for commitStack.lua. Run with: lua bridge/tests/commitStack.test.lua
+-- Pure bookkeeping -- the rollback primitive is injected, no FH dependency.
+
+package.path = package.path .. ';' .. arg[0]:match("(.*[/\\])") .. '../?.lua'
+local commitStack = require('commitStack')
+
+local failures = 0
+
+local function check(condition, label)
+  if condition then
+    print(string.format('PASS %s', label))
+  else
+    failures = failures + 1
+    print(string.format('FAIL %s', label))
+  end
+end
+
+-- A fake rollback that mimics FH: each call pops one commit and returns the count left.
+local function fakeFh(count)
+  local fh = { count = count, calls = 0 }
+  fh.rollback = function()
+    fh.calls = fh.calls + 1
+    if fh.count > 0 then fh.count = fh.count - 1 end
+    return fh.count
+  end
+  return fh
+end
+
+local function stackOfRuns(n)
+  local s = commitStack.new()
+  for i = 1, n do
+    commitStack.push(s, 'run', { actions = { 'action ' .. i } })
+  end
+  return s
+end
+
+-- bookkeeping
+local s = commitStack.new()
+check(commitStack.userCount(s) == 0, 'a new stack has no commits')
+check(commitStack.nextSerial(s) == 1, 'the first pending commit is labelled 1')
+local serial = commitStack.push(s, 'run', { actions = { 'a' } })
+check(serial == 1 and commitStack.userCount(s) == 1 and commitStack.nextSerial(s) == 2,
+  'a pushed run commit takes the next serial and counts as one user commit')
+check(commitStack.push(s, 'undoNote', {}) == nil, 'an undoNote entry takes no serial')
+check(commitStack.userCount(s) == 1, 'an undoNote entry does not count as a user commit')
+
+-- undo 1 of 3
+s = stackOfRuns(3)
+local fh = fakeFh(3)
+local r = commitStack.undo(s, 1, fh.rollback)
+check(r.error == nil, 'undo 1 succeeds')
+check(fh.calls == 1, 'undo 1 rolls back exactly once')
+check(#r.undone == 1 and r.undone[1].commit == 3, 'undo 1 reports commit 3 as undone')
+check(r.undone[1].actions[1] == 'action 3', 'the undone commit carries its logged actions')
+check(r.remainingCount == 2 and r.remaining[1] == 1 and r.remaining[2] == 2, 'commits 1 and 2 remain')
+check(commitStack.userCount(s) == 2, 'the stack drops to 2 user commits')
+
+-- undo K newest first
+s = stackOfRuns(4)
+fh = fakeFh(4)
+r = commitStack.undo(s, 3, fh.rollback)
+check(fh.calls == 3, 'undo 3 rolls back three times')
+check(#r.undone == 3 and r.undone[1].commit == 4 and r.undone[2].commit == 3 and r.undone[3].commit == 2,
+  'undo 3 reports commits newest first')
+check(r.remainingCount == 1 and r.remaining[1] == 1, 'only commit 1 remains')
+
+-- cap
+s = stackOfRuns(2)
+fh = fakeFh(2)
+r = commitStack.undo(s, 3, fh.rollback)
+check(r.error ~= nil and r.error:find('2') ~= nil, 'undo beyond the commit count is refused, naming the count')
+check(fh.calls == 0, 'a refused undo never calls rollback')
+check(commitStack.userCount(s) == 2, 'a refused undo leaves the stack alone')
+
+s = commitStack.new()
+r = commitStack.undo(s, 1, fakeFh(0).rollback)
+check(r.error ~= nil, 'undo with no commits is refused')
+
+-- bad n
+for _, bad in ipairs({ 0, -1, 1.5 }) do
+  r = commitStack.undo(stackOfRuns(2), bad, fakeFh(2).rollback)
+  check(r.error ~= nil, 'undo count ' .. tostring(bad) .. ' is refused')
+end
+
+-- cross-check mismatch
+s = stackOfRuns(3)
+r = commitStack.undo(s, 2, function() return 7 end)
+check(r.error ~= nil and r.error:find('disagree') ~= nil, 'a rollback return that disagrees with our count is reported')
+check(r.incomplete == true, 'a mismatch marks the undo incomplete')
+check(#r.undone == 1, 'a mismatch halts after the first step')
+
+-- rollback throws
+s = stackOfRuns(2)
+r = commitStack.undo(s, 2, function() error('boom') end)
+check(r.error ~= nil and r.incomplete == true and #r.undone == 0, 'a throwing rollback halts with nothing undone')
+check(commitStack.userCount(s) == 2, 'a throwing rollback leaves the stack alone')
+
+-- nil return from rollback skips the cross-check
+s = stackOfRuns(2)
+r = commitStack.undo(s, 1, function() end)
+check(r.error == nil, 'a rollback that returns nothing is not treated as a mismatch')
+
+-- undoNote entries are popped alongside, not counted
+s = stackOfRuns(3)
+commitStack.push(s, 'undoNote', {})
+fh = fakeFh(4)
+r = commitStack.undo(s, 1, fh.rollback)
+check(fh.calls == 2, 'undo 1 also rolls back the undo-note commit sitting above the newest run commit')
+check(#r.undone == 1 and r.undone[1].commit == 3, 'only the run commit is reported as undone')
+check(r.undoNotesPopped == 1, 'the popped undo-note commit is counted separately')
+check(r.remainingCount == 2, 'two user commits remain')
+
+-- a run commit that created the note
+s = commitStack.new()
+commitStack.push(s, 'run', { actions = { 'x' }, createdNote = true })
+commitStack.push(s, 'run', { actions = { 'y' } })
+r = commitStack.undo(s, 1, fakeFh(2).rollback)
+check(r.noteCreationUndone == false, 'undoing a later commit leaves the note')
+r = commitStack.undo(s, 1, fakeFh(1).rollback)
+check(r.noteCreationUndone == true, 'undoing the commit that created the note reports it')
+
+-- serials stay monotonic after an undo
+s = stackOfRuns(2)
+commitStack.undo(s, 1, fakeFh(2).rollback)
+check(commitStack.nextSerial(s) == 3, 'serials never reuse an undone commit number')
+
+if failures > 0 then
+  print(string.format('\n%d assertion(s) failed', failures))
+  os.exit(1)
+else
+  print('\nAll assertions passed')
+  os.exit(0)
+end

@@ -8,6 +8,8 @@
 --                  (describe_project's fixed script always uses this)
 -- Both are followed by exactly n bytes: the script body, read separately by the caller.
 -- STOP takes no byte-count and carries no script body.
+-- UNDO <n>  -- no body. Rolls back the Session's newest n committed read-write calls
+--              (undo_commits' own request; never reachable from a run_lua script).
 -- VERSION <server-version> -- sent as its own connection ahead of every
 --                             LUA/LUA_RO request, carrying the server's version so each
 --                             side can compare it against its own (see versionCompare.lua
@@ -19,9 +21,15 @@ local M = {}
 -- Returns a table describing the parsed request, or nil if the header is malformed:
 --   { kind = "stop" }
 --   { kind = "lua", byteCount = <n>, forceReadOnly = <bool> }
+--   { kind = "undo", count = <n> }   -- n >= 1
 function M.parse(header)
   if header:upper() == "STOP" then
     return { kind = "stop" }
+  end
+
+  local undoCount = header:match("^UNDO (%d+)$")
+  if undoCount and tonumber(undoCount) >= 1 then
+    return { kind = "undo", count = tonumber(undoCount) }
   end
 
   local roCount = header:match("^LUA_RO (%d+)$")

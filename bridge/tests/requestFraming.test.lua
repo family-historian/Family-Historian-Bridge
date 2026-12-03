@@ -61,6 +61,13 @@ check(requestFraming.parse("LUA_RO") == nil, 'LUA_RO with no byte count is malfo
 check(requestFraming.parse("VERSION") == nil, 'VERSION with no version string is malformed')
 check(requestFraming.parse("GARBAGE 1") == nil, 'an unrecognized verb is malformed')
 
+local undo = requestFraming.parse("UNDO 3")
+check(undo ~= nil and undo.kind == "undo" and undo.count == 3, 'UNDO <n> parses with its count')
+check(requestFraming.parse("UNDO 0") == nil, 'UNDO 0 is malformed')
+check(requestFraming.parse("UNDO") == nil, 'UNDO without a count is malformed')
+check(requestFraming.parse("UNDO -1") == nil, 'a negative UNDO count is malformed')
+check(requestFraming.parse("UNDO 1 2") == nil, 'UNDO with trailing junk is malformed')
+
 if failures > 0 then
   print(string.format('\n%d assertion(s) failed', failures))
   os.exit(1)

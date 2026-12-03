@@ -123,3 +123,12 @@ export function queryBridgeVersion(
   const header = Buffer.from(`VERSION ${serverVersion}\n`, "utf8");
   return sendRawToBridge(header, options);
 }
+
+/**
+ * Asks the Bridge to roll back the Session's newest `count` committed read-write calls,
+ * under the bodyless UNDO <n> framing (see bridge/requestFraming.lua). Resolves with the
+ * Bridge's raw JSON response.
+ */
+export function undoOnBridge(count: number, options: RunLuaOnBridgeOptions = {}): Promise<string> {
+  return sendRawToBridge(Buffer.from(`UNDO ${count}\n`, "utf8"), options);
+}
