@@ -51,9 +51,9 @@
   of any family as a child. People below `all` visibility are skipped when any non-name criterion is
   given (see #147).
 
-- **findText** (issue #181, planned; `bridge/textSearchHelper.lua`): read-only free-text search for
+- **findText** (issue #181; `bridge/textSearchHelper.lua`): read-only free-text search for
   "where have I recorded this reference?". `query` is a string or array (output mirrors input), at
-  least 3 characters after trim. One literal phrase, case-insensitive, accent-folded, matched against
+  least 3 characters after trim. One literal phrase, case-insensitive (accents significant), matched against
   plain text (FTF markup stripped, links reduced to display text). Searches note text (Note records
   and inline NOTE), Research Note records, citation transcriptions and source titles; `options.fields`
   narrows. Names, places, other facts and template fields are not searched; the corpus entry points to
@@ -65,5 +65,5 @@
   any spouse below `all`. Skipped silently and not counted in `totalMatches`, never an error (ADR 0042).
   Shared Note/Research Note records return one match with `linkedFrom` (visible linked owners only),
   skipped if linked owners exist but none are visible, visible if none are linked. A transcription is
-  returned once per citation. Source titles are always visible. `[[private]]` spans are excluded
+  returned once per citation. A note on a witness link (`_SHAR`) to a hidden person is skipped, like the person's own. Source titles are always visible. `[[private]]` spans are excluded
   while Private visibility is restricted.

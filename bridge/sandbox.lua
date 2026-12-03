@@ -397,6 +397,7 @@ function M.build(accessMode, privacySettings, modules)
   local realRichTextHelper = require('richTextHelper')
   local realPersonEventsHelper = require('personEventsHelper')
   local realCandidateHelper = require('candidateHelper')
+  local realTextSearchHelper = require('textSearchHelper')
   local realWitnessRoleHelper = require('witnessRoleHelper')
   local userModules = require('userModules')
   -- Module-level, not threaded through every fhBridge.* call's own parameters: FH's IUP
@@ -433,6 +434,7 @@ function M.build(accessMode, privacySettings, modules)
     getDescendants = realFamilyHelper.getDescendants,
     findByNames = realFamilyHelper.findByNames,
     findCandidates = realCandidateHelper.findCandidates,
+    findText = realTextSearchHelper.findText,
     getFactsByTag = realFamilyHelper.getFactsByTag,
     findFact = realFamilyHelper.findFact,
     getPersonEvents = realPersonEventsHelper.getPersonEvents,

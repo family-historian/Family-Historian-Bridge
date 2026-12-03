@@ -128,6 +128,11 @@ implements.
   spouse in; matches return `matchedFacts`. Name matching is shared with `findByNames`
   (`nameMatch.lua`). People below `all` Visibility are skipped when any non-name criterion is
   given; `options.requireMatch` drops people whose every criterion is `unknown`. Contract: the module header and the corpus entry.
+- `textSearchHelper.lua`: `fhBridge.findText(query, options)`, read-only and wired into both access
+  modes. Free-text search of note text (inline and shared Note records), Research Notes, citation
+  transcriptions and source titles; one literal case-insensitive phrase per query, a list of queries
+  answered in one walk, paged like `findByNames`. Hits on records hidden by Visibility are skipped and
+  not counted. Contract: the module header and the corpus entry.
 - `personEventsHelper.lua`: `fhBridge.getPersonEvents(ptrIndividual, opts)`, read-only and wired
   into both access modes. Wraps `fhIndGetFactList` and returns one chronological list of the
   person's own, family, witnessed (and, with `opts.timeline`, close relatives') facts, each as
