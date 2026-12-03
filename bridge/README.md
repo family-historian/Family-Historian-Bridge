@@ -121,6 +121,13 @@ implements.
   with a `reason`, and `setTftfText` re-checks and errors outright rather than risk that
   loss. Editing a citation-bearing field's interior remains an open problem, deliberately out
   of scope here; see docs/adr/0025.
+- `candidateHelper.lua`: `fhBridge.findCandidates(criteria, options)`, read-only and wired into both
+  access modes. Finds Individuals by combined `name`, `dates` (whole years), `place`, `spouse`,
+  `father` and `mother` criteria; each is `match`, `unknown` (no data) or `conflict`, and only a
+  conflict eliminates. Place and dates scan every fact on the person and on Families they are a
+  spouse in; matches return `matchedFacts`. Name matching is shared with `findByNames`
+  (`nameMatch.lua`). People below `all` Visibility are skipped when any non-name criterion is
+  given; `options.requireMatch` drops people whose every criterion is `unknown`. Contract: the module header and the corpus entry.
 - `personEventsHelper.lua`: `fhBridge.getPersonEvents(ptrIndividual, opts)`, read-only and wired
   into both access modes. Wraps `fhIndGetFactList` and returns one chronological list of the
   person's own, family, witnessed (and, with `opts.timeline`, close relatives') facts, each as

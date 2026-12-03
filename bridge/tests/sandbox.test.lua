@@ -276,6 +276,11 @@ local fakePersonEventsHelper = {
 }
 package.loaded.personEventsHelper = fakePersonEventsHelper
 
+local fakeCandidateHelper = {
+  findCandidates = function(criteria, options) return 'findcandidates' end,
+}
+package.loaded.candidateHelper = fakeCandidateHelper
+
 local fakeFamilyHelper = {
   -- setPrivacySettings: sandbox.build calls this unconditionally before
   -- building env.fhBridge -- a fake missing it would fail every scenario in this file with
@@ -435,6 +440,7 @@ check(env.fhBridge.findByNames == fakeFamilyHelper.findByNames, 'fhBridge.findBy
 check(env.fhBridge.getFactsByTag == fakeFamilyHelper.getFactsByTag, 'fhBridge.getFactsByTag present under read-only, by reference')
 check(env.fhBridge.findFact == fakeFamilyHelper.findFact, 'fhBridge.findFact present under read-only, by reference')
 check(env.fhBridge.getPersonEvents == fakePersonEventsHelper.getPersonEvents, 'fhBridge.getPersonEvents present under read-only, by reference')
+check(env.fhBridge.findCandidates == fakeCandidateHelper.findCandidates, 'fhBridge.findCandidates present under read-only, by reference')
 check(env.fhBridge.findSources == fakeSourceHelper.findSources, 'fhBridge.findSources present under read-only, by reference (a pure read, unlike sourceHelper.lua\'s other two members)')
 check(env.fhBridge.getPopulatedTemplateFields == fakeSourceHelper.getPopulatedTemplateFields, 'fhBridge.getPopulatedTemplateFields present under read-only, by reference (issue #73 -- a pure read, same as findSources)')
 check(env.fhBridge.getTemplateFieldCensus == fakeSourceHelper.getTemplateFieldCensus, 'fhBridge.getTemplateFieldCensus present under read-only, by reference (issue #74 -- a pure read, same as findSources/getPopulatedTemplateFields)')

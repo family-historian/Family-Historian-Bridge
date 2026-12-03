@@ -7,7 +7,9 @@
 -- pointer -- see resolvePointer below.
 
 local utf8Fold = require('utf8Fold')
-local approxMatch = require('approxMatch')
+local nameMatch = require('nameMatch')
+local splitWordsLower, isBlankQuery = nameMatch.splitWordsLower, nameMatch.isBlankQuery
+local betterMatch = nameMatch.betterMatch
 
 local M = {}
 
@@ -249,74 +251,6 @@ local function indiDescriptor(ptr)
     name = fhIndGetName(ptr),
     sex = fhGetItemText(ptr, "~.SEX"),
   }, level
-end
-
--- ASCII-whitespace-separated words, unchanged case (%s/%S are locale-dependent: under cp1250
--- byte 0xA0 counts as a space and would split UTF-8 sequences such as Р or à). Callers that don't already have a lowercased
--- string in hand should use splitWordsLower below instead.
-local function splitWords(s)
-  local words = {}
-  for w in tostring(s):gmatch("[^ \t\r\n\f\v]+") do
-    table.insert(words, w)
-  end
-  return words
-end
-
--- Lowercased whitespace-separated words, for findByNames' word-set containment.
-local function splitWordsLower(s)
-  local words = {}
-  for w in tostring(s):gmatch("[^ \t\r\n\f\v]+") do
-    table.insert(words, utf8Fold.lower(w))
-  end
-  return words
-end
-
--- true iff q is not a usable findByNames query entry: not a string, or blank/whitespace-only
--- (which would split to zero words and vacuously match everyone).
-local function isBlankQuery(q)
-  return type(q) ~= "string" or q:match("^[ \t\r\n\f\v]*$") ~= nil
-end
-
--- Word-set containment test for one query against one candidate's NAME:FULL: every word in
--- queryWords must match, case-insensitively, as an exact whole word in nameWords or (unless
--- exactMatch) a substring anywhere in nameFullLower. With approximate, a word that fails both
--- may still match a name-word by bounded edit distance or Soundex (approxMatch.classify).
--- Returns matched (bool), exactCount (query words that matched a whole name-word exactly, the
--- ranking signal below), kind ("literal", "edit" or "soundex": the weakest word's) and
--- editTotal (summed distance of the approximate words, 0 for literal).
-local KIND_RANK = { literal = 0, edit = 1, soundex = 2 }
-local function matchQuery(queryWords, nameFullLower, nameWords, exactMatch, approximate)
-  local exactCount, kind, editTotal = 0, "literal", 0
-  for _, qWord in ipairs(queryWords) do
-    local isExact = false
-    for _, nWord in ipairs(nameWords) do
-      if nWord == qWord then
-        isExact = true
-        break
-      end
-    end
-    local isSubstring = not isExact and not exactMatch and nameFullLower:find(qWord, 1, true) ~= nil
-    if isExact then
-      exactCount = exactCount + 1
-    elseif not isSubstring then
-      local bestKind, bestDist
-      if approximate then
-        for _, nWord in ipairs(nameWords) do
-          local k, d = approxMatch.classify(qWord, nWord)
-          if k and (not bestKind or KIND_RANK[k] < KIND_RANK[bestKind]
-              or (k == bestKind and d < bestDist)) then
-            bestKind, bestDist = k, d
-          end
-        end
-      end
-      if not bestKind then
-        return false, 0, "literal", 0
-      end
-      if KIND_RANK[bestKind] > KIND_RANK[kind] then kind = bestKind end
-      editTotal = editTotal + bestDist
-    end
-  end
-  return true, exactCount, kind, editTotal
 end
 
 -- Builds a lookup set from getFactsByTag's `tags` (a single tag string or an array of tag
@@ -919,14 +853,8 @@ local function lifeDatesFor(ptr)
   end
   return dates
 end
--- Ranking order for two matches: literal before edit before soundex, then more exact words,
--- then smaller summed edit distance, then length closer to the query.
-local function betterMatch(a, b)
-  if a.kind ~= b.kind then return KIND_RANK[a.kind] < KIND_RANK[b.kind] end
-  if a.exactCount ~= b.exactCount then return a.exactCount > b.exactCount end
-  if a.editTotal ~= b.editTotal then return a.editTotal < b.editTotal end
-  return a.lengthDelta < b.lengthDelta
-end
+M.indiDescriptor = indiDescriptor
+M.lifeDatesFor = lifeDatesFor
 
 function M.findByNames(query, exactMatch, options)
   if exactMatch ~= nil and type(exactMatch) ~= "boolean" then
@@ -965,38 +893,13 @@ function M.findByNames(query, exactMatch, options)
   end
 
   local ptr = fhNewItemPtr()
-  local nameItem = fhNewItemPtr()
   ptr:MoveToFirstRecord("INDI")
   local walkIndex = 0
   while ptr:IsNotNull() do
     walkIndex = walkIndex + 1
-    -- Every NAME on the record, in record order; the first is the primary name.
-    local names = {}
-    nameItem:MoveToFirstChildItem(ptr)
-    while nameItem:IsNotNull() do
-      if fhGetTag(nameItem) == "NAME" then
-        local full = fhGetItemText(nameItem, "~:FULL")
-        local lower = utf8Fold.lower(full)
-        table.insert(names, {
-          text = full, lower = lower, words = splitWords(lower), -- already lowercase; avoids re-lowering per word
-          alternative = #names > 0,
-        })
-      end
-      nameItem:MoveNext()
-    end
+    local names = nameMatch.namesOf(ptr)
     for _, p in ipairs(prepared) do
-      -- Best-matching NAME wins (see betterMatch); ties keep the earlier (primary-first) name.
-      local best
-      for _, n in ipairs(names) do
-        local matched, exactCount, kind, editTotal = matchQuery(p.words, n.lower, n.words, exactMatch, approximate)
-        if matched then
-          local cand = {
-            name = n, exactCount = exactCount, kind = kind, editTotal = editTotal,
-            lengthDelta = math.abs(#n.text - #p.raw),
-          }
-          if not best or betterMatch(cand, best) then best = cand end
-        end
-      end
+      local best = nameMatch.bestNameMatch(p.words, p.raw, names, exactMatch, approximate)
       if best then
         local descriptor, level = indiDescriptor(ptr)
         if level == "all" then

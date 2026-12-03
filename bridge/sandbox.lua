@@ -396,6 +396,7 @@ function M.build(accessMode, privacySettings, modules)
   local realSourceHelper = require('sourceHelper')
   local realRichTextHelper = require('richTextHelper')
   local realPersonEventsHelper = require('personEventsHelper')
+  local realCandidateHelper = require('candidateHelper')
   local userModules = require('userModules')
   -- Module-level, not threaded through every fhBridge.* call's own parameters: FH's IUP
   -- mainloop is single-threaded (one script runs to completion before the next starts, same
@@ -430,6 +431,7 @@ function M.build(accessMode, privacySettings, modules)
     getAncestors = realFamilyHelper.getAncestors,
     getDescendants = realFamilyHelper.getDescendants,
     findByNames = realFamilyHelper.findByNames,
+    findCandidates = realCandidateHelper.findCandidates,
     getFactsByTag = realFamilyHelper.getFactsByTag,
     findFact = realFamilyHelper.findFact,
     getPersonEvents = realPersonEventsHelper.getPersonEvents,

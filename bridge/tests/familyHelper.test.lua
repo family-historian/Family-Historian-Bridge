@@ -317,6 +317,15 @@ debug.setmetatable(coroutine.create(function() end), {
         GetYear = function() return year end,
       }
     end,
+    -- The second point of a range; year2 is set on a fixture by the test itself.
+    GetDatePt2 = function(self)
+      local year = dateObjFields[self].year2
+      return {
+        IsNull = function() return year == nil end,
+        GetYear = function() return year end,
+      }
+    end,
+    IsNull = function() return false end,
   },
 })
 fhNewDate = function(year, month, day, subtype)
@@ -1757,6 +1766,183 @@ do
   check(not okNameOnly and contains(errNameOnly, "0 "), 'under Name Only there are no facts, so findFact reports no match')
 
   familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
+end
+
+------------------------------------------------------------------
+-- findCandidates: combined criteria, match / unknown / conflict
+------------------------------------------------------------------
+
+do
+  local candidateHelper = require('candidateHelper')
+
+  -- A fact under parent with an optional date (year, or year..date2 as a range), place, address.
+  local function addFact(parent, tag, spec)
+    local fact = { tag = tag, children = {}, parent = parent }
+    table.insert(parent.children, fact)
+    if spec.date then
+      local dateNode = { tag = "DATE", children = {}, parent = fact, valueType = "date",
+        value = tostring(spec.date), dateValue = fhNewDate(spec.date) }
+      if spec.date2 then dateObjFields[dateNode.dateValue].year2 = spec.date2 end
+      table.insert(fact.children, dateNode)
+    end
+    if spec.place then addTextChild(fact, "PLAC", spec.place) end
+    if spec.address then addTextChild(fact, "ADDR", spec.address) end
+    return fact
+  end
+
+  local alice = newIndi("Alice ZORNBAUM", "Female")
+  addFact(alice, "BIRT", { date = 1850, place = "Cardiff, Glamorgan, Wales" })
+  addFact(alice, "CENS", { date = 1911, place = "Bristol, England" })
+  addFact(alice, "DEAT", { date = 1930 })
+  local bare = newIndi("Alice ZORNBAUM", "Female")
+  local london = newIndi("Alice ZORNBAUM", "Female")
+  addFact(london, "BIRT", { date = 1900, place = "London, England" })
+  local bob = newIndi("Bob ZORNBAUM", "Male")
+  local marriage = newFamily(bob, alice, {})
+  addFact(marriage, "MARR", { date = 1875, place = "Newport, Wales" })
+  local henry = newIndi("Henry ZORNBAUM", "Male")
+  local hilda = newIndi("Hilda ZORNBAUM", "Female")
+  newFamily(henry, hilda, { alice })
+
+  local function ids(result)
+    local out = {}
+    for _, m in ipairs(result.matches) do out[#out + 1] = m.id end
+    return out
+  end
+  local function idSet(result)
+    local set = {}
+    for _, m in ipairs(result.matches) do set[m.id] = m end
+    return set
+  end
+  local function find(criteria, options) return candidateHelper.findCandidates(criteria, options) end
+
+  local nameOnly = find({ name = "Zornbaum" })
+  check(nameOnly.totalMatches == 6, 'name alone matches all six ZORNBAUM people')
+  check(nameOnly.matches[1].criteria.name == "match" and nameOnly.matches[1].matchedName ~= nil,
+    'a match reports the status of each criterion given, and matchedName')
+
+  -- Place
+  local cardiff = find({ name = "Zornbaum", place = "Cardiff" })
+  local set = idSet(cardiff)
+  check(set[alice.id] and set[bare.id] and not set[london.id] and not set[bob.id],
+    'place: a place hit matches, no recorded place is unknown (kept), a different place is a conflict (dropped)')
+  check(cardiff.matches[1].id == alice.id and cardiff.matches[1].criteria.place == "match"
+      and cardiff.matches[2].id == bare.id and cardiff.matches[2].criteria.place == "unknown",
+    'a person with more criteria at match ranks above one at unknown')
+  check(cardiff.conflicts.place == 2 and cardiff.conflicts.name > 0, 'conflicts counts the people each criterion eliminated')
+  local fact1 = cardiff.matches[1].matchedFacts[1]
+  check(#cardiff.matches[1].matchedFacts == 1 and fact1.tag == "BIRT" and fact1.hit == "place"
+      and fact1.origin == "individual" and fact1.place == "Cardiff, Glamorgan, Wales" and fact1.date == "1850",
+    'matchedFacts returns the triggering fact with its date and place')
+  check(bare.id and idSet(cardiff)[bare.id].matchedFacts == nil, 'an unknown criterion has no matchedFacts')
+
+  local wales = find({ name = "Alice", place = "Wales" })
+  local walesFacts = idSet(wales)[alice.id].matchedFacts
+  check(#walesFacts == 2 and walesFacts[1].origin == "individual" and walesFacts[2].tag == "MARR"
+      and walesFacts[2].origin == "family",
+    'place scans the person\'s facts and the facts of Families they are a spouse in')
+
+  local addr = newIndi("Cora ZORNBAUM", "Female")
+  addFact(addr, "RESI", { address = "12 High Street, Cardiff" })
+  check(idSet(find({ name = "Cora", place = "High Street" }))[addr.id] ~= nil, 'place also matches a fact\'s address text')
+
+  -- Dates
+  local y1911 = idSet(find({ name = "Zornbaum", dates = { from = 1911, to = 1911 } }))
+  check(y1911[alice.id] and y1911[alice.id].matchedFacts[1].tag == "CENS" and y1911[alice.id].matchedFacts[1].hit == "date",
+    'dates: a dated fact inside the range matches')
+  check(not y1911[london.id], 'dates: dated facts that all fall outside the range are a conflict')
+  check(y1911[bare.id] ~= nil and y1911[bare.id].criteria.dates == "unknown", 'dates: no dated facts is unknown, kept')
+
+  local both = find({ name = "Alice", dates = { from = 1911, to = 1911 }, place = "Bristol" })
+  check(idSet(both)[alice.id].matchedFacts[1].hit == "both", 'a fact hitting both date and place is flagged both')
+
+  local lifespan = idSet(find({ name = "Alice", dates = { from = 1900, to = 1905 } }))
+  check(lifespan[alice.id] and lifespan[alice.id].matchedFacts[1].hit == "lifespan" and #lifespan[alice.id].matchedFacts == 2,
+    'dates: no fact in range but birth-to-death span overlaps it matches, with the birth and death facts as the reason')
+  check(lifespan[london.id] and lifespan[london.id].matchedFacts[1].hit == "date", 'a fact in range is a date hit, not lifespan')
+
+  local rangeFact = newIndi("Dora ZORNBAUM", "Female")
+  addFact(rangeFact, "RESI", { date = 1880, date2 = 1890, place = "Leeds" })
+  check(idSet(find({ name = "Dora", dates = { from = 1885, to = 1895 } }))[rangeFact.id] ~= nil, 'a date range fact overlapping the range matches')
+  check(idSet(find({ name = "Dora", dates = { from = 1891 } }))[rangeFact.id] == nil, 'open-ended range: a fact ending before from conflicts')
+  check(idSet(find({ name = "Dora", dates = { to = 1885 } }))[rangeFact.id] ~= nil, 'open-ended range: to only')
+
+  -- Spouse and parents
+  local spouseCarl = idSet(find({ name = "Zornbaum", spouse = "Carl" }))
+  check(spouseCarl[bare.id] and spouseCarl[london.id] and not spouseCarl[alice.id] and not spouseCarl[bob.id],
+    'spouse: no partner recorded is unknown (kept); a partner whose name does not match is a conflict')
+  local spouseHit = idSet(find({ name = "Zornbaum", spouse = "Bob" }))
+  check(spouseHit[alice.id] and spouseHit[alice.id].criteria.spouse == "match" and spouseHit[bob.id] == nil,
+    'spouse: matches any partner (Alice\'s partner Bob); Bob\'s partner Alice does not match "Bob"')
+  local fatherHit = idSet(find({ name = "Alice", father = "Henry" }))
+  check(fatherHit[alice.id].criteria.father == "match" and fatherHit[bare.id].criteria.father == "unknown",
+    'father: matches the HUSB of a Family the person is a child of; no parents is unknown')
+  check(idSet(find({ name = "Alice", father = "Walter" }))[alice.id] == nil, 'father: a different recorded father is a conflict')
+  check(idSet(find({ name = "Alice", mother = "Hilda" }))[alice.id].criteria.mother == "match", 'mother matches the WIFE')
+
+  -- Criteria count outranks the name's mere length closeness
+  local longName = newIndi("Alexandrina Wilhelmina ZORNBAUM", "Female")
+  addFact(longName, "BIRT", { date = 1870, place = "Cardiff" })
+  local ranked = find({ name = "Zornbaum", place = "Cardiff" })
+  local pos = {}
+  for i, m in ipairs(ranked.matches) do pos[m.id] = i end
+  check(pos[longName.id] < pos[bare.id], 'a long-named person with a matching criterion ranks above a short-named one at unknown')
+
+  -- requireMatch drops people whose every criterion is unknown
+  local strict = find({ place = "Cardiff" }, { requireMatch = true })
+  local strictIds = idSet(strict)
+  check(strictIds[alice.id] ~= nil and strictIds[addr.id] ~= nil, 'requireMatch keeps people with a matching criterion')
+  check(strictIds[bare.id] == nil and strictIds[henry.id] == nil, 'requireMatch drops people whose only status is unknown')
+  check(find({ place = "Cardiff" }).totalMatches > strict.totalMatches, 'without requireMatch the unknown people are returned')
+  check(find({ name = "Zornbaum" }, { requireMatch = true }).totalMatches == find({ name = "Zornbaum" }).totalMatches,
+    'a name criterion always matches, so requireMatch changes nothing for a name-only search')
+
+  -- Approximate and exact name matching reuse findByNames' rules
+  local approx = find({ name = "Zornbaun" }, { approximate = true })
+  check(approx.totalMatches == 9 and approx.matches[1].matchKind == "edit", 'approximate applies to the name criterion, with matchKind')
+  check(find({ name = "Zornbaun" }).totalMatches == 0, 'without approximate a misspelt name finds nothing')
+  check(find({ name = "Zorn" }, { exactMatch = true }).totalMatches == 0, 'exactMatch requires a whole name word')
+
+  -- Paging
+  local paged = find({ name = "Zornbaum" }, { limit = 2, offset = 2 })
+  check(#paged.matches == 2 and paged.offset == 2 and paged.hasMore == true and paged.totalMatches == 9, 'paging: limit and offset apply, with hasMore')
+
+  -- Visibility: place/dates never expose people below "all"; name alone keeps the redacted slot
+  local hidden = newIndi("Qwenta ZORNBAUM", "Female")
+  addFact(hidden, "BIRT", { date = 1860, place = "Cardiff" })
+  addFlag(hidden, "__PRIVATE")
+  familyHelper.setPrivacySettings({ privateVisibility = "exclude", livingVisibility = "all" })
+  local viaName = find({ name = "Qwenta" })
+  check(viaName.totalMatches == 1 and viaName.matches[1].redacted == true, 'name alone: an Excluded person comes back as a redacted slot')
+  check(find({ name = "Qwenta", place = "Cardiff" }).totalMatches == 0, 'place given: an Excluded person is skipped entirely')
+  check(find({ place = "Cardiff" }).matches[1].redacted == nil, 'no redacted placeholder appears when place is given')
+  familyHelper.setPrivacySettings({ privateVisibility = "nameOnly", livingVisibility = "all" })
+  local nameOnlyLevel = find({ name = "Qwenta" })
+  check(nameOnlyLevel.matches[1].criteria == nil and nameOnlyLevel.matches[1].matchedFacts == nil,
+    'Name Only: name search returns the descriptor with no criteria or facts')
+  check(find({ name = "Qwenta", place = "Cardiff" }).totalMatches == 0, 'place given: a Name Only person is skipped')
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
+  check(find({ name = "Qwenta", place = "Cardiff" }).totalMatches == 1, 'visible again once Visibility is back to all')
+
+  -- Validation
+  local function fails(criteria, options, fragment)
+    local ok, err = pcall(candidateHelper.findCandidates, criteria, options)
+    return not ok and contains(err, fragment)
+  end
+  check(fails({}, nil, "at least one criterion"), 'empty criteria errors')
+  check(fails(nil, nil, "criteria must be a table"), 'nil criteria errors')
+  check(fails({ nmae = "x" }, nil, "unknown criterion 'nmae'"), 'an unknown criterion errors, naming it')
+  check(fails({ name = "  " }, nil, "name must be a non-blank string"), 'a blank name errors')
+  check(fails({ dates = { from = 1900.5 } }, nil, "whole years"), 'a fractional year errors')
+  check(fails({ dates = {} }, nil, "from, to, or both"), 'empty dates errors')
+  check(fails({ dates = { from = 1950, to = 1900 } }, nil, "must not be after"), 'a reversed range errors')
+  check(fails({ dates = { from = 1900, till = 1910 } }, nil, "unknown key 'till'"), 'an unknown dates key errors')
+  check(fails({ name = "x" }, { limit = 101 }, "limit must be an integer from 1 to 100"), 'limit above 100 errors')
+  check(fails({ name = "x" }, { offset = -1 }, "offset"), 'a negative offset errors')
+  check(fails({ name = "x" }, { fuzzy = true }, "unknown option 'fuzzy'"), 'an unknown option errors, naming it')
+  check(fails({ name = "x" }, { approximate = "yes" }, "approximate must be a boolean"), 'a non-boolean approximate errors')
+  check(fails({ name = "x" }, { requireMatch = 1 }, "requireMatch must be a boolean"), 'a non-boolean requireMatch errors')
+  local _ = ids
 end
 
 t.report()

@@ -4,6 +4,7 @@
 
 ### Added
 
+- `fhBridge.findCandidates(criteria, options)` finds people by combined `name`, `dates`, `place`, `spouse`, `father` and `mother` criteria. Place and dates search every fact on the person; each criterion reports `match`, `unknown` or `conflict`, and only a conflict eliminates, so missing data never rules anyone out. Matches return the triggering facts as `matchedFacts`. (#185)
 - `fhBridge.findByNames` accepts `options.approximate`: a word with no literal hit also matches by bounded edit distance (1 edit up to 5 letters, 2 above) or Soundex. Matches carry `matchKind` (`literal`, `edit`, `soundex`) and rank below literal hits; pass spelling variants as extra batch entries. (#180)
 - `fhBridge.findByNames` takes an optional third argument `options` (`{limit, offset}`, `limit` 1 to 100, default 30) to page past the top 30 matches; results also carry `offset` and `hasMore`. (#179)
 
