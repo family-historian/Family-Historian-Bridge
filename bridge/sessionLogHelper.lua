@@ -206,24 +206,27 @@ function M.resetNote()
   pendingActions = {}
 end
 
--- sessionLogHelper.logUndo(serials)
--- Bridge-side only. Appends an "undone commit N" bullet (no record link) to the existing
--- note after an undo; the caller commits the save. Resyncs the buffer from disk first --
--- the rollback undid the note's own earlier entries too. Returns false, writing nothing,
--- when this Session has no note.
-function M.logUndo(serials)
+-- sessionLogHelper.logUndo(undone)
+-- Bridge-side only. undone: {{commit = n, actions = {string...}}...}. Appends one plain
+-- bullet per undone commit saying what it did (its own entries were rolled back with it,
+-- so this is the only record); the caller commits the save. Resyncs the buffer from disk
+-- first. Returns false, writing nothing, when this Session has no note.
+function M.logUndo(undone)
   if not notePtr then return false end
   buffer = fhGetValueAsRichText(textPtr)
-  local parts = {}
-  for _, serial in ipairs(serials) do parts[#parts + 1] = tostring(serial) end
   local entryTag = ""
   if callAssistant and callAssistant ~= noteAssistant then
     entryTag = "[" .. callAssistant .. "] "
   end
-  buffer:AddText("\n", false)
-  buffer:AddText("* ", true)
-  buffer:AddText(timeOnly() .. " - " .. entryTag .. "undone commit" .. (#serials > 1 and "s " or " ") ..
-    table.concat(parts, ", "), false)
+  for _, entry in ipairs(undone) do
+    local text = "undone commit " .. entry.commit
+    if #entry.actions > 0 then
+      text = text .. ": " .. table.concat(entry.actions, "; ")
+    end
+    buffer:AddText("\n", false)
+    buffer:AddText("* ", true)
+    buffer:AddText(timeOnly() .. " - " .. entryTag .. text, false)
+  end
   familyHelper.checkWrite(fhSetValueAsRichText(textPtr, buffer), "logUndo: failed to save this entry to the session's research note")
   return true
 end

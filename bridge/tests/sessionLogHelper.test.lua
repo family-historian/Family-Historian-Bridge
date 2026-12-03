@@ -934,30 +934,30 @@ do
   slh.recoverAfterRollback()
   check(#slh.takeActions() == 0, 'a rollback discards the rolled-back call\'s pending actions')
 
-  -- logUndo appends a plain bullet to the existing note
+  -- logUndo appends one plain bullet per undone commit, carrying what that commit did
   local notePtr = slh.getNotePtr()
   local savesBefore = #setValueCalls
-  check(slh.logUndo({ 5, 4 }) == true, 'logUndo reports it appended an entry when a note exists')
+  check(slh.logUndo({ { commit = 5, actions = { "created X", "fact added Birth" } }, { commit = 4, actions = {} } }) == true,
+    'logUndo reports it appended entries when a note exists')
   check(#setValueCalls == savesBefore + 1, 'logUndo saves the note once')
-  local undoSegs = setValueCalls[#setValueCalls].richText.segments
-  local sawUndo = false
-  for _, seg in ipairs(undoSegs) do
-    if seg.kind == 'text' and seg.text:find('undone commits 5, 4', 1, true) then sawUndo = true end
+  local function savedText()
+    local out = {}
+    for _, seg in ipairs(setValueCalls[#setValueCalls].richText.segments) do
+      if seg.kind == 'text' then out[#out + 1] = seg.text end
+    end
+    return table.concat(out, '|')
   end
-  check(sawUndo, 'the entry names the undone commit numbers')
+  check(contains(savedText(), 'undone commit 5: created X; fact added Birth'),
+    'the entry names the undone commit and what it did')
+  check(contains(savedText(), 'undone commit 4') and not contains(savedText(), 'undone commit 4:'),
+    'a commit with no logged actions is named without a colon')
   check(slh.getNotePtr() == notePtr, 'logUndo continues the same note')
-  slh.logUndo({ 3 })
-  local sawSingular = false
-  for _, seg in ipairs(setValueCalls[#setValueCalls].richText.segments) do
-    if seg.kind == 'text' and seg.text:find('undone commit 3', 1, true) and not seg.text:find('commits', 1, true) then sawSingular = true end
-  end
-  check(sawSingular, 'a single undone commit uses the singular wording')
 
   -- resetNote forgets the note; logUndo then has nothing to append to
   slh.resetNote()
   check(slh.getNotePtr() == nil, 'resetNote clears the note pointer')
   local savesAfterReset = #setValueCalls
-  check(slh.logUndo({ 1 }) == false, 'logUndo returns false when no note exists')
+  check(slh.logUndo({ { commit = 1, actions = {} } }) == false, 'logUndo returns false when no note exists')
   check(#setValueCalls == savesAfterReset, 'logUndo with no note saves nothing')
   local rnotBefore = #(recordsByTag["_RNOT"] or {})
   slh.logActivity(fhCreateItem("INDI"), "created")

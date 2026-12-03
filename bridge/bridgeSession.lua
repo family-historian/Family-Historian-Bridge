@@ -335,9 +335,7 @@ local function handleUndo(count)
     -- After a failed or disagreeing step FH's state is uncertain: don't add a commit on top.
     if result.error then return response end
 
-    local serials = {}
-    for _, undone in ipairs(result.undone) do serials[#serials + 1] = undone.commit end
-    local ok, appended = pcall(sessionLogHelper.logUndo, serials)
+    local ok, appended = pcall(sessionLogHelper.logUndo, result.undone)
     if ok and appended then
         if pcall(fhCommit) then
             commitStack.push(commits, "undoNote")
