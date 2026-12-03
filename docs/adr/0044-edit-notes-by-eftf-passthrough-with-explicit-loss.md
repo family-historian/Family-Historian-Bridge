@@ -1,4 +1,4 @@
-# Edit notes by eFTF passthrough, with explicit loss and demotion
+# Edit notes by eFTF passthrough, with explicit loss
 
 Issue #163. `getTftfText`/`setTftfText` (ADR 0025) refuse any rich-text field with an
 embedded citation, so a note with a citation could not be edited at all.
@@ -24,10 +24,11 @@ Decisions:
 4. **Loss is refused and named.** An edit that would drop a person link or embedded citation
    changes nothing and names each item. `allowLoss = {"cit:S2#2", ...}` overrides one item
    at a time; there is no blanket override.
-5. **An allowed citation removal demotes it, not deletes it.** FH leaves the `SOUR` child
-   and table entry as a ghost when only the marker text is removed; the helper rebuilds the
-   table without it, renumbers markers, and leaves the child as a non-embedded citation,
-   reported as `citations.demoted`.
+5. **An allowed citation removal deletes it.** Dropping a citation from the table makes FH
+   delete its `SOUR` child too (live-verified; the earlier "ghost child" finding applied only
+   to removing marker text while keeping the table entry). The helper rebuilds the table
+   without it and renumbers markers; reported as `citations.removed`. Non-embedded
+   citations are unaffected.
 6. **Non-embedded citations are never touched** and are reported separately.
 7. **A new citation to a source that does not resolve is refused.** FH accepts the bad link
    silently and leaves a dead marker plus an orphan `SOUR` child.
@@ -38,4 +39,4 @@ Decisions:
    restricted (a restricted read hides those spans, so writing back would delete them).
 
 Rejected: widening `setTftfText` (tFTF cannot represent citations); a blanket `allowLoss`;
-deleting the `SOUR` child on an allowed removal (user chose to leave it); a new MCP tool.
+keeping a dropped citation as a non-embedded one (FH deletes the child; recreating it would lose its detail); a new MCP tool.

@@ -267,6 +267,21 @@ local fakeRichTextHelper = {
 }
 package.loaded.richTextHelper = fakeRichTextHelper
 
+-- noteEditHelper.lua: getNote is a pure read; validateEditNote/
+-- editNote follow the same validate-then-mutate shape as setTftfText above.
+local fakeNoteEditHelper = {
+  getNote = function(ptr) return { text = 'note:' .. tostring(ptr), editable = true } end,
+  validateEditNote = function(ptr, edits, opts)
+    table.insert(helperCallLog, { 'validateEditNote', ptr })
+    if ptr == 'BAD' then error('validateEditNote rejected it') end
+  end,
+  editNote = function(ptr, edits, opts)
+    table.insert(helperCallLog, { 'editNote', ptr })
+    return 'editnote:' .. tostring(ptr)
+  end,
+}
+package.loaded.noteEditHelper = fakeNoteEditHelper
+
 -- familyHelper.lua (family/detail query helpers) is stubbed the same way, for the same
 -- reason: this test stays a pure allowlist check, independent of familyHelper.lua's own
 -- behavior (covered by familyHelper.test.lua). Every stub returns an identifiable value
@@ -471,6 +486,8 @@ check(env.fhBridge.findSources == fakeSourceHelper.findSources, 'fhBridge.findSo
 check(env.fhBridge.getPopulatedTemplateFields == fakeSourceHelper.getPopulatedTemplateFields, 'fhBridge.getPopulatedTemplateFields present under read-only, by reference (issue #73 -- a pure read, same as findSources)')
 check(env.fhBridge.getTemplateFieldCensus == fakeSourceHelper.getTemplateFieldCensus, 'fhBridge.getTemplateFieldCensus present under read-only, by reference (issue #74 -- a pure read, same as findSources/getPopulatedTemplateFields)')
 check(env.fhBridge.getTftfText == fakeRichTextHelper.getTftfText, 'fhBridge.getTftfText present under read-only, by reference (issue #107 -- a pure read, same as findSources)')
+check(env.fhBridge.getNote == fakeNoteEditHelper.getNote, 'fhBridge.getNote present under read-only, by reference (a pure read)')
+check(env.fhBridge.editNote == nil, 'fhBridge.editNote absent under read-only (writes through the real fhSetValueAsRichText)')
 check(env.fhBridge.createSourceFromTemplate == nil, 'fhBridge.createSourceFromTemplate absent under read-only (calls real fh* write globals directly — must not be reachable without the write gate)')
 check(env.fhBridge.citeSource == nil, 'fhBridge.citeSource absent under read-only')
 check(env.fhBridge.logActivity == nil, 'fhBridge.logActivity absent under read-only')
@@ -875,6 +892,19 @@ check(okRejectSetNote == false and trackerReadWriteSetNote.wrote == false,
   'a setNote call rejected by validation raises and leaves tracker.wrote false')
 check(envReadWriteSetNote.fhBridge.setNote('ptr', 'some text') == 'setnote:ptr' and trackerReadWriteSetNote.wrote == true,
   'a valid setNote call forwards through to richTextHelper.setNote and flips the tracker')
+
+-- fhBridge.getNote/editNote (noteEditHelper): getNote still present and unwrapped
+-- under read-write; editNote wrapped, and a call its validation rejects never arms the tracker.
+helperCallLog = {}
+local envReadWriteEditNote, trackerReadWriteEditNote = sandbox.build("read-write")
+check(envReadWriteEditNote.fhBridge.getNote == fakeNoteEditHelper.getNote, 'fhBridge.getNote still present under read-write, by reference')
+check(type(envReadWriteEditNote.fhBridge.editNote) == 'function' and envReadWriteEditNote.fhBridge.editNote ~= fakeNoteEditHelper.editNote,
+  'read-write fhBridge.editNote is wrapped, not the raw function')
+local okRejectEditNote = pcall(envReadWriteEditNote.fhBridge.editNote, 'BAD', {})
+check(okRejectEditNote == false and trackerReadWriteEditNote.wrote == false and #helperCallLog == 1 and helperCallLog[1][1] == 'validateEditNote',
+  'an editNote call rejected by validation raises, never reaches editNote, and leaves tracker.wrote false')
+check(envReadWriteEditNote.fhBridge.editNote('ptr', {}) == 'editnote:ptr' and trackerReadWriteEditNote.wrote == true,
+  'a valid editNote call forwards through to noteEditHelper.editNote and flips the tracker')
 
 -- A raw fhSetValueAsText on a NOTE sub-item silently stores nothing (NOTE links a shared Note
 -- record; an inline note is NOTE2): refused with a pointer to the right tag, before the

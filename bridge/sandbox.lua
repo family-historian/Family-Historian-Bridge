@@ -395,6 +395,7 @@ function M.build(accessMode, privacySettings, modules)
   local realFamilyHelper = require('familyHelper')
   local realSourceHelper = require('sourceHelper')
   local realRichTextHelper = require('richTextHelper')
+  local realNoteEditHelper = require('noteEditHelper')
   local realPersonEventsHelper = require('personEventsHelper')
   local realCandidateHelper = require('candidateHelper')
   local realTextSearchHelper = require('textSearchHelper')
@@ -445,6 +446,7 @@ function M.build(accessMode, privacySettings, modules)
     getPopulatedTemplateFields = realSourceHelper.getPopulatedTemplateFields,
     getTemplateFieldCensus = realSourceHelper.getTemplateFieldCensus,
     getTftfText = realRichTextHelper.getTftfText,
+    getNote = realNoteEditHelper.getNote,
   }
 
   if accessMode == "read-write" then
@@ -484,6 +486,8 @@ function M.build(accessMode, privacySettings, modules)
       realRichTextHelper.validateSetTftfText, realRichTextHelper.setTftfText)
     env.fhBridge.setNote = validatedTrackedWrite(
       realRichTextHelper.validateSetNote, realRichTextHelper.setNote)
+    env.fhBridge.editNote = validatedTrackedWrite(
+      realNoteEditHelper.validateEditNote, realNoteEditHelper.editNote)
     env.fhBridge.createFact = validatedTrackedWrite(
       realFactHelper.validateCreateFact, realFactHelper.createFact)
     -- A repeat add of an existing participation writes nothing, so it doesn't arm the tracker.
