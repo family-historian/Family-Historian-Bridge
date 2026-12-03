@@ -13,7 +13,7 @@
   "count of matched words" ranking signal was rejected as dead weight — it can never
   differ between two results that are in the result set at all).
 - **Result shape**: each search's result is `{matches: [...], totalMatches: N}` — `matches`
-  capped to the top 30 ranked, `totalMatches` the true pre-cap count (never a silent slice,
+  one page of the ranked results (`options.limit` default 30, max 100, and `options.offset`; result also carries `offset` and `hasMore`), `totalMatches` the true pre-cap count (never a silent slice,
   same honesty precedent as issue #135's `search_gedcom_knowledge` fix). Output shape
   mirrors input shape — one object for a single `query` string, an array of that shape (one
   per entry, position-preserving, no-match entries kept with empty `matches` and
@@ -50,3 +50,20 @@
   `match` (not `unknown`) criteria, then record order. Spouse = any partner; father/mother = HUSB/WIFE
   of any family as a child. People below `all` visibility are skipped when any non-name criterion is
   given (see #147).
+
+- **findText** (issue #181, planned; `bridge/textSearchHelper.lua`): read-only free-text search for
+  "where have I recorded this reference?". `query` is a string or array (output mirrors input), at
+  least 3 characters after trim. One literal phrase, case-insensitive, accent-folded, matched against
+  plain text (FTF markup stripped, links reduced to display text). Searches note text (Note records
+  and inline NOTE), Research Note records, citation transcriptions and source titles; `options.fields`
+  narrows. Names, places, other facts and template fields are not searched; the corpus entry points to
+  `findByNames`, `findCandidates`, `findSources`, `getPersonEvents` for those. Result per query: `{matches,
+  totalMatches, offset, hasMore}` plus `scope.fields`, paged by `options.{limit, offset}` like
+  `findByNames`, stable record-then-field order. A match carries the owning record, `field`,
+  `excerpt` (~80 chars around the first hit) and a fact locator when the text sits on a fact.
+- **Hidden hit** (issue #181): a hit whose Individual is below `all` visibility, or whose Family has
+  any spouse below `all`. Skipped silently and not counted in `totalMatches`, never an error (ADR 0042).
+  Shared Note/Research Note records return one match with `linkedFrom` (visible linked owners only),
+  skipped if linked owners exist but none are visible, visible if none are linked. A transcription is
+  returned once per citation. Source titles are always visible. `[[private]]` spans are excluded
+  while Private visibility is restricted.
