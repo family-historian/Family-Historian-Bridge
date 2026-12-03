@@ -42,3 +42,11 @@
   immediate relatives `fhBridge.getFamilyGroup(ptr, "all")` returns. Not the same as a single
   FAM record. Children reached via each FAMS record, one entry per child per family, so
   half-siblings' and step-families' children stay distinguishable by `.family`.
+
+- **Defined role**: a role configured for a fact type in FH (`fhGetFactTypeInfo` `roles`).
+  Preferred over free text when adding a Shared Fact participant. Avoid "valid role".
+- **Used role**: a `ROLE` text actually present on existing participants, counted
+  project-wide. May not be a Defined role. For data cleanup, not for choosing roles to add.
+- **Checked add** (`addWitnessChecked`): adds a participant (Person or name-only) to a
+  Shared Fact, enforcing Defined roles, detecting an existing participant, and verifying
+  the result. "Witness" is FH's API name for this participant.
