@@ -327,13 +327,21 @@ local function handleUndo(count)
 
     -- The rollback also undid the note's own entries for those commits (and the note
     -- itself, if one of them created it), so resync the cached note state with the disk.
-    if result.noteCreationUndone then
-        sessionLogHelper.resetNote()
-    else
-        sessionLogHelper.recoverAfterRollback()
+    -- The rollbacks have already happened, so a failed resync must still answer the request.
+    local resynced, resyncError = pcall(function()
+        if result.noteCreationUndone then
+            sessionLogHelper.resetNote()
+        else
+            sessionLogHelper.recoverAfterRollback()
+        end
+    end)
+    if not resynced then
+        response.error = (response.error and (response.error .. "; ") or "")
+            .. "the Session note could not be resynced after the rollback: " .. tostring(resyncError)
+        response.incomplete = true
     end
     -- After a failed or disagreeing step FH's state is uncertain: don't add a commit on top.
-    if result.error then return response end
+    if response.error then return response end
 
     local ok, appended = pcall(sessionLogHelper.logUndo, result.undone)
     if ok and appended then

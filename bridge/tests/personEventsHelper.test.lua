@@ -466,6 +466,15 @@ check(not okRole and contains(errRole, "witness"), 'a changed witness role fails
 check(not pcall(personEventsHelper.getFactByLocator, { owner = loc1.owner, tag = "BIRT", index = 0, match = loc1.match }), 'a non-positive index is rejected')
 check(not pcall(personEventsHelper.getFactByLocator, "I1"), 'a non-table locator is rejected')
 
+-- A witness link to a person the Session hides is not handed back: its ROLE, note and
+-- citations describe that person.
+addFlag(anne, "__LIVING")
+setVisibility("all", "nameOnly")
+local okHiddenWitness, errHiddenWitness = pcall(personEventsHelper.getFactByLocator, locW)
+check(not okHiddenWitness and contains(errHiddenWitness, "hidden"), 'a witness locator naming a hidden person is refused')
+removeFlag(anne)
+setVisibility("all", "all")
+
 addFlag(carl, "__LIVING")
 setVisibility("all", "nameOnly")
 local okHidden, errHidden = pcall(personEventsHelper.getFactByLocator, locW)

@@ -438,4 +438,9 @@ do
   check(#s.occu.children == 1, "no rollback was attempted")
 end
 
+do
+  local ok, err = pcall(witnessRoleHelper.getUsedRoles, "BAPM", "INDI", 10)
+  check(ok == false and contains(err, "options must be a table"), "a non-table options raises a clear error, not an indexing error")
+end
+
 t.report()

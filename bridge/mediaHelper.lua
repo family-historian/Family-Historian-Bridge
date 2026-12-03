@@ -29,7 +29,7 @@ end
 local function underMedia(full)
   local base = pathKey(mediaFileSystem.dataFolder()) .. "\\media\\"
   local key = pathKey(full)
-  return key:sub(1, #base) == base and not key:find("..", 1, true)
+  return key:sub(1, #base) == base and not ("\\" .. key .. "\\"):find("\\..\\", 1, true)
 end
 
 -- "url" for web addresses, "none" for an empty path, else "present"/"missing" for the file
@@ -312,7 +312,7 @@ local function resolveRef(callerName, ref)
     return files
   end
   local normalisedRef = ref:gsub("/", "\\")
-  if isAbsolute(normalisedRef) or normalisedRef:find("..", 1, true) or normalisedRef:lower():sub(1, 6) ~= "media\\" then
+  if isAbsolute(normalisedRef) or ("\\" .. normalisedRef .. "\\"):find("\\..\\", 1, true) or normalisedRef:lower():sub(1, 6) ~= "media\\" then
     error(callerName .. ": '" .. ref .. "' is not a path under the project's Media folder as auditMedia returns it", 0)
   end
   local full = mediaFileSystem.dataFolder() .. "\\" .. normalisedRef
@@ -359,8 +359,11 @@ end
 -- with identical content: files of visible media records and unreferenced files under the
 -- Media folder. Only candidates of the same size are hashed, at most 50.
 -- Returns {source = {{path, size, md5|skipped}}, matches = {{path, md5, kind = "record" |
--- "unreferenced", record}}, hashed, candidatesSkipped}.
-function M.findMediaByContent(ref)
+-- "unreferenced", record}}, hashed, candidatesSkipped, truncated, mediaFolderFound}; truncated
+-- = the Media folder scan hit maxFiles, so unreferenced duplicates past it were not checked.
+function M.findMediaByContent(ref, options)
+  options = util.requireOptionsTable("findMediaByContent", options, "{maxFiles = 20000}")
+  local maxFiles = util.integerOption("findMediaByContent", options, "maxFiles", MAX_SCAN_FILES, 1, MAX_SCAN_FILES)
   local sources = {}
   local digests, sourceKeys, sizes = {}, {}, {}
   for _, file in ipairs(resolveRef("findMediaByContent", ref)) do
@@ -369,7 +372,7 @@ function M.findMediaByContent(ref)
     sourceKeys[pathKey(file.full)] = true
     if result.md5 then digests[result.md5] = true; sizes[result.size] = true end
   end
-  local response = { source = sources, matches = {}, hashed = 0, candidatesSkipped = 0 }
+  local response = { source = sources, matches = {}, hashed = 0, candidatesSkipped = 0, truncated = false, mediaFolderFound = true }
   if next(digests) == nil then return response end
 
   local candidates, referenced = {}, {}
@@ -386,7 +389,8 @@ function M.findMediaByContent(ref)
       end
     end
   end)
-  local scan = mediaFileSystem.listFiles(mediaFileSystem.dataFolder() .. "\\Media", MAX_SCAN_FILES)
+  local scan = mediaFileSystem.listFiles(mediaFileSystem.dataFolder() .. "\\Media", maxFiles)
+  response.truncated, response.mediaFolderFound = scan.truncated, scan.folderFound
   local dataFolder = mediaFileSystem.dataFolder()
   for _, file in ipairs(scan.files) do
     if not referenced[pathKey(file.path)] then

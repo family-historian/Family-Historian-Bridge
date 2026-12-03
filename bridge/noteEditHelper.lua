@@ -211,6 +211,16 @@ local function toStorage(editText, snap)
   for n, label in pairs(snap.labels) do labelToOriginal[label] = n end
   local usedLabels = {}
 
+  -- A hidden person's name was redacted to "[hidden]" on read; put the stored name back.
+  local storedNames = {}
+  for n, quotedName in snap.raw:gmatch('<rec=(%d+),(".-"),') do
+    local linked = snap.links[tonumber(n)]
+    if linked and linked:IsNotNull() then storedNames[fhGetQualifiedRecordId(linked)] = quotedName end
+  end
+  editText = editText:gsub('<rec=([^,>]+),"%[hidden%]",', function(id)
+    if storedNames[id] then return "<rec=" .. id .. "," .. storedNames[id] .. "," end
+  end)
+
   local function existingLinkFor(qid)
     for _, linked in pairs(snap.links) do
       if linked:IsNotNull() and fhGetQualifiedRecordId(linked) == qid then return linked end

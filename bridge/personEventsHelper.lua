@@ -398,6 +398,10 @@ function M.getFactByLocator(locator)
     error("getFactByLocator: witness #" .. locator.witness.index .. " on " .. label ..
       " no longer matches the locator -- the record has changed since the locator was issued")
   end
+  local witness = fhGetValueAsLink(link)
+  if witness and witness:IsNotNull() and familyHelper.recordVisibility(witness) ~= "all" then
+    error("getFactByLocator: this witness is hidden by the Session's Visibility settings. Don't retrieve their details by another route.")
+  end
   return fact, link
 end
 

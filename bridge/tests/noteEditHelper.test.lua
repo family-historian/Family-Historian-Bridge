@@ -395,4 +395,13 @@ check(plainCit.editable == true and plainCit.text == 'literal <cit=3> text', 'li
 local okNonTable, errNonTable = pcall(noteEditHelper.editNote, freshNote(), { 'append' })
 check(okNonTable == false and contains(errNonTable, 'edit 1 must be an object'), 'a non-table edit gets a clear error')
 
+-- A link to a hidden person reads back as "[hidden]" but an unrelated edit must keep its stored name.
+familyHelper.setPrivacySettings({ privateVisibility = 'all', livingVisibility = 'nameOnly' })
+local keepName = newNote({ text = 'See <rec=1,"Living Person",text> and more.', bRich = true, links = { [1] = hidden } })
+check(contains(noteEditHelper.getNote(keepName).text, '"[hidden]"'), 'a hidden person shows as [hidden] on read')
+noteEditHelper.editNote(keepName, { { op = 'append', text = ' Added.' } })
+local keptText = stateOf(keepName)
+check(contains(keptText, '"Living Person"') and not contains(keptText, '[hidden]'), 'an unrelated edit stores the hidden person\'s original name, not [hidden]')
+familyHelper.setPrivacySettings(nil)
+
 t.report()

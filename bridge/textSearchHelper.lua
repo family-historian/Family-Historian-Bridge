@@ -111,7 +111,7 @@ local function eachText(wanted, found)
         if tag == "_SHAR" then
           -- A witness link: what hangs off it describes the linked person.
           local person = fhGetValueAsLink(item)
-          if person:IsNotNull() and not familyHelper.recordVisible(person) then return false end
+          if person and person:IsNotNull() and not familyHelper.recordVisible(person) then return false end
         end
         if tag == "NOTE2" and wanted.note then
           found("note", function() return richText(item) end, record, factOf(item, record))

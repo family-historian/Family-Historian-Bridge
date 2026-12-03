@@ -424,4 +424,17 @@ local marquee = textSearchHelper.findText("marquee")
 check(marquee.totalMatches == 1 and marquee.matches[1].excerpt == "Wedding remark about the marquee.",
   'a note on a witness link to a hidden person is skipped, the fact\'s own note kept')
 
+-- a witness link whose target cannot be resolved (FH gives no pointer) must not abort the search
+resetTree()
+setVisibility("all", "all")
+local lone = newIndi("Lone LINK")
+local lonelyFact = addFact(lone, "MARR", "Married", "1930")
+local brokenShar = addLink(lonelyFact, "_SHAR", newIndi("Gone GONE"))
+addRich(brokenShar, "NOTE2", "Remark about the pavilion.")
+local realGetLink = fhGetValueAsLink
+fhGetValueAsLink = function(ptr) if ptr.node and ptr.node.tag == "_SHAR" then return nil end return realGetLink(ptr) end
+local okBroken, brokenResult = pcall(textSearchHelper.findText, "pavilion")
+fhGetValueAsLink = realGetLink
+check(okBroken == true and brokenResult.totalMatches == 1, "a witness link with no resolvable target does not abort findText")
+
 t.report()

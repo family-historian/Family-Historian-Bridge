@@ -101,6 +101,9 @@ local DEFAULT_LIMIT = 50
 -- participant with no ROLE counts under role "". Facts of owners hidden by Visibility
 -- settings are not counted. Scans every record of that kind.
 function M.getUsedRoles(tag, kind, options)
+  if options ~= nil and type(options) ~= "table" then
+    error("getUsedRoles: options must be a table like {limit = 50, offset = 0}")
+  end
   options = options or {}
   local limit = options.limit == nil and DEFAULT_LIMIT or options.limit
   local offset = options.offset or 0

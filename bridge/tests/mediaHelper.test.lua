@@ -328,4 +328,25 @@ check(select(1, pcall(mediaHelper.linkMedia, tree.ptrFor(okRec), "O1")) == false
 local note = tree.newRecord("NOTE", "A note")
 check(select(1, pcall(mediaHelper.linkMedia, tree.ptrFor(note), "O1")) == false, "linkMedia refuses a record type that takes no media links")
 
+-- findMediaByContent says when its scan of the Media folder was cut short
+disk = {
+  ["c:\\proj\\media\\a.jpg"] = { size = 5, md5 = "aaa", display = "C:\\Proj\\Media\\a.jpg" },
+  ["c:\\proj\\media\\b.jpg"] = { size = 5, md5 = "aaa", display = "C:\\Proj\\Media\\b.jpg" },
+  ["c:\\proj\\media\\c.jpg"] = { size = 5, md5 = "aaa", display = "C:\\Proj\\Media\\c.jpg" },
+}
+tree.reset()
+local scanRec = newMedia("Media\\a.jpg", "A")
+local fullScan = mediaHelper.findMediaByContent("O1")
+check(fullScan.truncated == false and fullScan.mediaFolderFound == true and #fullScan.matches == 2, "a complete scan reports truncated = false")
+local cutScan = mediaHelper.findMediaByContent("O1", { maxFiles = 2 })
+check(cutScan.truncated == true, "a scan cut short by maxFiles reports truncated = true")
+check(select(1, pcall(mediaHelper.findMediaByContent, "O1", { maxFiles = 0 })) == false, "maxFiles below 1 is an error")
+
+-- a file name containing two dots is not a path traversal
+disk = { ["c:\\proj\\media\\smith..1900.jpg"] = { size = 9, md5 = "ddd", display = "C:\\Proj\\Media\\Smith..1900.jpg" } }
+tree.reset()
+newMedia("Media\\Smith..1900.jpg", "Dots")
+check(mediaHelper.hashMediaFiles({ "O1" }).files[1].md5 == "ddd", "a file name containing .. is hashed, not treated as outside the Media folder")
+check(select(1, pcall(mediaHelper.hashMediaFiles, { "Media\\sub\\..\\Smith..1900.jpg" })) == false, "a real .. path segment is still refused")
+
 t.report()
