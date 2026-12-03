@@ -19,10 +19,12 @@ local OPTIONS = { limit = true, offset = true, exactMatch = true, approximate = 
 local NOT_A_FACT = {
   NAME = true, SEX = true, FAMC = true, FAMS = true, HUSB = true, WIFE = true, CHIL = true,
   _FLGS = true, NOTE = true, NOTE2 = true, SOUR = true, OBJE = true, REFN = true,
+  CHAN = true, _UPD = true, _CREA = true, _UID = true, RIN = true, -- record bookkeeping, not events
 }
 
+-- A whole number of sane size: rejects fractions, NaN and infinities.
 local function isInteger(n)
-  return type(n) == "number" and n == math.floor(n)
+  return type(n) == "number" and n == math.floor(n) and math.abs(n) < 1e9
 end
 
 local function validateCriteria(criteria)
@@ -130,16 +132,39 @@ local function collectFacts(ownerPtr, origin, facts, scratch)
   end
 end
 
--- Every dated or placed Fact of the Individual, plus those of Families they are a spouse in.
+-- true unless the Family has a spouse other than selfId whose Visibility is below "all": that
+-- family's facts (a marriage date and place) describe the hidden spouse as much as this person.
+local function familyIsVisible(fam, selfId)
+  local member = fhNewItemPtr()
+  member:MoveToFirstChildItem(fam)
+  while member:IsNotNull() do
+    local tag = fhGetTag(member)
+    if tag == "HUSB" or tag == "WIFE" then
+      local person = fhGetValueAsLink(member)
+      if person and person:IsNotNull() and fhGetQualifiedRecordId(person) ~= selfId
+          and familyHelper.recordVisibility(person) ~= "all" then
+        return false
+      end
+    end
+    member:MoveNext()
+  end
+  return true
+end
+
+-- Every dated or placed Fact of the Individual, plus those of Families they are a spouse in
+-- (unless another spouse is hidden by Visibility).
 local function factsOf(indiPtr, scratch)
   local facts = {}
   collectFacts(indiPtr, "individual", facts, scratch)
+  local selfId = fhGetQualifiedRecordId(indiPtr)
   local link = fhNewItemPtr()
   link:MoveToFirstChildItem(indiPtr)
   while link:IsNotNull() do
     if fhGetTag(link) == "FAMS" then
       local fam = fhGetValueAsLink(link)
-      if fam and fam:IsNotNull() then collectFacts(fam, "family", facts, scratch) end
+      if fam and fam:IsNotNull() and familyIsVisible(fam, selfId) then
+        collectFacts(fam, "family", facts, scratch)
+      end
     end
     link:MoveNext()
   end
@@ -282,7 +307,8 @@ end
 -- name alone behaves as findByNames does.
 --
 -- Returns {matches, totalMatches, offset, hasMore, conflicts}: conflicts counts the people each
--- criterion eliminated. Each visible match is the usual descriptor plus lifeDates, criteria (the
+-- criterion eliminated; criteria are judged in the order name, spouse, father, mother, place,
+-- dates and a person is counted once, under the first that conflicts. Each visible match is the usual descriptor plus lifeDates, criteria (the
 -- status of each criterion given), matchedName and matchKind (name given), and matchedFacts
 -- ({tag, origin, hit, date, place, address}; hit is "place", "date", "both" or "lifespan").
 function M.findCandidates(criteria, options)
@@ -295,7 +321,9 @@ function M.findCandidates(criteria, options)
   local fatherQ = criteria.father and prepare(criteria.father)
   local motherQ = criteria.mother and prepare(criteria.mother)
   local range = criteria.dates
-  local nameOnly = criteria.name ~= nil and next(criteria, next(criteria)) == nil
+  local criteriaCount = 0
+  for _ in pairs(criteria) do criteriaCount = criteriaCount + 1 end
+  local nameOnly = criteria.name ~= nil and criteriaCount == 1
 
   local results, conflicts = {}, {}
   local scratch = fhNewItemPtr()
@@ -338,7 +366,7 @@ function M.findCandidates(criteria, options)
           placeHits = hits
           judge("place", st)
         end
-        if range then
+        if range and not eliminated then
           local st, hits, span = dateStatus(facts, range)
           dateHits, lifespan = hits, span
           judge("dates", st)

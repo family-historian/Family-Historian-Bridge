@@ -1924,6 +1924,28 @@ do
   familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
   check(find({ name = "Qwenta", place = "Cardiff" }).totalMatches == 1, 'visible again once Visibility is back to all')
 
+  -- A hidden spouse's family facts (the marriage date and place) are never returned
+  local rae = newIndi("Rae ZORNBAUM", "Female")
+  local sid = newIndi("Sid ZORNBAUM", "Male")
+  addFlag(sid, "__PRIVATE")
+  local secretMarriage = newFamily(sid, rae, {})
+  addFact(secretMarriage, "MARR", { date = 1920, place = "Secretville" })
+  familyHelper.setPrivacySettings({ privateVisibility = "exclude", livingVisibility = "all" })
+  local viaSpouse = idSet(find({ name = "Rae", place = "Secretville" }))[rae.id]
+  check(viaSpouse ~= nil and viaSpouse.criteria.place == "unknown" and viaSpouse.matchedFacts == nil,
+    'a hidden spouse\'s marriage place is not searched or returned: the visible spouse is unknown, not a match')
+  check(idSet(find({ name = "Rae", dates = { from = 1920, to = 1920 } }))[rae.id].criteria.dates == "unknown",
+    'a hidden spouse\'s marriage date is not searched either')
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
+  check(idSet(find({ name = "Rae", place = "Secretville" }))[rae.id].matchedFacts[1].tag == "MARR",
+    'with the spouse visible again the marriage fact is searched')
+
+  -- Each eliminated person is counted once, under the first criterion that conflicts
+  local everyone = find({ name = "Zornbaum" }).totalMatches
+  local twoWay = find({ name = "Zornbaum", place = "Cardiff", dates = { from = 1800, to = 1810 } })
+  check(twoWay.totalMatches + (twoWay.conflicts.place or 0) + (twoWay.conflicts.dates or 0) == everyone,
+    'conflicts counts add up to the people eliminated: nobody is counted under both place and dates')
+
   -- Validation
   local function fails(criteria, options, fragment)
     local ok, err = pcall(candidateHelper.findCandidates, criteria, options)
@@ -1936,6 +1958,8 @@ do
   check(fails({ dates = { from = 1900.5 } }, nil, "whole years"), 'a fractional year errors')
   check(fails({ dates = {} }, nil, "from, to, or both"), 'empty dates errors')
   check(fails({ dates = { from = 1950, to = 1900 } }, nil, "must not be after"), 'a reversed range errors')
+  check(fails({ dates = { to = math.huge } }, nil, "whole years"), 'an infinite year errors')
+  check(fails({ dates = { from = 0 / 0 } }, nil, "whole years"), 'a NaN year errors')
   check(fails({ dates = { from = 1900, till = 1910 } }, nil, "unknown key 'till'"), 'an unknown dates key errors')
   check(fails({ name = "x" }, { limit = 101 }, "limit must be an integer from 1 to 100"), 'limit above 100 errors')
   check(fails({ name = "x" }, { offset = -1 }, "offset"), 'a negative offset errors')
