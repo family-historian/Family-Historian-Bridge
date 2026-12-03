@@ -599,7 +599,7 @@ describe("fhBridge API reference corpus entries (issue #102, docs/adr/0024-fhbri
   });
 
   it("documents fhBridge.findByNames' word-set containment, batch/exactMatch shape, and NAME:FULL qualifier (issue #137)", () => {
-    expect(combinedText).toMatch(/fhBridge\.findByNames\(query, exactMatch\)/);
+    expect(combinedText).toMatch(/fhBridge\.findByNames\(query, exactMatch, options\)/);
     expect(combinedText.toLowerCase()).toMatch(/word-set containment/);
     expect(combinedText).toMatch(/NAME:FULL/);
     expect(combinedText).toMatch(/totalMatches/);

@@ -1148,6 +1148,53 @@ do
 end
 
 ------------------------------------------------------------------
+-- findByNames: paging via options {limit, offset}
+------------------------------------------------------------------
+
+do
+  for i = 1, 35 do newIndi(string.format("Pager%02d PAGEDSURNAME", i), "Male") end
+
+  local first = familyHelper.findByNames("Pagedsurname")
+  check(first.totalMatches == 35 and #first.matches == 30 and first.offset == 0 and first.hasMore == true,
+    'default page is 30 of 35 with hasMore = true')
+
+  local second = familyHelper.findByNames("Pagedsurname", false, { offset = 30 })
+  check(#second.matches == 5 and second.offset == 30 and second.hasMore == false and second.totalMatches == 35,
+    'offset = 30 returns the remaining 5 with hasMore = false')
+
+  local seen, dup = {}, false
+  for _, page in ipairs({ first, second }) do
+    for _, m in ipairs(page.matches) do
+      if seen[m.id] then dup = true end
+      seen[m.id] = true
+    end
+  end
+  local n = 0
+  for _ in pairs(seen) do n = n + 1 end
+  check(n == 35 and not dup, 'successive pages cover all 35 people with no repeats')
+
+  local small = familyHelper.findByNames("Pagedsurname", false, { limit = 10, offset = 5 })
+  check(#small.matches == 10 and small.hasMore == true, 'limit = 10, offset = 5 returns 10 with hasMore')
+
+  local past = familyHelper.findByNames("Pagedsurname", false, { offset = 100 })
+  check(#past.matches == 0 and past.totalMatches == 35 and past.hasMore == false,
+    'offset beyond the end returns no matches but the true totalMatches')
+
+  local batch = familyHelper.findByNames({ "Pagedsurname", "Zzznomatch" }, false, { limit = 2 })
+  check(#batch[1].matches == 2 and batch[1].hasMore == true and #batch[2].matches == 0 and batch[2].hasMore == false,
+    'options apply to every entry of a batch, position-preserving')
+
+  local function errors(fn) return not pcall(fn) end
+  check(errors(function() familyHelper.findByNames("x", false, { limit = 101 }) end), 'limit above 100 errors')
+  check(errors(function() familyHelper.findByNames("x", false, { limit = 0 }) end), 'limit 0 errors')
+  check(errors(function() familyHelper.findByNames("x", false, { limit = 1.5 }) end), 'fractional limit errors')
+  check(errors(function() familyHelper.findByNames("x", false, { offset = -1 }) end), 'negative offset errors')
+  check(errors(function() familyHelper.findByNames("x", false, { limit = "5" }) end), 'string limit errors')
+  check(errors(function() familyHelper.findByNames("x", false, 5) end), 'non-table options errors')
+  check(#familyHelper.findByNames("Pagedsurname", false, { limit = 100 }).matches == 35, 'limit 100 accepted')
+end
+
+------------------------------------------------------------------
 -- findByNames: ranking -- exact-word match outranks substring-only, ties break by
 -- closer NAME:FULL length to the query
 ------------------------------------------------------------------

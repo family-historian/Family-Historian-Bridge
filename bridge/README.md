@@ -183,7 +183,7 @@ implements.
   alternative (the resolved complete name, not the raw stored NAME text), so word order never matters: `findByNames("Crabb Issac")` and
   `findByNames("Issac Crabb")` match the same people, and both also match "Robert Henry
   TAUBMAN" for the query "Robert Taubman". Each search's result is `{matches, totalMatches}`
-  -- `matches` holds up to the top 30 ranked entries (exact-word matches outrank
+  -- `matches` holds one page (default the top 30) of the ranked entries; the optional third argument `options` (`{limit, offset}`, `limit` 1-100, default 30; whole-call scope) pages through the rest, and the result also carries `offset` and `hasMore` (exact-word matches outrank
   substring-only, ties broken by closer overall name length to the query), `totalMatches`
   the true pre-cap count, never a silent slice. Each visible match carries `matchedName` (`{text, alternative}`), the NAME that matched, and a person matching via several NAMEs appears once. Output shape mirrors input shape: a single
   `query` string returns one such object; a list returns an array of them, one per entry,

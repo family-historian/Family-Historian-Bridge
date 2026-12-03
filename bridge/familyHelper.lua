@@ -847,7 +847,10 @@ function M.getFactsByTag(ptr, tags)
   return results
 end
 
--- familyHelper.findByNames(query, exactMatch)
+local FIND_BY_NAMES_DEFAULT_LIMIT = 30
+local FIND_BY_NAMES_MAX_LIMIT = 100
+
+-- familyHelper.findByNames(query, exactMatch, options)
 -- Resolves one or a batch of plain-text names against every Individual in the project in
 -- one pass. query is a single name string, or an array of them for a batch call; exactMatch
 -- is an optional boolean (default false), scoped to the whole call, not per entry.
@@ -863,8 +866,13 @@ end
 -- matched as a substring; ties break by which NAME:FULL is closer in length to the query.
 -- A person matching via several NAMEs appears once, ranked by their best-matching NAME.
 --
--- Each search's result is {matches = {...}, totalMatches = N} -- matches capped at the top
--- 30 ranked entries, totalMatches the true pre-cap count, never a silent slice (large
+-- options is an optional table {limit, offset}, whole-call scope like exactMatch: limit
+-- (integer 1..100, default 30) is the page size, offset (integer >= 0, default 0) how many
+-- ranked entries to skip. Ranking is deterministic, so successive offsets never skip or repeat
+-- a person.
+--
+-- Each search's result is {matches = {...}, totalMatches = N, offset = O, hasMore = bool} --
+-- matches is one page of the ranked entries, totalMatches the true count, never a silent slice (large
 -- projects can run 400k+ Individuals, and a query like "William Williams" can legitimately
 -- match dozens). Output shape mirrors input shape: a single query string returns one such
 -- object; a list returns an array of them, one per entry, position-preserving -- a
@@ -892,9 +900,21 @@ local function lifeDatesFor(ptr)
   end
   return dates
 end
-function M.findByNames(query, exactMatch)
+function M.findByNames(query, exactMatch, options)
   if exactMatch ~= nil and type(exactMatch) ~= "boolean" then
     error("findByNames: exactMatch must be a boolean; pass a list as the first argument to search several names at once")
+  end
+  if options ~= nil and type(options) ~= "table" then
+    error("findByNames: options must be a table like {limit = 30, offset = 0}")
+  end
+  options = options or {}
+  local limit = options.limit == nil and FIND_BY_NAMES_DEFAULT_LIMIT or options.limit
+  local offset = options.offset == nil and 0 or options.offset
+  if type(limit) ~= "number" or limit ~= math.floor(limit) or limit < 1 or limit > FIND_BY_NAMES_MAX_LIMIT then
+    error("findByNames: options.limit must be an integer from 1 to " .. FIND_BY_NAMES_MAX_LIMIT)
+  end
+  if type(offset) ~= "number" or offset ~= math.floor(offset) or offset < 0 then
+    error("findByNames: options.offset must be an integer of 0 or more")
   end
 
   local isBatch = type(query) == "table"
@@ -971,10 +991,11 @@ function M.findByNames(query, exactMatch)
     end)
     local totalMatches = #p.results
     local matches = {}
-    for i = 1, math.min(30, totalMatches) do
-      matches[i] = p.results[i].descriptor
+    local last = math.min(offset + limit, totalMatches)
+    for i = offset + 1, last do
+      matches[#matches + 1] = p.results[i].descriptor
     end
-    return { matches = matches, totalMatches = totalMatches }
+    return { matches = matches, totalMatches = totalMatches, offset = offset, hasMore = last < totalMatches }
   end
 
   if isBatch then
