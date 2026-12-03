@@ -7,6 +7,7 @@
 -- pointer -- see resolvePointer below.
 
 local utf8Fold = require('utf8Fold')
+local approxMatch = require('approxMatch')
 
 local M = {}
 
@@ -278,11 +279,14 @@ end
 
 -- Word-set containment test for one query against one candidate's NAME:FULL: every word in
 -- queryWords must match, case-insensitively, as an exact whole word in nameWords or (unless
--- exactMatch) a substring anywhere in nameFullLower. Returns matched (bool) and exactCount --
--- how many query words matched a whole name-word exactly, the ranking signal below (always
--- equal to #queryWords when exactMatch, since containment already requires it there).
-local function matchQuery(queryWords, nameFullLower, nameWords, exactMatch)
-  local exactCount = 0
+-- exactMatch) a substring anywhere in nameFullLower. With approximate, a word that fails both
+-- may still match a name-word by bounded edit distance or Soundex (approxMatch.classify).
+-- Returns matched (bool), exactCount (query words that matched a whole name-word exactly, the
+-- ranking signal below), kind ("literal", "edit" or "soundex": the weakest word's) and
+-- editTotal (summed distance of the approximate words, 0 for literal).
+local KIND_RANK = { literal = 0, edit = 1, soundex = 2 }
+local function matchQuery(queryWords, nameFullLower, nameWords, exactMatch, approximate)
+  local exactCount, kind, editTotal = 0, "literal", 0
   for _, qWord in ipairs(queryWords) do
     local isExact = false
     for _, nWord in ipairs(nameWords) do
@@ -291,13 +295,28 @@ local function matchQuery(queryWords, nameFullLower, nameWords, exactMatch)
         break
       end
     end
+    local isSubstring = not isExact and not exactMatch and nameFullLower:find(qWord, 1, true) ~= nil
     if isExact then
       exactCount = exactCount + 1
-    elseif exactMatch or not nameFullLower:find(qWord, 1, true) then
-      return false, 0
+    elseif not isSubstring then
+      local bestKind, bestDist
+      if approximate then
+        for _, nWord in ipairs(nameWords) do
+          local k, d = approxMatch.classify(qWord, nWord)
+          if k and (not bestKind or KIND_RANK[k] < KIND_RANK[bestKind]
+              or (k == bestKind and d < bestDist)) then
+            bestKind, bestDist = k, d
+          end
+        end
+      end
+      if not bestKind then
+        return false, 0, "literal", 0
+      end
+      if KIND_RANK[bestKind] > KIND_RANK[kind] then kind = bestKind end
+      editTotal = editTotal + bestDist
     end
   end
-  return true, exactCount
+  return true, exactCount, kind, editTotal
 end
 
 -- Builds a lookup set from getFactsByTag's `tags` (a single tag string or an array of tag
@@ -900,16 +919,29 @@ local function lifeDatesFor(ptr)
   end
   return dates
 end
+-- Ranking order for two matches: literal before edit before soundex, then more exact words,
+-- then smaller summed edit distance, then length closer to the query.
+local function betterMatch(a, b)
+  if a.kind ~= b.kind then return KIND_RANK[a.kind] < KIND_RANK[b.kind] end
+  if a.exactCount ~= b.exactCount then return a.exactCount > b.exactCount end
+  if a.editTotal ~= b.editTotal then return a.editTotal < b.editTotal end
+  return a.lengthDelta < b.lengthDelta
+end
+
 function M.findByNames(query, exactMatch, options)
   if exactMatch ~= nil and type(exactMatch) ~= "boolean" then
     error("findByNames: exactMatch must be a boolean; pass a list as the first argument to search several names at once")
   end
   if options ~= nil and type(options) ~= "table" then
-    error("findByNames: options must be a table like {limit = 30, offset = 0}")
+    error("findByNames: options must be a table like {limit = 30, offset = 0, approximate = false}")
   end
   options = options or {}
   local limit = options.limit == nil and FIND_BY_NAMES_DEFAULT_LIMIT or options.limit
   local offset = options.offset == nil and 0 or options.offset
+  local approximate = options.approximate
+  if approximate ~= nil and type(approximate) ~= "boolean" then
+    error("findByNames: options.approximate must be a boolean")
+  end
   if type(limit) ~= "number" or limit ~= math.floor(limit) or limit < 1 or limit > FIND_BY_NAMES_MAX_LIMIT then
     error("findByNames: options.limit must be an integer from 1 to " .. FIND_BY_NAMES_MAX_LIMIT)
   end
@@ -953,17 +985,16 @@ function M.findByNames(query, exactMatch, options)
       nameItem:MoveNext()
     end
     for _, p in ipairs(prepared) do
-      -- Best-matching NAME wins: most exact words, then closest length to the query; ties keep
-      -- the earlier (primary-first) name.
+      -- Best-matching NAME wins (see betterMatch); ties keep the earlier (primary-first) name.
       local best
       for _, n in ipairs(names) do
-        local matched, exactCount = matchQuery(p.words, n.lower, n.words, exactMatch)
+        local matched, exactCount, kind, editTotal = matchQuery(p.words, n.lower, n.words, exactMatch, approximate)
         if matched then
-          local delta = math.abs(#n.text - #p.raw)
-          if not best or exactCount > best.exactCount
-              or (exactCount == best.exactCount and delta < best.lengthDelta) then
-            best = { name = n, exactCount = exactCount, lengthDelta = delta }
-          end
+          local cand = {
+            name = n, exactCount = exactCount, kind = kind, editTotal = editTotal,
+            lengthDelta = math.abs(#n.text - #p.raw),
+          }
+          if not best or betterMatch(cand, best) then best = cand end
         end
       end
       if best then
@@ -971,10 +1002,13 @@ function M.findByNames(query, exactMatch, options)
         if level == "all" then
           descriptor.lifeDates = lifeDatesFor(ptr)
           descriptor.matchedName = { text = best.name.text, alternative = best.name.alternative }
+          if approximate then descriptor.matchKind = best.kind end
         end
         table.insert(p.results, {
           descriptor = descriptor,
           exactCount = best.exactCount,
+          kind = best.kind,
+          editTotal = best.editTotal,
           lengthDelta = best.lengthDelta,
           walkIndex = walkIndex,
         })
@@ -985,8 +1019,8 @@ function M.findByNames(query, exactMatch, options)
 
   local function finalize(p)
     table.sort(p.results, function(a, b)
-      if a.exactCount ~= b.exactCount then return a.exactCount > b.exactCount end
-      if a.lengthDelta ~= b.lengthDelta then return a.lengthDelta < b.lengthDelta end
+      if betterMatch(a, b) then return true end
+      if betterMatch(b, a) then return false end
       return a.walkIndex < b.walkIndex
     end)
     local totalMatches = #p.results

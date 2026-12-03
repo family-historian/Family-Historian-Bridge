@@ -28,3 +28,25 @@
   nothing to report.
 - **Ranking**: exact-word match outranks substring-only match; ties break by closer overall
   `NAME:FULL` length to the query.
+
+- **Approximate spelling** (issue #180, planned): opt-in `options.approximate` on `findByNames`;
+  two methods, bounded Damerau-Levenshtein edit distance (1 edit up to 5 letters, 2 above;
+  `matchKind = "edit"`, ranked by distance) and Soundex (`matchKind = "soundex"`, ranked last), both
+  below literal hits. Similarity is a
+  recall aid, never identity. User-supplied spelling variants are just extra batch entries — no
+  dedicated parameter.
+- **Candidate search** (issue #180, planned): combined criteria (name plus dates, places, spouse,
+  parents) live in a separate function, not `findByNames`, which stays name-only.
+- **Criterion status**: per criterion a candidate is `match`, `unknown` (the data is absent) or
+  `conflict` (present and disagrees). Only `conflict` eliminates; every result reports each
+  criterion's status, so missing data is never mistaken for contradicting data.
+- **Triggering facts** (issue #180, planned): candidate search scans every fact on the person (plus
+  facts of families where they are a spouse) for place/address text and dates; each match returns
+  `matchedFacts` (`{tag, date, text}`) so the agent judges the hit itself. Place and date are
+  top-level criteria over any fact, not tied to birth/death.
+- **Candidate search rules** (issue #180, planned): `date` match = any dated fact overlaps the range, or the
+  birth-to-death span does; no dated facts = `unknown`. Date and place may be satisfied by
+  different facts; `matchedFacts` flags a fact that hits both. Ranking: name quality, then count of
+  `match` (not `unknown`) criteria, then record order. Spouse = any partner; father/mother = HUSB/WIFE
+  of any family as a child. People below `all` visibility are skipped when any non-name criterion is
+  given (see #147).

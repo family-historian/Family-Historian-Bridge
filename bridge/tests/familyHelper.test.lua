@@ -1195,6 +1195,52 @@ do
 end
 
 ------------------------------------------------------------------
+-- findByNames: options.approximate -- edit distance and Soundex, ranked below literal hits
+------------------------------------------------------------------
+
+do
+  local literal = newIndi("Ann QUILLPEN", "Female")
+  local edit = newIndi("Ann QUILPEN", "Female")
+  local sound = newIndi("Ann QUELPAN", "Female")
+  local unrelated = newIndi("Ann COHENX", "Female")
+  local krier = newIndi("Marie-Anne KRIER", "Female")
+
+  local plain = familyHelper.findByNames("Quillpen")
+  check(plain.totalMatches == 1 and plain.matches[1].id == literal.id and plain.matches[1].matchKind == nil,
+    'approximate off: only the literal hit, and no matchKind key')
+
+  local approx = familyHelper.findByNames("Quillpen", false, { approximate = true })
+  check(approx.totalMatches == 3, 'approximate on finds literal, edit and soundex hits (not the unrelated name)')
+  check(approx.matches[1].id == literal.id and approx.matches[1].matchKind == "literal",
+    'literal hit ranks first with matchKind literal')
+  check(approx.matches[2].id == edit.id and approx.matches[2].matchKind == "edit",
+    'edit-distance hit ranks second with matchKind edit')
+  check(approx.matches[3].id == sound.id and approx.matches[3].matchKind == "soundex",
+    'soundex-only hit ranks last with matchKind soundex')
+  check(approx.matches[3].name == "Ann QUELPAN" and approx.matches[3].matchedName.text == "Ann QUELPAN",
+    'results keep the recorded spelling')
+
+  local near = familyHelper.findByNames("Krieger", false, { approximate = true })
+  check(near.totalMatches == 1 and near.matches[1].id == krier.id and near.matches[1].matchKind == "edit",
+    'Krieger finds KRIER by edit distance')
+  check(familyHelper.findByNames("Krieger").totalMatches == 0, 'Krieger finds nothing without approximate')
+
+  check(familyHelper.findByNames("Quillpen", true, { approximate = true }).totalMatches == 3,
+    'approximate still widens the match under exactMatch')
+
+  local short = familyHelper.findByNames("Ax", false, { approximate = true })
+  check(short.totalMatches == 0, 'a two-letter query word is never approximated')
+
+  local batch = familyHelper.findByNames({ "Quillpen", "Zzznomatch" }, false, { approximate = true, limit = 1 })
+  check(#batch[1].matches == 1 and batch[1].hasMore == true and batch[2].totalMatches == 0,
+    'approximate composes with batch and paging')
+
+  check(not pcall(function() familyHelper.findByNames("x", false, { approximate = "yes" }) end),
+    'a non-boolean approximate errors')
+  local _ = unrelated
+end
+
+------------------------------------------------------------------
 -- findByNames: ranking -- exact-word match outranks substring-only, ties break by
 -- closer NAME:FULL length to the query
 ------------------------------------------------------------------
