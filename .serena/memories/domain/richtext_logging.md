@@ -14,8 +14,15 @@
   SetText silently discards one rather than erroring; `getTftfText` reports
   `editable=false` with a reason, `setTftfText` errors outright. Editing a
   citation-bearing field's interior is out of scope (ADR 0025). Avoid a hand-rolled
-  GetText/tblRecLinks/SetText round trip for record-link edits — proven broken beyond
-  exact passthrough.
+  GetText/tblRecLinks/SetText round trip for record-link edits — ADR 0025 found it broken
+  beyond exact passthrough, but ADR 0044 found extending the tables works on FH 8.0.6.
+- **getNote / editNote** (planned, #163, ADR 0044): citation-safe note editing over an
+  eFTF round trip. **existingCit** = `<existingCit=S2>`, an embedded citation already in the
+  text (repeats numbered `S2#2`); **addCit** = `<addCit=S7>` / `<addCit=S7,"p. 12">`, a
+  citation to insert. **Non-embedded citation**: a `SOUR` child of the note with no marker
+  in the text; never touched by an edit. **Demotion**: an allowed removal of an embedded
+  citation's marker (`allowLoss`) turns it into a non-embedded citation; the `SOUR` child is
+  left, not deleted. A citation to an unresolvable source is refused (FH accepts it silently).
 - **logActivity** (`bridge/sessionLogHelper.lua`): logs a Read-write Session's
   record-creating activity into one `_RNOT` Research Note per Session (created on first
   call, appended after). `ptrRecord` accepts a Fact/sub-item pointer too — auto-climbs to
