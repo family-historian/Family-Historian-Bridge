@@ -131,7 +131,9 @@ implements.
 - `personEventsHelper.lua`: `fhBridge.getPersonEvents(ptrIndividual, opts)`, read-only and wired
   into both access modes. Wraps `fhIndGetFactList` and returns one chronological list of the
   person's own, family, witnessed (and, with `opts.timeline`, close relatives') facts, each as
-  a plain descriptor with its owner, principals, notes, citations and media. Visibility is
+  a plain descriptor with its owner, a `locator` (resolved by `fhBridge.getFactByLocator`),
+  principals, notes, citations (with citation-specific template fields) and media, returned as
+  `{ entries, scope }` where `scope` echoes the options and counts of hidden entries. Visibility is
   applied per entry; the full contract is in the module header and the corpus entry
   `fhbridge-getpersonevents`.
 - `familyHelper.lua`: six read-only query helpers, unlike the three above (each of

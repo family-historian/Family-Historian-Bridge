@@ -75,6 +75,8 @@ function PtrMethods:MoveNext()
   self.node = self.list[self.index]
 end
 
+function PtrMethods:IsSame(other) return self.node ~= nil and self.node == other.node end
+
 function PtrMethods:Clone()
   local copy = newPtr()
   copy.list, copy.index, copy.node = self.list, self.index, self.node
@@ -106,6 +108,7 @@ fhGetValueAsText = function(ptr)
   return (node and type(node.value) == "string" and node.value) or ""
 end
 fhGetItemText = function(ptr, dataReference)
+  if dataReference == "~" then return type(ptr.node and ptr.node.value) == "string" and ptr.node.value or "" end
   local tag = dataReference:match("^~%.(.+)$")
   for _, child in ipairs((ptr.node and ptr.node.children) or {}) do
     if child.tag == tag then return child.value or "" end
@@ -240,7 +243,7 @@ local beneficiary = addWitness(will, anne, "Beneficiary")
 ------------------------------------------------------------------
 
 factListResult = listOf(birth, marr)
-local events = personEventsHelper.getPersonEvents(ptrFor(anne))
+local events = personEventsHelper.getPersonEvents(ptrFor(anne)).entries
 
 check(#events == 2, 'one entry per fact fhIndGetFactList returns')
 check(events[1].involvement == "own", 'a Fact on the person\'s own record is tagged own')
@@ -262,7 +265,7 @@ check(events[1].media[1].qualifiedId == "O" .. media.id and events[1].media[1].n
 check(#events[2].notes == 0 and #events[2].citations == 0 and #events[2].media == 0,
   'a fact with no notes, citations or media gets empty lists, not nil')
 
-local byQualified = personEventsHelper.getPersonEvents("I" .. anne.id)
+local byQualified = personEventsHelper.getPersonEvents("I" .. anne.id).entries
 check(#byQualified == 2, 'a qualified id string is accepted for the person')
 
 ------------------------------------------------------------------
@@ -270,7 +273,7 @@ check(#byQualified == 2, 'a qualified id string is accepted for the person')
 ------------------------------------------------------------------
 
 factListResult = listOf(birth, godparent, beneficiary)
-events = personEventsHelper.getPersonEvents(ptrFor(anne))
+events = personEventsHelper.getPersonEvents(ptrFor(anne)).entries
 
 check(#events == 3, 'witness links come back as entries too')
 check(events[2].involvement == "witness" and events[2].role == "Godparent", 'a witness entry is tagged witness with its ROLE text')
@@ -283,7 +286,7 @@ check(events[1].participantNotes == nil, 'an own entry has no participant notes'
 
 local noRole = addWitness(will, anne, nil)
 factListResult = listOf(noRole)
-check(personEventsHelper.getPersonEvents(ptrFor(anne))[1].role == "", 'a witness link without ROLE reports an empty role')
+check(personEventsHelper.getPersonEvents(ptrFor(anne)).entries[1].role == "", 'a witness link without ROLE reports an empty role')
 
 ------------------------------------------------------------------
 -- Timeline facts and the options passed to fhIndGetFactList
@@ -292,15 +295,15 @@ check(personEventsHelper.getPersonEvents(ptrFor(anne))[1].role == "", 'a witness
 local parentFam = newFamily(newIndi("Father ADAMS"), newIndi("Mother ADAMS"), { anne })
 local parentsMarriage = addFact(parentFam, "MARR", "Parents married 1890", "1890", nil)
 factListResult = listOf(parentsMarriage)
-events = personEventsHelper.getPersonEvents(ptrFor(anne), { timeline = true })
+events = personEventsHelper.getPersonEvents(ptrFor(anne), { timeline = true }).entries
 check(events[1].involvement == "timeline", 'a fact on a Family the person is only a child of is tagged timeline')
 
 factListResult = listOf(parentsMarriage)
-check(#personEventsHelper.getPersonEvents(ptrFor(anne)) == 0, 'a fact that is not own, family or witnessed is skipped unless opts.timeline is on')
+check(#personEventsHelper.getPersonEvents(ptrFor(anne)).entries == 0, 'a fact that is not own, family or witnessed is skipped unless opts.timeline is on')
 
 local freeText = addChild(baptism, "_SHAN", { valueType = "text", value = "Mr Nobody" })
 factListResult = listOf(freeText)
-check(#personEventsHelper.getPersonEvents(ptrFor(anne), { timeline = true }) == 0, 'a free-text (_SHAN) witness is never returned as the person\'s involvement')
+check(#personEventsHelper.getPersonEvents(ptrFor(anne), { timeline = true }).entries == 0, 'a free-text (_SHAN) witness is never returned as the person\'s involvement')
 
 personEventsHelper.getPersonEvents(ptrFor(anne))
 check(factListArgs.ptr.node == anne, 'fhIndGetFactList is called on the person')
@@ -342,19 +345,19 @@ local okEx, errEx = pcall(personEventsHelper.getPersonEvents, ptrFor(anne))
 check(not okEx and contains(errEx, "Excluded"), 'an Excluded subject raises, naming Excluded')
 
 setVisibility("all", "nameOnly")
-check(#personEventsHelper.getPersonEvents(ptrFor(anne)) == 0, 'a Name Only subject has no events, as getFactsByTag')
+check(#personEventsHelper.getPersonEvents(ptrFor(anne)).entries == 0, 'a Name Only subject has no events, as getFactsByTag')
 removeFlag(anne)
 setVisibility("all", "all")
 
 -- An Excluded owner hides the witnessed fact entirely.
 addFlag(carl, "__LIVING")
 setVisibility("all", "exclude")
-events = personEventsHelper.getPersonEvents(ptrFor(anne))
+events = personEventsHelper.getPersonEvents(ptrFor(anne)).entries
 check(#events == 1 and events[1].tag == "BIRT", 'a witnessed fact owned by an Excluded person is hidden entirely')
 
 -- A Name Only owner: the entry survives with names only and no fact detail.
 setVisibility("all", "nameOnly")
-events = personEventsHelper.getPersonEvents(ptrFor(anne))
+events = personEventsHelper.getPersonEvents(ptrFor(anne)).entries
 check(#events == 2, 'a witnessed fact owned by a Name Only person still gets an entry')
 check(events[2].involvement == "witness" and events[2].role == "Godparent", 'the Name Only owner\'s entry keeps involvement and role')
 check(events[2].tag == nil and events[2].text == nil and events[2].date == nil and events[2].place == nil
@@ -369,7 +372,7 @@ removeFlag(carl)
 addFlag(bob, "__PRIVATE")
 setVisibility("exclude", "all")
 factListResult = listOf(birth, marr)
-events = personEventsHelper.getPersonEvents(ptrFor(anne))
+events = personEventsHelper.getPersonEvents(ptrFor(anne)).entries
 check(#events == 1 and events[1].tag == "BIRT", 'a family fact with an Excluded principal is hidden entirely')
 removeFlag(bob)
 setVisibility("all", "all")
@@ -378,11 +381,11 @@ setVisibility("all", "all")
 addFlag(carl, "__PRIVATE")
 factListResult = listOf(birth, godparent)
 setVisibility("nameOnly", "all")
-events = personEventsHelper.getPersonEvents(ptrFor(anne))
+events = personEventsHelper.getPersonEvents(ptrFor(anne)).entries
 check(#events == 2 and events[2].tag == nil, 'a Private Name Only owner leaves a witnessed entry with no fact detail')
 addFlag(carl, "__LIVING")
 setVisibility("nameOnly", "exclude")
-check(#personEventsHelper.getPersonEvents(ptrFor(anne)) == 1, 'with both flags set the more restrictive level (Excluded) wins')
+check(#personEventsHelper.getPersonEvents(ptrFor(anne)).entries == 1, 'with both flags set the more restrictive level (Excluded) wins')
 removeFlag(carl)
 setVisibility("all", "all")
 
@@ -390,10 +393,116 @@ setVisibility("all", "all")
 addFlag(bob, "__LIVING")
 setVisibility("all", "nameOnly")
 factListResult = listOf(marr)
-events = personEventsHelper.getPersonEvents(ptrFor(anne))
+events = personEventsHelper.getPersonEvents(ptrFor(anne)).entries
 check(#events == 1 and events[1].tag == "MARR" and events[1].date == "3 June 1925", 'the subject\'s own family fact keeps its detail when the spouse is Name Only')
 check(events[1].principals[1].text == "Bob ADAMS", 'the Name Only spouse is still listed by name')
 removeFlag(bob)
+setVisibility("all", "all")
+
+------------------------------------------------------------------
+-- Citation template fields
+------------------------------------------------------------------
+
+fhGetMetafieldShortcut = function(fdefPtr)
+  return "TX-" .. fhGetItemText(fdefPtr, "~.CODE"):upper()
+end
+
+local template = newRecord("_SRCT", "Parish Register")
+local function addFdef(code, citation)
+  local fdef = addChild(template, "FDEF")
+  addText(fdef, "CODE", code)
+  addText(fdef, "TYPE", "Text")
+  addText(fdef, "CITN", citation and "Yes" or "No")
+end
+addFdef("Volume", true)
+addFdef("Church", false)
+addFdef("Folio", true)
+addLink(source, "_SRCT", template)
+addText(citation, "TX-VOLUME", "Vol 3")
+addText(source, "TX-CHURCH", "St Peter")
+
+factListResult = listOf(birth)
+events = personEventsHelper.getPersonEvents(ptrFor(anne)).entries
+check(events[1].citations[1].fields.Volume == "Vol 3", 'a citation carries its populated citation-specific template fields')
+check(events[1].citations[1].fields.Church == nil and events[1].citations[1].fields.Folio == nil,
+  'record-level and unpopulated template fields are not on the citation')
+
+addText(citation, "TX-FOLIO", "")
+check(personEventsHelper.getPersonEvents(ptrFor(anne)).entries[1].citations[1].fields.Folio == nil, 'an empty citation field is left out')
+
+local plainSource = newRecord("SOUR", "Untemplated")
+local plainCitation = addLink(marr, "SOUR", plainSource)
+factListResult = listOf(marr)
+check(personEventsHelper.getPersonEvents(ptrFor(anne)).entries[1].citations[1].fields == nil,
+  'a citation of an untemplated source has no fields key')
+
+------------------------------------------------------------------
+-- Locators
+------------------------------------------------------------------
+
+local secondBirth = addFact(anne, "BIRT", "Born (alt)", "2 May 1900", "Selby")
+factListResult = listOf(birth, secondBirth, godparent)
+events = personEventsHelper.getPersonEvents(ptrFor(anne)).entries
+local loc1, loc2, locW = events[1].locator, events[2].locator, events[3].locator
+check(loc1.owner == "I" .. anne.id and loc1.tag == "BIRT" and loc1.index == 1, 'an own entry\'s locator names owner, tag and index')
+check(loc2.index == 2, 'a second fact with the same tag gets index 2')
+check(loc1.match.date == "1 May 1900" and loc1.match.place == "Leeds" and loc1.match.value == "", 'a locator carries the fact\'s date, place and value text')
+check(locW.owner == "I" .. carl.id and locW.tag == "CHR" and locW.index == 1 and locW.witness.index == 1 and locW.witness.role == "Godparent",
+  'a witness entry\'s locator adds the witness link index and role')
+
+local fact, link = personEventsHelper.getFactByLocator(loc2)
+check(fact.node == secondBirth and link == nil, 'getFactByLocator returns the fact at the index')
+fact, link = personEventsHelper.getFactByLocator(locW)
+check(fact.node == baptism and link.node == godparent, 'a witness locator also returns the witness link')
+
+local okStale, errStale = pcall(personEventsHelper.getFactByLocator, { owner = loc1.owner, tag = "BIRT", index = 1,
+  match = { date = "9 May 1900", place = "Leeds", value = "" } })
+check(not okStale and contains(errStale, "no longer matches") and contains(errStale, "date"), 'a changed fact fails the match check, naming the field')
+local okGone, errGone = pcall(personEventsHelper.getFactByLocator, { owner = loc1.owner, tag = "BIRT", index = 5, match = loc1.match })
+check(not okGone and contains(errGone, "does not exist"), 'an index past the last fact fails')
+local okRole, errRole = pcall(personEventsHelper.getFactByLocator, { owner = locW.owner, tag = "CHR", index = 1,
+  match = locW.match, witness = { index = 1, role = "Sponsor" } })
+check(not okRole and contains(errRole, "witness"), 'a changed witness role fails')
+check(not pcall(personEventsHelper.getFactByLocator, { owner = loc1.owner, tag = "BIRT", index = 0, match = loc1.match }), 'a non-positive index is rejected')
+check(not pcall(personEventsHelper.getFactByLocator, "I1"), 'a non-table locator is rejected')
+
+addFlag(carl, "__LIVING")
+setVisibility("all", "nameOnly")
+local okHidden, errHidden = pcall(personEventsHelper.getFactByLocator, locW)
+check(not okHidden and contains(errHidden, "hidden"), 'a locator on a Name Only owner\'s fact is refused')
+events = personEventsHelper.getPersonEvents(ptrFor(anne)).entries
+check(events[3].locator == nil, 'a witness entry with a Name Only principal carries no locator')
+removeFlag(carl)
+setVisibility("all", "all")
+
+------------------------------------------------------------------
+-- Scope echo
+------------------------------------------------------------------
+
+factListResult = listOf(birth, godparent)
+local result = personEventsHelper.getPersonEvents(ptrFor(anne))
+check(result.scope.options.excludeRejected == true and result.scope.options.witness == true and result.scope.options.timeline == false,
+  'scope.options echoes the resolved options, defaults included')
+check(result.scope.hiddenEntries == 0 and result.scope.detailWithheldEntries == 0 and result.scope.subjectNameOnly == false,
+  'with nothing restricted the scope counts are zero')
+
+result = personEventsHelper.getPersonEvents(ptrFor(anne), { excludeRejected = false, timeline = true })
+check(result.scope.options.excludeRejected == false and result.scope.options.timeline == true, 'scope.options reflects passed options')
+
+addFlag(carl, "__LIVING")
+setVisibility("all", "exclude")
+result = personEventsHelper.getPersonEvents(ptrFor(anne))
+check(#result.entries == 1 and result.scope.hiddenEntries == 1, 'an entry hidden by an Excluded principal is counted, not described')
+setVisibility("all", "nameOnly")
+result = personEventsHelper.getPersonEvents(ptrFor(anne))
+check(result.scope.detailWithheldEntries == 1 and result.entries[2].detailWithheld == true and result.scope.hiddenEntries == 0,
+  'a Name Only principal\'s entry is counted as detail withheld and flagged')
+removeFlag(carl)
+
+addFlag(anne, "__LIVING")
+result = personEventsHelper.getPersonEvents(ptrFor(anne))
+check(#result.entries == 0 and result.scope.subjectNameOnly == true, 'a Name Only subject is echoed in scope')
+removeFlag(anne)
 setVisibility("all", "all")
 
 t.report()

@@ -435,6 +435,7 @@ function M.build(accessMode, privacySettings, modules)
     getFactsByTag = realFamilyHelper.getFactsByTag,
     findFact = realFamilyHelper.findFact,
     getPersonEvents = realPersonEventsHelper.getPersonEvents,
+    getFactByLocator = realPersonEventsHelper.getFactByLocator,
     findSources = realSourceHelper.findSources,
     getPopulatedTemplateFields = realSourceHelper.getPopulatedTemplateFields,
     getTemplateFieldCensus = realSourceHelper.getTemplateFieldCensus,

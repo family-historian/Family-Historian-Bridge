@@ -4,6 +4,7 @@
 local M = {}
 
 local familyHelper = require('familyHelper')
+local sourceHelper = require('sourceHelper')
 
 -- opts key -> fhIndGetFactList parameter, in call order, with each flag's default.
 local OPTION_FLAGS = {
@@ -117,11 +118,16 @@ end
 local function citationsOf(fact)
   local citations = {}
   eachLinkedTarget(fact, "SOUR", function(link, source)
-    table.insert(citations, {
+    local citation = {
       qualifiedId = fhGetQualifiedRecordId(source),
       title = fhGetDisplayText(source),
       page = fhGetItemText(link, "~.PAGE"),
-    })
+    }
+    local fields = sourceHelper.getCitationTemplateFields(link, source)
+    if next(fields) then
+      citation.fields = fields
+    end
+    table.insert(citations, citation)
   end)
   return citations
 end
@@ -132,6 +138,45 @@ local function mediaOf(fact)
     table.insert(media, { qualifiedId = fhGetQualifiedRecordId(item), name = fhGetDisplayText(item) })
   end)
   return media
+end
+
+-- 1-based position of item among parent's children with the same tag, or nil.
+local function positionAmongSameTag(parent, item)
+  for position, child in ipairs(childrenWithTag(parent, fhGetTag(item))) do
+    if child:IsSame(item) then
+      return position
+    end
+  end
+  return nil
+end
+
+-- The text a locator re-checks before trusting its index.
+local function factFingerprint(fact)
+  return {
+    date = fhGetItemText(fact, "~.DATE"),
+    place = fhGetItemText(fact, "~.PLAC"),
+    value = fhGetValueAsText(fact),
+  }
+end
+
+local FINGERPRINT_KEYS = { "date", "place", "value" }
+
+-- Locator for a fact (and, for a witness entry, the person's _SHAR link on it); nil when
+-- the fact can't be found among its owner's children.
+local function locatorFor(fact, owner, witnessLink)
+  local index = positionAmongSameTag(owner, fact)
+  if not index then
+    return nil
+  end
+  local locator = { owner = fhGetQualifiedRecordId(owner), tag = fhGetTag(fact), index = index, match = factFingerprint(fact) }
+  if witnessLink then
+    local witnessIndex = positionAmongSameTag(fact, witnessLink)
+    if not witnessIndex then
+      return nil
+    end
+    locator.witness = { index = witnessIndex, role = fhGetItemText(witnessLink, "~.ROLE") }
+  end
+  return locator
 end
 
 -- "own", "family" or "witness" for a fact-list item, "timeline" for a close relative's fact
@@ -147,7 +192,8 @@ local function classifyInvolvement(witnessLink, owner, subjectId, includeTimelin
   return includeTimeline and "timeline" or nil
 end
 
--- Describes one fact-list item for subjectId, or returns nil when it must stay hidden:
+-- Describes one fact-list item for subjectId, or returns nil when it is not part of the
+-- person's involvement, or nil, "hidden" when visibility hides it entirely. Hidden means:
 -- an Excluded principal hides the whole entry; a Name Only principal on a witnessed or
 -- timeline fact leaves involvement, role and names with no fact detail. The subject's own
 -- and family facts keep their detail even when a spouse is Name Only.
@@ -170,12 +216,16 @@ local function describeEntry(item, subjectId, includeTimeline)
 
   local principals = principalsOf(owner)
   local detailVisible = true
+  local anyRestricted = false
   for _, principal in ipairs(principals) do
     local level = familyHelper.recordVisibility(principal)
     if level == "exclude" then
-      return nil
-    elseif level == "nameOnly" and (involvement == "witness" or involvement == "timeline") then
-      detailVisible = false
+      return nil, "hidden"
+    elseif level == "nameOnly" then
+      anyRestricted = true
+      if involvement == "witness" or involvement == "timeline" then
+        detailVisible = false
+      end
     end
   end
 
@@ -187,10 +237,14 @@ local function describeEntry(item, subjectId, includeTimeline)
     entry.role = fhGetItemText(witnessLink, "~.ROLE")
   end
   if not detailVisible then
+    entry.detailWithheld = true
     return entry
   end
 
   entry.tag = fhGetTag(fact)
+  if not anyRestricted then
+    entry.locator = locatorFor(fact, owner, witnessLink)
+  end
   entry.text = fhGetDisplayText(fact)
   entry.date = fhGetItemText(fact, "~.DATE")
   entry.place = fhGetItemText(fact, "~.PLAC")
@@ -214,7 +268,15 @@ end
 -- { id, qualifiedId, text }), role (witness only), tag, text, date, place, notes,
 -- citations, media, participantNotes (witness only) }. A free-text witness and a name in a
 -- note are never matched to the person. A fact has no id of its own, so an entry names the
--- record that owns it (owner) rather than the fact.
+-- record that owns it (owner) and carries a locator (see getFactByLocator); the locator is
+-- left off when a principal is Name Only. citations[i].fields holds the citation-specific
+-- template fields populated on that citation.
+--
+-- Returns { entries, scope }. scope echoes what shaped the list: options (the resolved opts,
+-- e.g. excludeRejected = true means rejected facts are not listed), subjectNameOnly (true:
+-- entries is empty because the person is Name Only), hiddenEntries (count of facts left
+-- out because a principal is Excluded -- a count only, no detail) and detailWithheldEntries
+-- (count of entries kept with involvement/role/names only, each flagged detailWithheld).
 --
 -- opts (all optional booleans) pass straight to fhIndGetFactList: witness (true),
 -- timeline (false), timelinePrefsOnly (false), narrative (false), resolveExclusions
@@ -236,22 +298,105 @@ function M.getPersonEvents(ptrIndividual, opts)
   end
   local flags = factListFlags(opts)
 
+  local scope = { options = {}, subjectNameOnly = false, hiddenEntries = 0, detailWithheldEntries = 0 }
+  for i, flag in ipairs(OPTION_FLAGS) do
+    scope.options[flag.key] = flags[i]
+  end
+
   local level = familyHelper.recordVisibility(ptrIndividual)
   if level == "exclude" then
     error("getPersonEvents: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
   elseif level == "nameOnly" then
-    return {}
+    scope.subjectNameOnly = true
+    return { entries = {}, scope = scope }
   end
 
   local subjectId = fhGetQualifiedRecordId(ptrIndividual)
   local entries = {}
   for _, item in ipairs(fhIndGetFactList(ptrIndividual, table.unpack(flags))) do
-    local entry = describeEntry(item, subjectId, flags[2])
+    local entry, why = describeEntry(item, subjectId, flags[2])
     if entry then
       table.insert(entries, entry)
+      if entry.detailWithheld then
+        scope.detailWithheldEntries = scope.detailWithheldEntries + 1
+      end
+    elseif why == "hidden" then
+      scope.hiddenEntries = scope.hiddenEntries + 1
     end
   end
-  return entries
+  return { entries = entries, scope = scope }
+end
+
+-- personEventsHelper.getFactByLocator(locator)
+-- locator: an entry's locator from getPersonEvents -- { owner, tag, index, match = {date,
+-- place, value}, witness = {index, role} (witness entries only) }. Goes straight to the
+-- index-th child of owner with that tag (no search), then raises unless its DATE, PLAC and
+-- value text equal match (and the witness link's ROLE equals witness.role), so a record
+-- edited since the listing fails loudly rather than returning the wrong fact.
+--
+-- Returns a pointer on the fact, plus the person's witness link pointer when
+-- locator.witness is set. Read-only. Raises if any principal of the owner is Excluded or
+-- Name Only.
+function M.getFactByLocator(locator)
+  if type(locator) ~= "table" then
+    error("getFactByLocator: locator must be a table, as returned on a getPersonEvents entry")
+  end
+  if type(locator.owner) ~= "string" or type(locator.tag) ~= "string" or locator.tag == "" then
+    error("getFactByLocator: locator needs string owner and tag")
+  end
+  if math.type(locator.index) ~= "integer" or locator.index < 1 then
+    error("getFactByLocator: locator.index must be a positive integer")
+  end
+  if type(locator.match) ~= "table" then
+    error("getFactByLocator: locator.match must be a table")
+  end
+  for _, key in ipairs(FINGERPRINT_KEYS) do
+    if type(locator.match[key]) ~= "string" then
+      error("getFactByLocator: locator.match." .. key .. " must be a string")
+    end
+  end
+  if locator.witness ~= nil and (type(locator.witness) ~= "table" or math.type(locator.witness.index) ~= "integer"
+      or locator.witness.index < 1 or type(locator.witness.role) ~= "string") then
+    error("getFactByLocator: locator.witness must be { index (positive integer), role (string) }")
+  end
+
+  local owner = familyHelper.resolvePointer(locator.owner)
+  local problem = familyHelper.pointerProblem(owner)
+  if problem then
+    error("getFactByLocator: owner '" .. locator.owner .. "' is not a record" .. problem)
+  end
+  local ownerTag = fhGetTag(owner)
+  if ownerTag ~= "INDI" and ownerTag ~= "FAM" then
+    error("getFactByLocator: owner must be an Individual or Family record, got a '" .. tostring(ownerTag) .. "'")
+  end
+  for _, principal in ipairs(principalsOf(owner)) do
+    if familyHelper.recordVisibility(principal) ~= "all" then
+      error("getFactByLocator: this fact's details are hidden by the Session's Visibility settings. Don't retrieve them by another route.")
+    end
+  end
+
+  local label = locator.tag .. " #" .. locator.index .. " on " .. locator.owner
+  local fact = childrenWithTag(owner, locator.tag)[locator.index]
+  if not fact then
+    error("getFactByLocator: " .. label .. " does not exist -- the record has changed since the locator was issued")
+  end
+  local actual = factFingerprint(fact)
+  for _, key in ipairs(FINGERPRINT_KEYS) do
+    if actual[key] ~= locator.match[key] then
+      error("getFactByLocator: " .. label .. " no longer matches the locator (" .. key .. " is '" ..
+        actual[key] .. "', expected '" .. locator.match[key] .. "') -- the record has changed since the locator was issued")
+    end
+  end
+  if not locator.witness then
+    return fact
+  end
+
+  local link = childrenWithTag(fact, "_SHAR")[locator.witness.index]
+  if not link or fhGetItemText(link, "~.ROLE") ~= locator.witness.role then
+    error("getFactByLocator: witness #" .. locator.witness.index .. " on " .. label ..
+      " no longer matches the locator -- the record has changed since the locator was issued")
+  end
+  return fact, link
 end
 
 return M

@@ -273,6 +273,7 @@ package.loaded.richTextHelper = fakeRichTextHelper
 -- for the same forwarding-proof reason as fakeSourceHelper.citeSource above.
 local fakePersonEventsHelper = {
   getPersonEvents = function(ptr, opts) return 'getpersonevents' end,
+  getFactByLocator = function(locator) return 'getfactbylocator' end,
 }
 package.loaded.personEventsHelper = fakePersonEventsHelper
 
@@ -440,6 +441,7 @@ check(env.fhBridge.findByNames == fakeFamilyHelper.findByNames, 'fhBridge.findBy
 check(env.fhBridge.getFactsByTag == fakeFamilyHelper.getFactsByTag, 'fhBridge.getFactsByTag present under read-only, by reference')
 check(env.fhBridge.findFact == fakeFamilyHelper.findFact, 'fhBridge.findFact present under read-only, by reference')
 check(env.fhBridge.getPersonEvents == fakePersonEventsHelper.getPersonEvents, 'fhBridge.getPersonEvents present under read-only, by reference')
+check(env.fhBridge.getFactByLocator == fakePersonEventsHelper.getFactByLocator, 'fhBridge.getFactByLocator present under read-only, by reference')
 check(env.fhBridge.findCandidates == fakeCandidateHelper.findCandidates, 'fhBridge.findCandidates present under read-only, by reference')
 check(env.fhBridge.findSources == fakeSourceHelper.findSources, 'fhBridge.findSources present under read-only, by reference (a pure read, unlike sourceHelper.lua\'s other two members)')
 check(env.fhBridge.getPopulatedTemplateFields == fakeSourceHelper.getPopulatedTemplateFields, 'fhBridge.getPopulatedTemplateFields present under read-only, by reference (issue #73 -- a pure read, same as findSources)')

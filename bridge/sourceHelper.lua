@@ -605,6 +605,27 @@ function M.getPopulatedTemplateFields(sourPtr)
   return result
 end
 
+-- sourceHelper.getCitationTemplateFields(citationPtr, sourPtr)
+-- citationPtr: a SOUR citation item. sourPtr: the SOUR record it links to. Returns
+-- {code = value} for every citation-specific (CITN) template field populated on the
+-- citation; {} when the source has no template or the citation has none populated.
+function M.getCitationTemplateFields(citationPtr, sourPtr)
+  local template = linkedTemplate(sourPtr)
+  if not template or template:IsNull() then
+    return {}
+  end
+  local result = {}
+  for code, def in pairs(fieldDefs(template)) do
+    if def.citation then
+      local value = resolvedFieldValue(citationPtr, def)
+      if value then
+        result[code] = value
+      end
+    end
+  end
+  return result
+end
+
 -- fhGetRecordLinks(sourPtr) returns each linking item itself (item-level,
 -- live-confirmed against a running Bridge; arbitrary depth, not resolved up to a record).
 -- For a SOUR target, that's the citation item (tag "SOUR") directly. MoveToParentItem
