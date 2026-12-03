@@ -316,6 +316,21 @@ local fakeFactHelper = {
 }
 package.loaded.factHelper = fakeFactHelper
 
+local fakeWitnessRoleHelper = {
+  getDefinedRoles = function(tag, kind) return 'definedroles:' .. tostring(tag) end,
+  getUsedRoles = function(tag, kind, options) return 'usedroles:' .. tostring(tag) end,
+  validateAddWitnessChecked = function(ptrFact, witness, role)
+    table.insert(helperCallLog, { 'validateAddWitnessChecked', ptrFact })
+    if ptrFact == 'BAD' then error('validateAddWitnessChecked rejected it') end
+    return { existing = ptrFact == 'DUPLICATE' }
+  end,
+  addWitnessChecked = function(ptrFact, witness, role)
+    table.insert(helperCallLog, { 'addWitnessChecked', ptrFact })
+    return 'witness:' .. tostring(ptrFact) .. ':' .. tostring(role)
+  end,
+}
+package.loaded.witnessRoleHelper = fakeWitnessRoleHelper
+
 local env, tracker = sandbox.build()
 
 -- Allowed basics are present and are the real thing (not stand-ins).
@@ -442,6 +457,9 @@ check(env.fhBridge.getFactsByTag == fakeFamilyHelper.getFactsByTag, 'fhBridge.ge
 check(env.fhBridge.findFact == fakeFamilyHelper.findFact, 'fhBridge.findFact present under read-only, by reference')
 check(env.fhBridge.getPersonEvents == fakePersonEventsHelper.getPersonEvents, 'fhBridge.getPersonEvents present under read-only, by reference')
 check(env.fhBridge.getFactByLocator == fakePersonEventsHelper.getFactByLocator, 'fhBridge.getFactByLocator present under read-only, by reference')
+check(env.fhBridge.getDefinedRoles == fakeWitnessRoleHelper.getDefinedRoles, 'fhBridge.getDefinedRoles present under read-only, by reference')
+check(env.fhBridge.getUsedRoles == fakeWitnessRoleHelper.getUsedRoles, 'fhBridge.getUsedRoles present under read-only, by reference')
+check(env.fhBridge.addWitnessChecked == nil, 'fhBridge.addWitnessChecked absent under read-only (writes through the real fhUtils.addWitness)')
 check(env.fhBridge.findCandidates == fakeCandidateHelper.findCandidates, 'fhBridge.findCandidates present under read-only, by reference')
 check(env.fhBridge.findSources == fakeSourceHelper.findSources, 'fhBridge.findSources present under read-only, by reference (a pure read, unlike sourceHelper.lua\'s other two members)')
 check(env.fhBridge.getPopulatedTemplateFields == fakeSourceHelper.getPopulatedTemplateFields, 'fhBridge.getPopulatedTemplateFields present under read-only, by reference (issue #73 -- a pure read, same as findSources)')
@@ -774,6 +792,30 @@ check(#helperCallLog == 1 and helperCallLog[1][1] == 'validateCreateFact',
   'the rejected createFact call never reached the real createFact (mutate) at all')
 check(trackerRejectCreateFact.wrote == false,
   'a createFact call rejected by validation leaves tracker.wrote false -- nothing was written, so ADR 0005 rollback never arms')
+
+-- fhBridge.addWitnessChecked: validate runs untracked first; a duplicate (no-op) call never
+-- arms the tracker, since nothing is written.
+helperCallLog = {}
+local envAddWitness, trackerAddWitness = sandbox.build("read-write")
+check(envAddWitness.fhBridge.addWitnessChecked('F1', 'I2', 'Godparent') == 'witness:F1:Godparent',
+  'wrapped fhBridge.addWitnessChecked forwards through to the real addWitnessChecked')
+check(#helperCallLog == 2 and helperCallLog[1][1] == 'validateAddWitnessChecked' and helperCallLog[2][1] == 'addWitnessChecked',
+  'a valid addWitnessChecked call runs validate before mutate, in that order')
+check(trackerAddWitness.wrote == true, 'a valid addWitnessChecked call flips tracker.wrote')
+
+helperCallLog = {}
+local envAddWitnessDup, trackerAddWitnessDup = sandbox.build("read-write")
+envAddWitnessDup.fhBridge.addWitnessChecked('DUPLICATE', 'I2', 'Godparent')
+check(#helperCallLog == 2 and trackerAddWitnessDup.wrote == false,
+  'an addWitnessChecked no-op (existing participation) still returns but leaves tracker.wrote false')
+
+helperCallLog = {}
+local envAddWitnessBad, trackerAddWitnessBad = sandbox.build("read-write")
+local okAddWitnessBad = pcall(envAddWitnessBad.fhBridge.addWitnessChecked, 'BAD', 'I2', 'Godparent')
+check(okAddWitnessBad == false and #helperCallLog == 1 and trackerAddWitnessBad.wrote == false,
+  'a rejected addWitnessChecked call never reaches mutate and leaves tracker.wrote false')
+check(envAddWitnessBad.fhBridge.getDefinedRoles == fakeWitnessRoleHelper.getDefinedRoles,
+  'fhBridge.getDefinedRoles is still present, by reference, under read-write')
 
 -- fhBridge's read-only members (familyHelper.lua) are still present under read-write too,
 -- by reference (not tracked-write) — env.fhBridge gains members going into read-write, it

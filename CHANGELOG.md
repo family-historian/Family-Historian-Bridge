@@ -4,6 +4,8 @@
 
 ### Added
 
+- `fhBridge.getDefinedRoles(tag, kind)` returns the roles FH defines for a fact type, and `fhBridge.getUsedRoles(tag, kind, options)` tallies the `ROLE` text actually used on existing facts (for data cleanup). (#183)
+- `fhBridge.addWitnessChecked(ptrFact, witness, role, options)` adds a witness (a person or a name-only witness) with the role checked against the fact type's defined roles (`allowUndefinedRole` overrides), an existing participation detected, and the result read back and verified; it returns a `locator` for `getFactByLocator`. (#183)
 - `getPersonEvents` entries carry a `locator`, and the new `fhBridge.getFactByLocator(locator)` returns that exact fact (and the person's witness link) by index, raising if the fact's date, place or value no longer match. (#182)
 - `getPersonEvents` citations carry `fields`, the citation-specific template fields populated on that citation. (#182)
 - `fhBridge.findCandidates(criteria, options)` finds people by combined `name`, `dates`, `place`, `spouse`, `father` and `mother` criteria. Place and dates search every fact on the person; each criterion reports `match`, `unknown` or `conflict`, and only a conflict eliminates, so missing data never rules anyone out. Matches return the triggering facts as `matchedFacts`. (#185)

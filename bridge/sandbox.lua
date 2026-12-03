@@ -397,6 +397,7 @@ function M.build(accessMode, privacySettings, modules)
   local realRichTextHelper = require('richTextHelper')
   local realPersonEventsHelper = require('personEventsHelper')
   local realCandidateHelper = require('candidateHelper')
+  local realWitnessRoleHelper = require('witnessRoleHelper')
   local userModules = require('userModules')
   -- Module-level, not threaded through every fhBridge.* call's own parameters: FH's IUP
   -- mainloop is single-threaded (one script runs to completion before the next starts, same
@@ -436,6 +437,8 @@ function M.build(accessMode, privacySettings, modules)
     findFact = realFamilyHelper.findFact,
     getPersonEvents = realPersonEventsHelper.getPersonEvents,
     getFactByLocator = realPersonEventsHelper.getFactByLocator,
+    getDefinedRoles = realWitnessRoleHelper.getDefinedRoles,
+    getUsedRoles = realWitnessRoleHelper.getUsedRoles,
     findSources = realSourceHelper.findSources,
     getPopulatedTemplateFields = realSourceHelper.getPopulatedTemplateFields,
     getTemplateFieldCensus = realSourceHelper.getTemplateFieldCensus,
@@ -481,6 +484,14 @@ function M.build(accessMode, privacySettings, modules)
       realRichTextHelper.validateSetNote, realRichTextHelper.setNote)
     env.fhBridge.createFact = validatedTrackedWrite(
       realFactHelper.validateCreateFact, realFactHelper.createFact)
+    -- A repeat add of an existing participation writes nothing, so it doesn't arm the tracker.
+    env.fhBridge.addWitnessChecked = function(...)
+      local plan = realWitnessRoleHelper.validateAddWitnessChecked(...)
+      if not plan.existing then
+        tracker.wrote = true
+      end
+      return realWitnessRoleHelper.addWitnessChecked(...)
+    end
   end
 
   return env, tracker

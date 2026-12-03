@@ -136,6 +136,9 @@ implements.
   `{ entries, scope }` where `scope` echoes the options and counts of hidden entries. Visibility is
   applied per entry; the full contract is in the module header and the corpus entry
   `fhbridge-getpersonevents`.
+- `witnessRoleHelper.lua`: `fhBridge.getDefinedRoles`/`getUsedRoles` (read-only, both access modes) and
+  `fhBridge.addWitnessChecked` (read-write only), wrapping `fhGetFactTypeInfo` and `fhu.addWitness`.
+  Contract: the module headers and the `fhbridge-*roles`/`fhbridge-addwitnesschecked` corpus entries.
 - `familyHelper.lua`: six read-only query helpers, unlike the three above (each of
   `sourceHelper.lua`/`sessionLogHelper.lua`/`richTextHelper.lua` has at least one
   read-write-only member). Every fh* function this module calls is a read primitive already

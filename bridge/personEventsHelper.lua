@@ -179,6 +179,8 @@ local function locatorFor(fact, owner, witnessLink)
   return locator
 end
 
+M.locatorFor = locatorFor
+
 -- "own", "family" or "witness" for a fact-list item, "timeline" for a close relative's fact
 -- when includeTimeline, else nil (the item is not part of this person's involvement).
 local function classifyInvolvement(witnessLink, owner, subjectId, includeTimeline)

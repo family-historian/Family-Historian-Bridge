@@ -17,8 +17,8 @@ Decisions:
    no-op returning the existing link; a different role is refused. Changing a role is #161.
 4. **Verified**: re-reads the new link and returns `verified`; a failed check does not roll
    back.
-5. Raw `fhu.addWitness` stays in `run_lua`; the description promotes the checked helper
-   (ADR 0036).
+5. Raw `fhu.addWitness` stays in `run_lua`; the corpus write-helpers entry promotes the checked helper;
+   `RUN_LUA_DESCRIPTION` is unchanged to keep its byte budget (ADR 0036).
 
 Rejected: warn-only on undefined roles. Free-text drift ("Godparent" / "God parent") is
 the problem the defined list exists to prevent, and the flag keeps free text possible.

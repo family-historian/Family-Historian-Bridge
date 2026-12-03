@@ -23,7 +23,7 @@ local M = {}
 M.MODULE_NAMES = {
   "approxMatch", "bridgeSession", "candidateHelper", "debugLog", "factHelper", "familyHelper", "jsonEncode", "nameMatch", "personEventsHelper", "requestFraming", "richTextHelper",
   "runScript", "sandbox", "sessionLogHelper", "sessionPolicy", "sessionSettings",
-  "sourceHelper", "timeoutDisplay", "userModules", "utf8Fold", "versionCompare", "watchdog",
+  "sourceHelper", "timeoutDisplay", "userModules", "utf8Fold", "versionCompare", "watchdog", "witnessRoleHelper",
 }
 
 -- Must match bridge/AI Connector.fh_lua's Install comment byte-for-byte — if that
