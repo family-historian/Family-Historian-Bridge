@@ -4,6 +4,7 @@
 
 ### Added
 
+- `fhBridge.findText(query, options)` searches note text (inline and shared), Research Notes, citation transcriptions and source titles for a phrase, case-insensitive, one result per query with `field`, `excerpt` and a fact `locator`. Results page like `findByNames` (`limit`, `offset`, `hasMore`); `options.fields` narrows the search. Hits on records hidden by Visibility are skipped and not counted. (#181)
 - `fhBridge.getDefinedRoles(tag, kind)` returns the roles FH defines for a fact type, and `fhBridge.getUsedRoles(tag, kind, options)` tallies the `ROLE` text actually used on existing facts (for data cleanup). (#183)
 - `fhBridge.addWitnessChecked(ptrFact, witness, role, options)` adds a witness (a person or a name-only witness) with the role checked against the fact type's defined roles (`allowUndefinedRole` overrides), an existing participation detected, and the result read back and verified; it returns a `locator` for `getFactByLocator`. (#183)
 - `getPersonEvents` entries carry a `locator`, and the new `fhBridge.getFactByLocator(locator)` returns that exact fact (and the person's witness link) by index, raising if the fact's date, place or value no longer match. (#182)
