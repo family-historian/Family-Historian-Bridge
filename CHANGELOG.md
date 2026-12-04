@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Read-only `fhBridge` helpers (`findText`, `findExistingSources`, `getUsedRoles` and the rest) now each get their own instruction limit, so several whole-project helpers in one `run_lua` script no longer exhaust a shared budget. The script-level abort message now says to split whole-project helper calls across scripts instead of only suggesting an infinite loop (#186).
 - `findByNames`, `findText`, `getUsedRoles`, `findMedia`, `auditMedia`, `findMediaByContent` and `findExistingSources` now raise an error naming an unknown option key and listing the valid ones, instead of silently ignoring it (#187).
 - The `auditMedia` corpus entry now describes `missing` and `unreferenced` as the paged `{matches, offset, totalMatches, hasMore}` objects they are (#188).
 

@@ -98,6 +98,40 @@ check(okOuter == false and tostring(errOuter):find('instruction limit', 1, true)
   'the outer watchdog is restored and still bounds the script')
 check(debug.gethook() == nil, 'stop() after pcallWithBudget leaves no hook behind')
 
+-- callWithOwnLimit(): a helper's own instructions are not charged to the script, and a runaway
+-- helper is still stopped by a limit of its own.
+watchdog.INSTRUCTION_LIMIT = 100000
+watchdog.start()
+local function burn(n) for _ = 1, n do end end
+local okOwn1 = pcall(watchdog.callWithOwnLimit, burn, 60000)
+local okOwn2, ownValue = pcall(watchdog.callWithOwnLimit, function(x) burn(60000) return x end, 'kept')
+local okScriptAfter = pcall(burn, 20000)
+local okRunaway, errRunaway = pcall(watchdog.callWithOwnLimit, function() while true do end end)
+local okAfterRunaway = pcall(burn, 20000)
+local okScriptLoop, errScriptLoop = pcall(function() while true do end end)
+watchdog.stop()
+watchdog.INSTRUCTION_LIMIT = savedLimit
+check(okOwn1 and okOwn2 and ownValue == 'kept',
+  'two helper calls that each use most of the limit both finish, and results pass through')
+check(okScriptAfter, 'the script keeps only what its own code used after helper calls')
+check(okRunaway == false and tostring(errRunaway):find('instruction limit', 1, true) ~= nil,
+  'a runaway helper is aborted by its own limit')
+check(okAfterRunaway, 'after a runaway helper aborts, the script can carry on')
+check(okScriptLoop == false and tostring(errScriptLoop):find('instruction limit', 1, true) ~= nil,
+  'the script-level watchdog is restored and still bounds the script')
+check(debug.gethook() == nil, 'stop() after callWithOwnLimit leaves no hook behind')
+check(select(2, pcall(watchdog.callWithOwnLimit, function() error({ code = 7 }) end)).code == 7,
+  'a non-string error from the helper is rethrown unchanged')
+
+-- The script-level abort message no longer says only "possible infinite loop".
+watchdog.INSTRUCTION_LIMIT = 10000
+watchdog.start()
+local _, scriptMsg = pcall(function() while true do end end)
+watchdog.stop()
+watchdog.INSTRUCTION_LIMIT = savedLimit
+check(tostring(scriptMsg):find('split', 1, true) ~= nil and tostring(scriptMsg):find('helper', 1, true) ~= nil,
+  'the script abort message tells the reader to split whole-project helper calls across scripts')
+
 if failures > 0 then
   print(string.format('\n%d assertion(s) failed', failures))
   os.exit(1)

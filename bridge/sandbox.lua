@@ -403,6 +403,7 @@ function M.build(accessMode, privacySettings, modules)
   local realTextSearchHelper = require('textSearchHelper')
   local realWitnessRoleHelper = require('witnessRoleHelper')
   local userModules = require('userModules')
+  local watchdog = require('watchdog')
   -- Module-level, not threaded through every fhBridge.* call's own parameters: FH's IUP
   -- mainloop is single-threaded (one script runs to completion before the next starts, same
   -- reasoning documented elsewhere for why Start/Stop can't race a running script), so
@@ -429,31 +430,39 @@ function M.build(accessMode, privacySettings, modules)
     if sessionVisibility then realFamilyHelper.setPrivacySettings(privacySettings) end
     return listing
   end
+  -- Read-only helpers each get an instruction limit of their own (watchdog.callWithOwnLimit), so
+  -- several whole-project helpers in one script don't add up to the script's limit. The helper
+  -- is looked up per call, not captured, so a replaced module member is honoured.
+  local function ownLimit(helper, name)
+    return function(...)
+      return watchdog.callWithOwnLimit(helper[name], ...)
+    end
+  end
   env.fhBridge = {
     listModules = listModules,
-    getFamilyGroup = realFamilyHelper.getFamilyGroup,
-    getAllDetails = realFamilyHelper.getAllDetails,
-    getAncestors = realFamilyHelper.getAncestors,
-    getDescendants = realFamilyHelper.getDescendants,
-    findByNames = realFamilyHelper.findByNames,
-    findCandidates = realCandidateHelper.findCandidates,
-    findText = realTextSearchHelper.findText,
-    getFactsByTag = realFamilyHelper.getFactsByTag,
-    findFact = realFamilyHelper.findFact,
-    getPersonEvents = realPersonEventsHelper.getPersonEvents,
-    getFactByLocator = realPersonEventsHelper.getFactByLocator,
-    getDefinedRoles = realWitnessRoleHelper.getDefinedRoles,
-    getUsedRoles = realWitnessRoleHelper.getUsedRoles,
-    findSources = realSourceHelper.findSources,
-    getPopulatedTemplateFields = realSourceHelper.getPopulatedTemplateFields,
-    getTemplateFieldCensus = realSourceHelper.getTemplateFieldCensus,
-    getTftfText = realRichTextHelper.getTftfText,
-    getNote = realNoteEditHelper.getNote,
-    findExistingSources = realSourceDiscoveryHelper.findExistingSources,
-    findMedia = realMediaHelper.findMedia,
-    auditMedia = realMediaHelper.auditMedia,
-    hashMediaFiles = realMediaHelper.hashMediaFiles,
-    findMediaByContent = realMediaHelper.findMediaByContent,
+    getFamilyGroup = ownLimit(realFamilyHelper, "getFamilyGroup"),
+    getAllDetails = ownLimit(realFamilyHelper, "getAllDetails"),
+    getAncestors = ownLimit(realFamilyHelper, "getAncestors"),
+    getDescendants = ownLimit(realFamilyHelper, "getDescendants"),
+    findByNames = ownLimit(realFamilyHelper, "findByNames"),
+    findCandidates = ownLimit(realCandidateHelper, "findCandidates"),
+    findText = ownLimit(realTextSearchHelper, "findText"),
+    getFactsByTag = ownLimit(realFamilyHelper, "getFactsByTag"),
+    findFact = ownLimit(realFamilyHelper, "findFact"),
+    getPersonEvents = ownLimit(realPersonEventsHelper, "getPersonEvents"),
+    getFactByLocator = ownLimit(realPersonEventsHelper, "getFactByLocator"),
+    getDefinedRoles = ownLimit(realWitnessRoleHelper, "getDefinedRoles"),
+    getUsedRoles = ownLimit(realWitnessRoleHelper, "getUsedRoles"),
+    findSources = ownLimit(realSourceHelper, "findSources"),
+    getPopulatedTemplateFields = ownLimit(realSourceHelper, "getPopulatedTemplateFields"),
+    getTemplateFieldCensus = ownLimit(realSourceHelper, "getTemplateFieldCensus"),
+    getTftfText = ownLimit(realRichTextHelper, "getTftfText"),
+    getNote = ownLimit(realNoteEditHelper, "getNote"),
+    findExistingSources = ownLimit(realSourceDiscoveryHelper, "findExistingSources"),
+    findMedia = ownLimit(realMediaHelper, "findMedia"),
+    auditMedia = ownLimit(realMediaHelper, "auditMedia"),
+    hashMediaFiles = ownLimit(realMediaHelper, "hashMediaFiles"),
+    findMediaByContent = ownLimit(realMediaHelper, "findMediaByContent"),
   }
 
   if accessMode == "read-write" then

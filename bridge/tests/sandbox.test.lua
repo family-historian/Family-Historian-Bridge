@@ -371,6 +371,17 @@ local fakeWitnessRoleHelper = {
 }
 package.loaded.witnessRoleHelper = fakeWitnessRoleHelper
 
+-- Read-only fhBridge helpers are wrapped (each call gets its own instruction limit), so a
+-- wrapper is not the helper itself: prove it calls through, with arguments and result.
+local function forwards(wrapped, fake, name)
+  local original = fake[name]
+  local seen
+  fake[name] = function(...) seen = { ... } return 'via:' .. name end
+  local ok, result = pcall(wrapped, 'a', 'b')
+  fake[name] = original
+  return type(wrapped) == 'function' and ok and result == 'via:' .. name and seen[1] == 'a' and seen[2] == 'b'
+end
+
 local env, tracker = sandbox.build()
 
 -- Allowed basics are present and are the real thing (not stand-ins).
@@ -488,29 +499,29 @@ check(env.fhu.createTextFromSource == nil, 'fhu.createTextFromSource absent unde
 -- logActivity call real fh* write globals directly, so those stay gated to read-write,
 -- same as fhCreateItem/fhSetValueAsLink below.
 check(type(env.fhBridge) == 'table', 'fhBridge present under read-only (family/detail query helpers call only read primitives)')
-check(env.fhBridge.getFamilyGroup == fakeFamilyHelper.getFamilyGroup, 'fhBridge.getFamilyGroup present under read-only, by reference (not tracked-write, unlike sourceHelper/sessionLogHelper\'s write members)')
-check(env.fhBridge.getAllDetails == fakeFamilyHelper.getAllDetails, 'fhBridge.getAllDetails present under read-only, by reference')
-check(env.fhBridge.getAncestors == fakeFamilyHelper.getAncestors, 'fhBridge.getAncestors present under read-only, by reference')
-check(env.fhBridge.getDescendants == fakeFamilyHelper.getDescendants, 'fhBridge.getDescendants present under read-only, by reference')
-check(env.fhBridge.findByNames == fakeFamilyHelper.findByNames, 'fhBridge.findByNames present under read-only, by reference')
-check(env.fhBridge.getFactsByTag == fakeFamilyHelper.getFactsByTag, 'fhBridge.getFactsByTag present under read-only, by reference')
-check(env.fhBridge.findFact == fakeFamilyHelper.findFact, 'fhBridge.findFact present under read-only, by reference')
-check(env.fhBridge.getPersonEvents == fakePersonEventsHelper.getPersonEvents, 'fhBridge.getPersonEvents present under read-only, by reference')
-check(env.fhBridge.getFactByLocator == fakePersonEventsHelper.getFactByLocator, 'fhBridge.getFactByLocator present under read-only, by reference')
-check(env.fhBridge.getDefinedRoles == fakeWitnessRoleHelper.getDefinedRoles, 'fhBridge.getDefinedRoles present under read-only, by reference')
-check(env.fhBridge.getUsedRoles == fakeWitnessRoleHelper.getUsedRoles, 'fhBridge.getUsedRoles present under read-only, by reference')
+check(forwards(env.fhBridge.getFamilyGroup, fakeFamilyHelper, 'getFamilyGroup'), 'fhBridge.getFamilyGroup present under read-only, forwarded (not tracked-write, unlike sourceHelper/sessionLogHelper\'s write members)')
+check(forwards(env.fhBridge.getAllDetails, fakeFamilyHelper, 'getAllDetails'), 'fhBridge.getAllDetails present under read-only, forwarded')
+check(forwards(env.fhBridge.getAncestors, fakeFamilyHelper, 'getAncestors'), 'fhBridge.getAncestors present under read-only, forwarded')
+check(forwards(env.fhBridge.getDescendants, fakeFamilyHelper, 'getDescendants'), 'fhBridge.getDescendants present under read-only, forwarded')
+check(forwards(env.fhBridge.findByNames, fakeFamilyHelper, 'findByNames'), 'fhBridge.findByNames present under read-only, forwarded')
+check(forwards(env.fhBridge.getFactsByTag, fakeFamilyHelper, 'getFactsByTag'), 'fhBridge.getFactsByTag present under read-only, forwarded')
+check(forwards(env.fhBridge.findFact, fakeFamilyHelper, 'findFact'), 'fhBridge.findFact present under read-only, forwarded')
+check(forwards(env.fhBridge.getPersonEvents, fakePersonEventsHelper, 'getPersonEvents'), 'fhBridge.getPersonEvents present under read-only, forwarded')
+check(forwards(env.fhBridge.getFactByLocator, fakePersonEventsHelper, 'getFactByLocator'), 'fhBridge.getFactByLocator present under read-only, forwarded')
+check(forwards(env.fhBridge.getDefinedRoles, fakeWitnessRoleHelper, 'getDefinedRoles'), 'fhBridge.getDefinedRoles present under read-only, forwarded')
+check(forwards(env.fhBridge.getUsedRoles, fakeWitnessRoleHelper, 'getUsedRoles'), 'fhBridge.getUsedRoles present under read-only, forwarded')
 check(env.fhBridge.addWitnessChecked == nil, 'fhBridge.addWitnessChecked absent under read-only (writes through the real fhUtils.addWitness)')
-check(env.fhBridge.findCandidates == fakeCandidateHelper.findCandidates, 'fhBridge.findCandidates present under read-only, by reference')
-check(env.fhBridge.findText == fakeTextSearchHelper.findText, 'fhBridge.findText present under read-only, by reference')
-check(env.fhBridge.findSources == fakeSourceHelper.findSources, 'fhBridge.findSources present under read-only, by reference (a pure read, unlike sourceHelper.lua\'s other two members)')
-check(env.fhBridge.getPopulatedTemplateFields == fakeSourceHelper.getPopulatedTemplateFields, 'fhBridge.getPopulatedTemplateFields present under read-only, by reference (issue #73 -- a pure read, same as findSources)')
-check(env.fhBridge.getTemplateFieldCensus == fakeSourceHelper.getTemplateFieldCensus, 'fhBridge.getTemplateFieldCensus present under read-only, by reference (issue #74 -- a pure read, same as findSources/getPopulatedTemplateFields)')
-check(env.fhBridge.getTftfText == fakeRichTextHelper.getTftfText, 'fhBridge.getTftfText present under read-only, by reference (issue #107 -- a pure read, same as findSources)')
-check(env.fhBridge.getNote == fakeNoteEditHelper.getNote, 'fhBridge.getNote present under read-only, by reference (a pure read)')
+check(forwards(env.fhBridge.findCandidates, fakeCandidateHelper, 'findCandidates'), 'fhBridge.findCandidates present under read-only, forwarded')
+check(forwards(env.fhBridge.findText, fakeTextSearchHelper, 'findText'), 'fhBridge.findText present under read-only, forwarded')
+check(forwards(env.fhBridge.findSources, fakeSourceHelper, 'findSources'), 'fhBridge.findSources present under read-only, forwarded (a pure read, unlike sourceHelper.lua\'s other two members)')
+check(forwards(env.fhBridge.getPopulatedTemplateFields, fakeSourceHelper, 'getPopulatedTemplateFields'), 'fhBridge.getPopulatedTemplateFields present under read-only, forwarded (issue #73 -- a pure read, same as findSources)')
+check(forwards(env.fhBridge.getTemplateFieldCensus, fakeSourceHelper, 'getTemplateFieldCensus'), 'fhBridge.getTemplateFieldCensus present under read-only, forwarded (issue #74 -- a pure read, same as findSources/getPopulatedTemplateFields)')
+check(forwards(env.fhBridge.getTftfText, fakeRichTextHelper, 'getTftfText'), 'fhBridge.getTftfText present under read-only, forwarded (issue #107 -- a pure read, same as findSources)')
+check(forwards(env.fhBridge.getNote, fakeNoteEditHelper, 'getNote'), 'fhBridge.getNote present under read-only, forwarded (a pure read)')
 check(env.fhBridge.editNote == nil, 'fhBridge.editNote absent under read-only (writes through the real fhSetValueAsRichText)')
-check(env.fhBridge.findExistingSources == fakeSourceDiscoveryHelper.findExistingSources, 'fhBridge.findExistingSources present under read-only, by reference')
+check(forwards(env.fhBridge.findExistingSources, fakeSourceDiscoveryHelper, 'findExistingSources'), 'fhBridge.findExistingSources present under read-only, forwarded')
 for _, name in ipairs({ 'findMedia', 'auditMedia', 'hashMediaFiles', 'findMediaByContent' }) do
-  check(env.fhBridge[name] == fakeMediaHelper[name], 'fhBridge.' .. name .. ' present under read-only, by reference')
+  check(forwards(env.fhBridge[name], fakeMediaHelper, name), 'fhBridge.' .. name .. ' present under read-only, forwarded')
 end
 check(env.fhBridge.linkMedia == nil, 'fhBridge.linkMedia absent under read-only (creates an OBJE link)')
 check(env.fhBridge.createSourceFromTemplate == nil, 'fhBridge.createSourceFromTemplate absent under read-only (calls real fh* write globals directly — must not be reachable without the write gate)')
@@ -862,24 +873,24 @@ local envAddWitnessBad, trackerAddWitnessBad = sandbox.build("read-write")
 local okAddWitnessBad = pcall(envAddWitnessBad.fhBridge.addWitnessChecked, 'BAD', 'I2', 'Godparent')
 check(okAddWitnessBad == false and #helperCallLog == 1 and trackerAddWitnessBad.wrote == false,
   'a rejected addWitnessChecked call never reaches mutate and leaves tracker.wrote false')
-check(envAddWitnessBad.fhBridge.getDefinedRoles == fakeWitnessRoleHelper.getDefinedRoles,
-  'fhBridge.getDefinedRoles is still present, by reference, under read-write')
+check(forwards(envAddWitnessBad.fhBridge.getDefinedRoles, fakeWitnessRoleHelper, 'getDefinedRoles'),
+  'fhBridge.getDefinedRoles is still present, forwarded, under read-write')
 
 -- fhBridge's read-only members (familyHelper.lua) are still present under read-write too,
 -- by reference (not tracked-write) — env.fhBridge gains members going into read-write, it
 -- never gets rebuilt from scratch.
-check(envReadWrite3.fhBridge.getFamilyGroup == fakeFamilyHelper.getFamilyGroup, 'fhBridge.getFamilyGroup still present under read-write, by reference')
-check(envReadWrite3.fhBridge.getAllDetails == fakeFamilyHelper.getAllDetails, 'fhBridge.getAllDetails still present under read-write, by reference')
-check(envReadWrite3.fhBridge.getAncestors == fakeFamilyHelper.getAncestors, 'fhBridge.getAncestors still present under read-write, by reference')
-check(envReadWrite3.fhBridge.getDescendants == fakeFamilyHelper.getDescendants, 'fhBridge.getDescendants still present under read-write, by reference')
-check(envReadWrite3.fhBridge.findByNames == fakeFamilyHelper.findByNames, 'fhBridge.findByNames still present under read-write, by reference')
-check(envReadWrite3.fhBridge.getFactsByTag == fakeFamilyHelper.getFactsByTag, 'fhBridge.getFactsByTag still present under read-write, by reference')
-check(envReadWrite3.fhBridge.getPersonEvents == fakePersonEventsHelper.getPersonEvents, 'fhBridge.getPersonEvents still present under read-write, by reference')
-check(envReadWrite3.fhBridge.findFact == fakeFamilyHelper.findFact, 'fhBridge.findFact still present under read-write, by reference')
-check(envReadWrite3.fhBridge.findSources == fakeSourceHelper.findSources, 'fhBridge.findSources still present under read-write, by reference (still unwrapped -- it never writes)')
-check(envReadWrite3.fhBridge.getPopulatedTemplateFields == fakeSourceHelper.getPopulatedTemplateFields, 'fhBridge.getPopulatedTemplateFields still present under read-write, by reference (issue #73 -- still unwrapped, it never writes)')
-check(envReadWrite3.fhBridge.getTemplateFieldCensus == fakeSourceHelper.getTemplateFieldCensus, 'fhBridge.getTemplateFieldCensus still present under read-write, by reference (issue #74 -- still unwrapped, it never writes)')
-check(envReadWrite3.fhBridge.getTftfText == fakeRichTextHelper.getTftfText, 'fhBridge.getTftfText still present under read-write, by reference (issue #107 -- still unwrapped, it never writes)')
+check(forwards(envReadWrite3.fhBridge.getFamilyGroup, fakeFamilyHelper, 'getFamilyGroup'), 'fhBridge.getFamilyGroup still present under read-write, forwarded')
+check(forwards(envReadWrite3.fhBridge.getAllDetails, fakeFamilyHelper, 'getAllDetails'), 'fhBridge.getAllDetails still present under read-write, forwarded')
+check(forwards(envReadWrite3.fhBridge.getAncestors, fakeFamilyHelper, 'getAncestors'), 'fhBridge.getAncestors still present under read-write, forwarded')
+check(forwards(envReadWrite3.fhBridge.getDescendants, fakeFamilyHelper, 'getDescendants'), 'fhBridge.getDescendants still present under read-write, forwarded')
+check(forwards(envReadWrite3.fhBridge.findByNames, fakeFamilyHelper, 'findByNames'), 'fhBridge.findByNames still present under read-write, forwarded')
+check(forwards(envReadWrite3.fhBridge.getFactsByTag, fakeFamilyHelper, 'getFactsByTag'), 'fhBridge.getFactsByTag still present under read-write, forwarded')
+check(forwards(envReadWrite3.fhBridge.getPersonEvents, fakePersonEventsHelper, 'getPersonEvents'), 'fhBridge.getPersonEvents still present under read-write, forwarded')
+check(forwards(envReadWrite3.fhBridge.findFact, fakeFamilyHelper, 'findFact'), 'fhBridge.findFact still present under read-write, forwarded')
+check(forwards(envReadWrite3.fhBridge.findSources, fakeSourceHelper, 'findSources'), 'fhBridge.findSources still present under read-write, forwarded (it never writes)')
+check(forwards(envReadWrite3.fhBridge.getPopulatedTemplateFields, fakeSourceHelper, 'getPopulatedTemplateFields'), 'fhBridge.getPopulatedTemplateFields still present under read-write, forwarded (issue #73 -- it never writes)')
+check(forwards(envReadWrite3.fhBridge.getTemplateFieldCensus, fakeSourceHelper, 'getTemplateFieldCensus'), 'fhBridge.getTemplateFieldCensus still present under read-write, forwarded (issue #74 -- it never writes)')
+check(forwards(envReadWrite3.fhBridge.getTftfText, fakeRichTextHelper, 'getTftfText'), 'fhBridge.getTftfText still present under read-write, forwarded (issue #107 -- it never writes)')
 
 -- fhBridge.logActivity (require('sessionLogHelper'), issue #36): present, wrapped, forwards
 -- through and flips the tracker the same way createSourceFromTemplate/citeSource do above.
@@ -922,7 +933,7 @@ check(envReadWriteSetNote.fhBridge.setNote('ptr', 'some text') == 'setnote:ptr' 
 -- under read-write; editNote wrapped, and a call its validation rejects never arms the tracker.
 helperCallLog = {}
 local envReadWriteEditNote, trackerReadWriteEditNote = sandbox.build("read-write")
-check(envReadWriteEditNote.fhBridge.getNote == fakeNoteEditHelper.getNote, 'fhBridge.getNote still present under read-write, by reference')
+check(forwards(envReadWriteEditNote.fhBridge.getNote, fakeNoteEditHelper, 'getNote'), 'fhBridge.getNote still present under read-write, forwarded')
 check(type(envReadWriteEditNote.fhBridge.editNote) == 'function' and envReadWriteEditNote.fhBridge.editNote ~= fakeNoteEditHelper.editNote,
   'read-write fhBridge.editNote is wrapped, not the raw function')
 local okRejectEditNote = pcall(envReadWriteEditNote.fhBridge.editNote, 'BAD', {})
@@ -934,7 +945,7 @@ check(envReadWriteEditNote.fhBridge.editNote('ptr', {}) == 'editnote:ptr' and tr
 -- fhBridge.linkMedia (mediaHelper): wrapped, and a call its validation rejects never arms the tracker.
 helperCallLog = {}
 local envReadWriteLinkMedia, trackerReadWriteLinkMedia = sandbox.build("read-write")
-check(envReadWriteLinkMedia.fhBridge.findMedia == fakeMediaHelper.findMedia, 'read-only media readers stay unwrapped under read-write')
+check(forwards(envReadWriteLinkMedia.fhBridge.findMedia, fakeMediaHelper, 'findMedia'), 'read-only media readers are still present and forward under read-write')
 check(type(envReadWriteLinkMedia.fhBridge.linkMedia) == 'function' and envReadWriteLinkMedia.fhBridge.linkMedia ~= fakeMediaHelper.linkMedia,
   'read-write fhBridge.linkMedia is wrapped, not the raw function')
 check(pcall(envReadWriteLinkMedia.fhBridge.linkMedia, 'BAD', 'O1') == false and trackerReadWriteLinkMedia.wrote == false and #helperCallLog == 1,
@@ -1067,6 +1078,30 @@ check(trackerReadWriteUntouched.wrote == false, 'a read-write build with no writ
 
 local envExplicitReadOnly = sandbox.build("read-only")
 check(envExplicitReadOnly.string == string, 'explicit "read-only" behaves the same as the no-argument default')
+
+-- Whole-project helpers get an instruction limit each: calling several in one script does not
+-- add their cost together (issue #186).
+do
+  local watchdog = require('watchdog')
+  local savedLimit = watchdog.INSTRUCTION_LIMIT
+  local originalFind, originalCensus = fakeTextSearchHelper.findText, fakeSourceDiscoveryHelper.findExistingSources
+  local function burn() for _ = 1, 60000 do end return 'burned' end
+  fakeTextSearchHelper.findText = burn
+  fakeSourceDiscoveryHelper.findExistingSources = burn
+  local burnEnv = sandbox.build()
+  watchdog.INSTRUCTION_LIMIT = 100000
+  watchdog.start()
+  local okAll = pcall(function()
+    for _ = 1, 3 do
+      burnEnv.fhBridge.findText()
+      burnEnv.fhBridge.findExistingSources()
+    end
+  end)
+  watchdog.stop()
+  watchdog.INSTRUCTION_LIMIT = savedLimit
+  fakeTextSearchHelper.findText, fakeSourceDiscoveryHelper.findExistingSources = originalFind, originalCensus
+  check(okAll, 'six helper calls that each use over half the limit all complete in one script')
+end
 
 if failures > 0 then
   print(string.format('\n%d assertion(s) failed', failures))
