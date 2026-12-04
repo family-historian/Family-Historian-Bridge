@@ -233,10 +233,9 @@ end
 
 -- sessionLogHelper.logUndo(undone, options)
 -- Bridge-side only. undone: {{commit = n, actions = {string...}, time?, tag?}...}. Appends one
--- plain bullet per entry saying what that commit did (its own log entries were rolled back with
--- it, so this is the only record); the caller commits the save. An entry that already has a time
--- and tag (one written before and lost to a later rollback) keeps them; any other is stamped with
--- the time and assistant tag it is written with, so it can be written again unchanged.
+-- plain bullet per entry saying what that commit did; the caller commits the save. An entry that
+-- already has a time and tag keeps them; any other is stamped with the current time and assistant
+-- tag, which are set on the entry itself (the caller's table is modified).
 -- Resyncs the buffer from disk first. Returns false, writing nothing, when this Session has no
 -- note -- unless options.recreate, for a note the rollback removed, which starts a new one.
 function M.logUndo(undone, options)

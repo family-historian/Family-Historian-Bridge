@@ -161,8 +161,7 @@ const GREP_DEFAULT_MATCH_LIMIT = 50;
 const GREP_MAX_MATCH_LIMIT = 50;
 const GREP_MAX_TOTAL_BYTES = 200_000;
 // Above GREP_INDEX_THRESHOLD_BYTES of full entries a grep returns a compact {id, title} index of
-// every match plus only the entries that fit in GREP_INDEXED_ENTRIES_BYTES. The threshold sits above
-// the largest family grepped whole on purpose (the run_lua guidance family).
+// every match plus only the entries that fit in GREP_INDEXED_ENTRIES_BYTES.
 const GREP_INDEX_THRESHOLD_BYTES = 100_000;
 const GREP_INDEXED_ENTRIES_BYTES = 20_000;
 
