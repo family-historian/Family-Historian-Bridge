@@ -15,8 +15,9 @@ local HOOK_GRANULARITY = 1000 -- how many VM instructions elapse between hook ca
 local OVERRUN_MESSAGE = 'exceeded the instruction limit (possible infinite loop)'
 local SCRIPT_OVERRUN_MESSAGE = 'exceeded the instruction limit for one script: an endless loop, or too much work -- '
   .. 'split whole-project helper calls (findText, findExistingSources, ...) across several scripts'
-local HELPER_OVERRUN_MESSAGE = 'exceeded the instruction limit for one helper call (possible infinite loop, or a '
-  .. 'project too large for this query)'
+local HELPER_OVERRUN_MESSAGE = 'exceeded the instruction limit for one helper call (the project may be too large '
+  .. 'for this query)'
+local scriptInstructions -- counter of the running script's own hook, nil outside start()/stop()
 
 -- Installs a count hook that raises message (at error level `level`) once more than limit VM
 -- instructions have run, and again every HOOK_GRANULARITY instructions after that. Returns a
@@ -38,10 +39,11 @@ end
 -- execution (success or failure) so the hook doesn't leak into unrelated code running on
 -- the same thread afterward.
 function M.start()
-  installCountingHook(M.INSTRUCTION_LIMIT, 'script aborted: ' .. SCRIPT_OVERRUN_MESSAGE, 1)
+  scriptInstructions = installCountingHook(M.INSTRUCTION_LIMIT, 'script aborted: ' .. SCRIPT_OVERRUN_MESSAGE, 1)
 end
 
 function M.stop()
+  scriptInstructions = nil
   debug.sethook()
 end
 
@@ -50,6 +52,10 @@ end
 -- paused meanwhile and put back with its count unchanged. Errors propagate unchanged (level 0
 -- for the overrun, so the message carries no watchdog.lua position); returns fn's results.
 function M.callWithOwnLimit(fn, ...)
+  -- A script already past its own limit gets no fresh one for its helpers.
+  if scriptInstructions and scriptInstructions() > M.INSTRUCTION_LIMIT then
+    error('script aborted: ' .. SCRIPT_OVERRUN_MESSAGE, 0)
+  end
   local hook, mask, count = debug.gethook()
   installCountingHook(M.INSTRUCTION_LIMIT, 'aborted: ' .. HELPER_OVERRUN_MESSAGE, 0)
   local results = table.pack(pcall(fn, ...))

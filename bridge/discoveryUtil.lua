@@ -82,22 +82,26 @@ function M.integerOption(callerName, options, name, default, min, max)
   return value
 end
 
--- validKeys (array of names) makes any other key an error naming it and listing the valid ones.
+-- Raises when options has a key not in validKeys (an array of names), naming it and listing the
+-- valid ones.
+function M.requireKnownOptions(callerName, options, validKeys)
+  local valid = {}
+  for _, name in ipairs(validKeys) do valid[name] = true end
+  for key in pairs(options) do
+    if not valid[key] then
+      error(callerName .. ": unknown option '" .. tostring(key) .. "' -- valid options are "
+        .. table.concat(validKeys, ", "), 0)
+    end
+  end
+end
+
+-- validKeys, when given, is checked with requireKnownOptions.
 function M.requireOptionsTable(callerName, options, example, validKeys)
   if options ~= nil and type(options) ~= "table" then
     error(callerName .. ": options must be a table like " .. example, 0)
   end
   options = options or {}
-  if validKeys then
-    local valid = {}
-    for _, name in ipairs(validKeys) do valid[name] = true end
-    for key in pairs(options) do
-      if not valid[key] then
-        error(callerName .. ": unknown option '" .. tostring(key) .. "' -- valid options are "
-          .. table.concat(validKeys, ", "), 0)
-      end
-    end
-  end
+  if validKeys then M.requireKnownOptions(callerName, options, validKeys) end
   return options
 end
 

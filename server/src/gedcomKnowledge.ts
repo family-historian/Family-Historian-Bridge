@@ -160,9 +160,9 @@ interface GedcomKnowledgeGrepResponseBody extends GedcomKnowledgeGrepResult {
 const GREP_DEFAULT_MATCH_LIMIT = 50;
 const GREP_MAX_MATCH_LIMIT = 50;
 const GREP_MAX_TOTAL_BYTES = 200_000;
-// Above GREP_INDEX_THRESHOLD_BYTES of full entries (the run_lua guidance family is ~80KB and is
-// still returned whole) a grep returns a compact {id, title} index of every match plus only the
-// entries that fit in GREP_INDEXED_ENTRIES_BYTES, as search_gedcom_knowledge does at SEARCH_MAX_TOTAL_BYTES.
+// Above GREP_INDEX_THRESHOLD_BYTES of full entries a grep returns a compact {id, title} index of
+// every match plus only the entries that fit in GREP_INDEXED_ENTRIES_BYTES. The threshold sits above
+// the largest family grepped whole on purpose (the run_lua guidance family).
 const GREP_INDEX_THRESHOLD_BYTES = 100_000;
 const GREP_INDEXED_ENTRIES_BYTES = 20_000;
 

@@ -431,8 +431,7 @@ function M.build(accessMode, privacySettings, modules)
     return listing
   end
   -- Read-only helpers each get an instruction limit of their own (watchdog.callWithOwnLimit), so
-  -- several whole-project helpers in one script don't add up to the script's limit. The helper
-  -- is looked up per call, not captured, so a replaced module member is honoured.
+  -- several whole-project helpers in one script don't add up to the script's limit.
   local function ownLimit(helper, name)
     return function(...)
       return watchdog.callWithOwnLimit(helper[name], ...)

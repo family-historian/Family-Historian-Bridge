@@ -348,11 +348,7 @@ local function handleUndo(count)
 
     -- The rollback also took out "undone" lines written by undo commits it passed over: write
     -- those again ahead of this undo's own, and keep the whole list on the new undo commit.
-    local toWrite, noteLines = {}, {}
-    for _, entry in ipairs(result.lostLines) do toWrite[#toWrite + 1] = entry end
-    for _, entry in ipairs(result.undone) do toWrite[#toWrite + 1] = entry end
-    for _, entry in ipairs(result.keptLines) do noteLines[#noteLines + 1] = entry end
-    for _, entry in ipairs(toWrite) do noteLines[#noteLines + 1] = entry end
+    local toWrite, noteLines = commitStack.undoNoteLines(result)
     -- Undoing the commit that created the note removed the note itself: start it again so the
     -- undo history survives.
     local ok, appended = pcall(sessionLogHelper.logUndo, toWrite, { recreate = result.noteCreationUndone })

@@ -132,6 +132,23 @@ watchdog.INSTRUCTION_LIMIT = savedLimit
 check(tostring(scriptMsg):find('split', 1, true) ~= nil and tostring(scriptMsg):find('helper', 1, true) ~= nil,
   'the script abort message tells the reader to split whole-project helper calls across scripts')
 
+-- A helper called after the script itself has overrun does not get a fresh limit.
+watchdog.INSTRUCTION_LIMIT = 10000
+watchdog.start()
+pcall(function() while true do end end)
+local okLate, errLate = pcall(watchdog.callWithOwnLimit, function() return 'ran' end)
+watchdog.stop()
+watchdog.INSTRUCTION_LIMIT = savedLimit
+check(okLate == false and tostring(errLate):find('instruction limit', 1, true) ~= nil,
+  'a helper call after the script has already overrun is refused, not given a fresh limit')
+check(select(2, pcall(watchdog.callWithOwnLimit, function() return 'ran' end)) == 'ran',
+  'with no watchdog running, callWithOwnLimit just calls through')
+
+watchdog.INSTRUCTION_LIMIT = 10000
+local _, helperMsg = pcall(watchdog.callWithOwnLimit, function() while true do end end)
+watchdog.INSTRUCTION_LIMIT = savedLimit
+check(tostring(helperMsg):find('infinite loop', 1, true) == nil, 'the helper abort message does not suggest an infinite loop')
+
 if failures > 0 then
   print(string.format('\n%d assertion(s) failed', failures))
   os.exit(1)

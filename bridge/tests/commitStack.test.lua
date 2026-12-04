@@ -144,6 +144,35 @@ r = commitStack.undo(s, 1, fakeFh(4).rollback)
 check(r.undoNotesPopped == 1 and #r.lostLines == 1 and r.lostLines[1].commit == 4 and #r.keptLines == 1 and r.keptLines[1].commit == 2,
   'with an older undo-note commit surviving, only the lines newer than it are re-written')
 
+-- the whole undo -> undo -> commit -> undo sequence keeps every "undone" line (issue #189)
+do
+  local function lineNumbers(list)
+    local out = {}
+    for _, entry in ipairs(list) do out[#out + 1] = entry.commit end
+    return table.concat(out, ',')
+  end
+  local st = stackOfRuns(5)
+  local note = {}  -- "undone" lines in the Session note, as the note itself would hold them
+  local function undoAndLog(n)
+    local res = commitStack.undo(st, n, fakeFh(#st.entries).rollback)
+    local toWrite, noteLines = commitStack.undoNoteLines(res)
+    -- FH's rollback removed the lines the popped undo-note commits had written
+    note = {}
+    for _, entry in ipairs(res.keptLines) do note[#note + 1] = entry end
+    for _, entry in ipairs(toWrite) do note[#note + 1] = entry end
+    commitStack.push(st, 'undoNote', { lines = noteLines })
+    return res
+  end
+  undoAndLog(1)
+  check(lineNumbers(note) == '5', 'after undoing commit 5 the note lists it')
+  undoAndLog(2)
+  check(lineNumbers(note) == '5,4,3', 'a later undo writes the earlier undone line again, ahead of its own')
+  commitStack.push(st, 'run', { actions = { 'six' } })
+  undoAndLog(3)
+  check(lineNumbers(note) == '5,4,3,6,2,1', 'undoing every commit still leaves all the undone lines')
+  check(commitStack.nextSerial(st) == 7, 'commit numbers are not reused')
+end
+
 -- serials stay monotonic after an undo
 s = stackOfRuns(2)
 commitStack.undo(s, 1, fakeFh(2).rollback)

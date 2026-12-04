@@ -129,4 +129,17 @@ function M.undo(stack, n, rollback)
   return finish()
 end
 
+-- commitStack.undoNoteLines(result)
+-- From an undo() result: the "undone" entries to write to the Session note now (those lost with
+-- popped undoNote commits, then this undo's own) and the full list the note then holds, for the
+-- new undoNote commit to record.
+function M.undoNoteLines(result)
+  local toWrite, noteLines = {}, {}
+  for _, entry in ipairs(result.lostLines) do toWrite[#toWrite + 1] = entry end
+  for _, entry in ipairs(result.undone) do toWrite[#toWrite + 1] = entry end
+  for _, entry in ipairs(result.keptLines) do noteLines[#noteLines + 1] = entry end
+  for _, entry in ipairs(toWrite) do noteLines[#noteLines + 1] = entry end
+  return toWrite, noteLines
+end
+
 return M

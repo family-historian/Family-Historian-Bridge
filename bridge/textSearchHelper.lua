@@ -3,6 +3,7 @@
 
 local utf8Fold = require('utf8Fold')
 local familyHelper = require('familyHelper')
+local discoveryUtil = require('discoveryUtil')
 local personEventsHelper = require('personEventsHelper')
 
 local M = {}
@@ -200,11 +201,7 @@ function M.findText(query, options)
   if type(options) ~= "table" then
     error("findText: options must be a table like {limit = 30, offset = 0, fields = {\"note\"}}")
   end
-  for key in pairs(options) do
-    if key ~= "limit" and key ~= "offset" and key ~= "fields" then
-      error("findText: unknown option '" .. tostring(key) .. "' -- valid options are limit, offset, fields")
-    end
-  end
+  discoveryUtil.requireKnownOptions("findText", options, { "limit", "offset", "fields" })
   local queries, isList = query, true
   if type(query) ~= "table" then queries, isList = { query }, false end
   if #queries == 0 then error("findText: query must be a string or a list of strings") end
