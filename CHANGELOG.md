@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.4.0
+
 ### Added
 
 - `grep_gedcom_knowledge` now also matches entry ids (an exact id returns that entry first, a prefix such as `fhbridge-` lists the family), and a very large result comes back as a compact `{id, title}` index plus the first entries that fit instead of over 100,000 characters (#190).
