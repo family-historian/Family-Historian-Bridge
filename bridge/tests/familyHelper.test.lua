@@ -1969,4 +1969,11 @@ do
   local _ = ids
 end
 
+do
+  local ok, err = pcall(familyHelper.findByNames, "Bartlett", false, { limt = 3 })
+  check(not ok and contains(tostring(err), "unknown option 'limt'")
+    and contains(tostring(err), "valid options are limit, offset, approximate"),
+    "findByNames: an unknown option key errors, naming it and listing the valid ones")
+end
+
 t.report()

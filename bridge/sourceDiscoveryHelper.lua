@@ -86,7 +86,7 @@ end
 -- repository, matchedOn = {{field, value}}, citations = {{owner, fact, page}},
 -- omittedCitations}. Citations owned by a hidden record are omitted and counted.
 function M.findExistingSources(query, options)
-  options = util.requireOptionsTable("findExistingSources", options, '{limit = 30, offset = 0, citedBy = "I5"}')
+  options = util.requireOptionsTable("findExistingSources", options, '{limit = 30, offset = 0, citedBy = "I5"}', { "limit", "offset", "citedBy" })
   local limit = util.integerOption("findExistingSources", options, "limit", util.DEFAULT_LIMIT, 1, util.MAX_LIMIT)
   local offset = util.integerOption("findExistingSources", options, "offset", 0, 0)
   local citedBy = options.citedBy

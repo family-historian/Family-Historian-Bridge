@@ -567,6 +567,12 @@ describe("fhBridge API reference corpus entries (issue #102, docs/adr/0024-fhbri
     expect(documentedNames).toEqual(expectedNames);
   });
 
+  it("documents auditMedia's missing and unreferenced as paged objects, not bare lists (issue #188)", () => {
+    const entry = fhBridgeEntries.find((e) => e.id === "fhbridge-auditmedia");
+    expect(entry?.text).toContain("missing is a paged object {matches, offset, totalMatches, hasMore}");
+    expect(entry?.text).toContain("unreferenced is a paged object {matches, offset, totalMatches, hasMore}");
+  });
+
   it("names each entry's title after its real call signature", () => {
     for (const entry of fhBridgeEntries) {
       expect(entry.title.startsWith(`fhBridge.${entry.breadcrumb[2]}(`), `${entry.id}'s title should start with its fhBridge.<fn>( signature`).toBe(true);

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- `findByNames`, `findText`, `getUsedRoles`, `findMedia`, `auditMedia`, `findMediaByContent` and `findExistingSources` now raise an error naming an unknown option key and listing the valid ones, instead of silently ignoring it (#187).
+- The `auditMedia` corpus entry now describes `missing` and `unreferenced` as the paged `{matches, offset, totalMatches, hasMore}` objects they are (#188).
+
 ## 2.3.0
 
 ### Added

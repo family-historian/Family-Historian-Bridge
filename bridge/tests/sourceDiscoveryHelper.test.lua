@@ -118,4 +118,10 @@ local paged = helper.findExistingSources("paging", { limit = 2, offset = 1 })
 check(#paged.matches == 2 and paged.totalMatches == 5 and paged.hasMore == true and paged.offset == 1, "limit and offset page the matches")
 check(select(1, pcall(helper.findExistingSources, "paging", { limit = 0 })) == false, "limit below 1 is an error")
 
+do
+  local ok, err = pcall(helper.findExistingSources, "paging", { limt = 3 })
+  check(not ok and contains(tostring(err), "unknown option 'limt'") and contains(tostring(err), "limit, offset, citedBy"),
+    "findExistingSources: an unknown option key errors, naming it and listing the valid ones")
+end
+
 t.report()

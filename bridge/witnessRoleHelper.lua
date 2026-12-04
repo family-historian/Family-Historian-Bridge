@@ -105,6 +105,11 @@ function M.getUsedRoles(tag, kind, options)
     error("getUsedRoles: options must be a table like {limit = 50, offset = 0}")
   end
   options = options or {}
+  for key in pairs(options) do
+    if key ~= "limit" and key ~= "offset" then
+      error("getUsedRoles: unknown option '" .. tostring(key) .. "' -- valid options are limit, offset")
+    end
+  end
   local limit = options.limit == nil and DEFAULT_LIMIT or options.limit
   local offset = options.offset or 0
   if math.type(limit) ~= "integer" or limit < 1 then

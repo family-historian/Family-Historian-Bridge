@@ -884,6 +884,11 @@ function M.findByNames(query, exactMatch, options)
     error("findByNames: options must be a table like {limit = 30, offset = 0, approximate = false}")
   end
   options = options or {}
+  for key in pairs(options) do
+    if key ~= "limit" and key ~= "offset" and key ~= "approximate" then
+      error("findByNames: unknown option '" .. tostring(key) .. "' -- valid options are limit, offset, approximate")
+    end
+  end
   local limit = options.limit == nil and FIND_BY_NAMES_DEFAULT_LIMIT or options.limit
   local offset = options.offset == nil and 0 or options.offset
   local approximate = options.approximate

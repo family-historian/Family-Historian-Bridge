@@ -437,4 +437,10 @@ local okBroken, brokenResult = pcall(textSearchHelper.findText, "pavilion")
 fhGetValueAsLink = realGetLink
 check(okBroken == true and brokenResult.totalMatches == 1, "a witness link with no resolvable target does not abort findText")
 
+do
+  local ok, err = pcall(textSearchHelper.findText, "parish register", { limt = 3 })
+  check(not ok and contains(tostring(err), "unknown option 'limt'") and contains(tostring(err), "limit, offset, fields"),
+    "findText: an unknown option key errors, naming it and listing the valid ones")
+end
+
 t.report()

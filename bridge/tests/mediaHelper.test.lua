@@ -349,4 +349,20 @@ newMedia("Media\\Smith..1900.jpg", "Dots")
 check(mediaHelper.hashMediaFiles({ "O1" }).files[1].md5 == "ddd", "a file name containing .. is hashed, not treated as outside the Media folder")
 check(select(1, pcall(mediaHelper.hashMediaFiles, { "Media\\sub\\..\\Smith..1900.jpg" })) == false, "a real .. path segment is still refused")
 
+do
+  local ok, err = pcall(mediaHelper.findMedia, nil, { limt = 3 })
+  check(not ok and contains(tostring(err), "unknown option 'limt'") and contains(tostring(err), "limit, offset, checkFiles"),
+    "findMedia: an unknown option key errors, naming it and listing the valid ones")
+end
+do
+  local ok, err = pcall(mediaHelper.auditMedia, { limt = 3 })
+  check(not ok and contains(tostring(err), "unknown option 'limt'") and contains(tostring(err), "limit, offset, maxFiles"),
+    "auditMedia: an unknown option key errors, naming it and listing the valid ones")
+end
+do
+  local ok, err = pcall(mediaHelper.findMediaByContent, "O1", { maxFile = 3 })
+  check(not ok and contains(tostring(err), "unknown option 'maxFile'") and contains(tostring(err), "maxFiles"),
+    "findMediaByContent: an unknown option key errors, naming it and listing the valid ones")
+end
+
 t.report()

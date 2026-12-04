@@ -443,4 +443,10 @@ do
   check(ok == false and contains(err, "options must be a table"), "a non-table options raises a clear error, not an indexing error")
 end
 
+do
+  local ok, err = pcall(witnessRoleHelper.getUsedRoles, "BAPM", "INDI", { limt = 3 })
+  check(not ok and contains(tostring(err), "unknown option 'limt'") and contains(tostring(err), "limit, offset"),
+    "getUsedRoles: an unknown option key errors, naming it and listing the valid ones")
+end
+
 t.report()

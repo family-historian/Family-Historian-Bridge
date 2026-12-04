@@ -93,7 +93,7 @@ end
 -- files = {{path, title, fileStatus?}}, linkedTo = {{owner, fact, via}}}. A record linked only
 -- from hidden people is left out and counted in omitted.
 function M.findMedia(query, options)
-  options = util.requireOptionsTable("findMedia", options, "{limit = 30, offset = 0, checkFiles = true}")
+  options = util.requireOptionsTable("findMedia", options, "{limit = 30, offset = 0, checkFiles = true}", { "limit", "offset", "checkFiles" })
   local limit = util.integerOption("findMedia", options, "limit", util.DEFAULT_LIMIT, 1, util.MAX_LIMIT)
   local offset = util.integerOption("findMedia", options, "offset", 0, 0)
   local matches = query ~= nil and util.matcherFor(util.validatedQuery("findMedia", query)) or nil
@@ -207,7 +207,7 @@ local function baseName(path) return path:match("([^\\/]*)$") end
 -- never missing; a missing record linked only from hidden people is left out and counted in
 -- omittedRecords.
 function M.auditMedia(options)
-  options = util.requireOptionsTable("auditMedia", options, "{limit = 30, offset = 0, maxFiles = 20000}")
+  options = util.requireOptionsTable("auditMedia", options, "{limit = 30, offset = 0, maxFiles = 20000}", { "limit", "offset", "maxFiles" })
   local limit = util.integerOption("auditMedia", options, "limit", util.DEFAULT_LIMIT, 1, util.MAX_LIMIT)
   local offset = util.integerOption("auditMedia", options, "offset", 0, 0)
   local maxFiles = util.integerOption("auditMedia", options, "maxFiles", MAX_SCAN_FILES, 1, MAX_SCAN_FILES)
@@ -362,7 +362,7 @@ end
 -- "unreferenced", record}}, hashed, candidatesSkipped, truncated, mediaFolderFound}; truncated
 -- = the Media folder scan hit maxFiles, so unreferenced duplicates past it were not checked.
 function M.findMediaByContent(ref, options)
-  options = util.requireOptionsTable("findMediaByContent", options, "{maxFiles = 20000}")
+  options = util.requireOptionsTable("findMediaByContent", options, "{maxFiles = 20000}", { "maxFiles" })
   local maxFiles = util.integerOption("findMediaByContent", options, "maxFiles", MAX_SCAN_FILES, 1, MAX_SCAN_FILES)
   local sources = {}
   local digests, sourceKeys, sizes = {}, {}, {}
