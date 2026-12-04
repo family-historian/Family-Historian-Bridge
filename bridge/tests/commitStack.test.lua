@@ -119,6 +119,31 @@ check(r.noteCreationUndone == false, 'undoing a later commit leaves the note')
 r = commitStack.undo(s, 1, fakeFh(1).rollback)
 check(r.noteCreationUndone == true, 'undoing the commit that created the note reports it')
 
+-- undo lines lost when an undo-note commit is rolled back with the runs beneath it (issue #189)
+local function line(n) return { commit = n, actions = { 'a' .. n }, time = '10:0' .. n } end
+s = stackOfRuns(5)
+local first = commitStack.undo(s, 1, fakeFh(5).rollback)
+commitStack.push(s, 'undoNote', { lines = { line(5) } })
+check(first.lostLines ~= nil and #first.lostLines == 0 and #first.keptLines == 0,
+  'an undo with no undo-note commit above it has nothing to re-write and nothing kept')
+r = commitStack.undo(s, 2, fakeFh(5).rollback)
+check(r.undoNotesPopped == 1 and #r.lostLines == 1 and r.lostLines[1].commit == 5,
+  'the undo lines rolled back with a popped undo-note commit are reported for re-writing')
+check(#r.keptLines == 0, 'with no undo-note commit left on the stack, none are kept')
+commitStack.push(s, 'undoNote', { lines = { line(5), line(4), line(3) } })
+
+-- a surviving undo-note commit below keeps its lines; only the newer ones are lost
+s = stackOfRuns(2)
+commitStack.undo(s, 1, fakeFh(2).rollback)
+commitStack.push(s, 'undoNote', { lines = { line(2) } })
+commitStack.push(s, 'run', { actions = { 'three' } })
+commitStack.push(s, 'run', { actions = { 'four' } })
+commitStack.undo(s, 1, fakeFh(4).rollback)
+commitStack.push(s, 'undoNote', { lines = { line(2), line(4) } })
+r = commitStack.undo(s, 1, fakeFh(4).rollback)
+check(r.undoNotesPopped == 1 and #r.lostLines == 1 and r.lostLines[1].commit == 4 and #r.keptLines == 1 and r.keptLines[1].commit == 2,
+  'with an older undo-note commit surviving, only the lines newer than it are re-written')
+
 -- serials stay monotonic after an undo
 s = stackOfRuns(2)
 commitStack.undo(s, 1, fakeFh(2).rollback)

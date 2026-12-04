@@ -308,15 +308,18 @@ local pendingRethrow = nil
 local commits = commitStack.new()
 
 -- Handles one UNDO request: rolls back the newest n committed calls, resyncs the Session
--- note, and (when a note exists) appends and commits an "undone commit N" entry. Returns
--- the response table.
+-- note, and (when a note exists) appends and commits "undone commit N" entries, writing
+-- again any earlier ones the rollback removed. Returns the response table.
 local function handleUndo(count)
     if currentAccessMode() ~= "read-write" then
         return { error = "this Session is read-only, so there are no committed changes to undo" }
     end
     local result = commitStack.undo(commits, count, fhRollback)
+    -- Not result.undone itself: logUndo stamps its entries with the time/tag they were written with.
+    local reported = {}
+    for i, entry in ipairs(result.undone) do reported[i] = { commit = entry.commit, actions = entry.actions } end
     local response = {
-        undone = result.undone,
+        undone = reported,
         remaining = result.remaining,
         remainingCount = result.remainingCount,
         noteEntry = false,
@@ -343,10 +346,19 @@ local function handleUndo(count)
     -- After a failed or disagreeing step FH's state is uncertain: don't add a commit on top.
     if response.error then return response end
 
-    local ok, appended = pcall(sessionLogHelper.logUndo, result.undone)
+    -- The rollback also took out "undone" lines written by undo commits it passed over: write
+    -- those again ahead of this undo's own, and keep the whole list on the new undo commit.
+    local toWrite, noteLines = {}, {}
+    for _, entry in ipairs(result.lostLines) do toWrite[#toWrite + 1] = entry end
+    for _, entry in ipairs(result.undone) do toWrite[#toWrite + 1] = entry end
+    for _, entry in ipairs(result.keptLines) do noteLines[#noteLines + 1] = entry end
+    for _, entry in ipairs(toWrite) do noteLines[#noteLines + 1] = entry end
+    -- Undoing the commit that created the note removed the note itself: start it again so the
+    -- undo history survives.
+    local ok, appended = pcall(sessionLogHelper.logUndo, toWrite, { recreate = result.noteCreationUndone })
     if ok and appended then
         if pcall(fhCommit) then
-            commitStack.push(commits, "undoNote")
+            commitStack.push(commits, "undoNote", { lines = noteLines })
             sessionLogHelper.markNoteCommitted()
             response.noteEntry = true
         else

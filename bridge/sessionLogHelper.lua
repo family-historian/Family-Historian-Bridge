@@ -206,26 +206,63 @@ function M.resetNote()
   pendingActions = {}
 end
 
--- sessionLogHelper.logUndo(undone)
--- Bridge-side only. undone: {{commit = n, actions = {string...}}...}. Appends one plain
--- bullet per undone commit saying what it did (its own entries were rolled back with it,
--- so this is the only record); the caller commits the save. Resyncs the buffer from disk
--- first. Returns false, writing nothing, when this Session has no note.
-function M.logUndo(undone)
-  if not notePtr then return false end
-  buffer = fhGetValueAsRichText(textPtr)
-  local entryTag = ""
+-- Creates this Session's _RNOT record with its labelled header and leaves the buffer ready for
+-- entries. caller names the public function in a failure message.
+local function createNote(caller)
+  local newNotePtr = fhCreateItem("_RNOT")
+  familyHelper.checkCreated(newNotePtr, caller .. ": failed to create this Session's _RNOT research-note record")
+  notePtr = newNotePtr
+  -- fhCreateItem("_RNOT") auto-creates the record's one mandatory TEXT subfield --
+  -- fhSetValueAsRichText must target that child (via "~.TEXT"), not notePtr itself.
+  textPtr = fhNewItemPtr()
+  textPtr:MoveTo(notePtr, "~.TEXT")
+  buffer = fhNewRichText()
+  local now = os.time()  -- shared so Title:'s timestamp and Date: can't disagree
+  -- Title: line, bold +2pt (FTF's <fs> is a relative delta, no absolute-point option).
+  -- Markup goes through its own bRich=true call; the label/timestamp stay bRich=false
+  -- so they're auto-escaped.
+  buffer:AddText("<b><fs=\"+2\">", true)
+  noteAssistant = sessionAssistant
+  local title = "Title: AI session log - " .. (noteAssistant and (noteAssistant .. " - ") or "") .. timestamp(now)
+  buffer:AddText(title, false)
+  buffer:AddText("</fs></b>\n", true)
+  buffer:AddText("Type: mcp-log\nStatus: closed\n"
+    .. (noteAssistant and ("Assistant: " .. noteAssistant .. "\n") or "")
+    .. "Date: " .. dateOnly(now) .. "\n\n", false)
+end
+
+-- sessionLogHelper.logUndo(undone, options)
+-- Bridge-side only. undone: {{commit = n, actions = {string...}, time?, tag?}...}. Appends one
+-- plain bullet per entry saying what that commit did (its own log entries were rolled back with
+-- it, so this is the only record); the caller commits the save. An entry that already has a time
+-- and tag (one written before and lost to a later rollback) keeps them; any other is stamped with
+-- the time and assistant tag it is written with, so it can be written again unchanged.
+-- Resyncs the buffer from disk first. Returns false, writing nothing, when this Session has no
+-- note -- unless options.recreate, for a note the rollback removed, which starts a new one.
+function M.logUndo(undone, options)
+  local startsFresh = false
+  if not notePtr then
+    if not (options and options.recreate) then return false end
+    createNote("logUndo")
+    startsFresh = true  -- the header already ends the paragraph: the first bullet needs no separator
+  else
+    buffer = fhGetValueAsRichText(textPtr)
+  end
+  local callTag = ""
   if callAssistant and callAssistant ~= noteAssistant then
-    entryTag = "[" .. callAssistant .. "] "
+    callTag = "[" .. callAssistant .. "] "
   end
   for _, entry in ipairs(undone) do
+    entry.time = entry.time or timeOnly()
+    entry.tag = entry.tag or callTag
     local text = "undone commit " .. entry.commit
     if #entry.actions > 0 then
       text = text .. ": " .. table.concat(entry.actions, "; ")
     end
-    buffer:AddText("\n", false)
+    if not startsFresh then buffer:AddText("\n", false) end
+    startsFresh = false
     buffer:AddText("* ", true)
-    buffer:AddText(timeOnly() .. " - " .. entryTag .. text, false)
+    buffer:AddText(entry.time .. " - " .. entry.tag .. text, false)
   end
   familyHelper.checkWrite(fhSetValueAsRichText(textPtr, buffer), "logUndo: failed to save this entry to the session's research note")
   return true
@@ -235,26 +272,7 @@ function M.logActivity(ptrRecord, action, media)
   local ptr = M.validateLogActivity(ptrRecord, action, media)
 
   if not notePtr then
-    local newNotePtr = fhCreateItem("_RNOT")
-    familyHelper.checkCreated(newNotePtr, "logActivity: failed to create this Session's _RNOT research-note record")
-    notePtr = newNotePtr
-    -- fhCreateItem("_RNOT") auto-creates the record's one mandatory TEXT subfield --
-    -- fhSetValueAsRichText must target that child (via "~.TEXT"), not notePtr itself.
-    textPtr = fhNewItemPtr()
-    textPtr:MoveTo(notePtr, "~.TEXT")
-    buffer = fhNewRichText()
-    local now = os.time()  -- shared so Title:'s timestamp and Date: can't disagree
-    -- Title: line, bold +2pt (FTF's <fs> is a relative delta, no absolute-point option).
-    -- Markup goes through its own bRich=true call; the label/timestamp stay bRich=false
-    -- so they're auto-escaped.
-    buffer:AddText("<b><fs=\"+2\">", true)
-    noteAssistant = sessionAssistant
-    local title = "Title: AI session log - " .. (noteAssistant and (noteAssistant .. " - ") or "") .. timestamp(now)
-    buffer:AddText(title, false)
-    buffer:AddText("</fs></b>\n", true)
-    buffer:AddText("Type: mcp-log\nStatus: closed\n"
-      .. (noteAssistant and ("Assistant: " .. noteAssistant .. "\n") or "")
-      .. "Date: " .. dateOnly(now) .. "\n\n", false)
+    createNote("logActivity")
   else
     buffer:AddText("\n", false)
   end
