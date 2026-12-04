@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `grep_gedcom_knowledge` now also matches entry ids (an exact id returns that entry first, a prefix such as `fhbridge-` lists the family), and a very large result comes back as a compact `{id, title}` index plus the first entries that fit instead of over 100,000 characters (#190).
+
 ### Fixed
 
 - `findByNames`, `findText`, `getUsedRoles`, `findMedia`, `auditMedia`, `findMediaByContent` and `findExistingSources` now raise an error naming an unknown option key and listing the valid ones, instead of silently ignoring it (#187).

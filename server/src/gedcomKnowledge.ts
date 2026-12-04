@@ -142,6 +142,8 @@ export interface GedcomKnowledgeGrepResult {
   matches: GedcomKnowledgeEntry[];
   totalMatches: number;
   truncated: boolean;
+  /** {id, title} of every match; present only when the full entries were too large to return. */
+  index?: GedcomKnowledgeSearchIndexEntry[];
 }
 
 interface GedcomKnowledgeGrepResponseBody extends GedcomKnowledgeGrepResult {
@@ -158,6 +160,11 @@ interface GedcomKnowledgeGrepResponseBody extends GedcomKnowledgeGrepResult {
 const GREP_DEFAULT_MATCH_LIMIT = 50;
 const GREP_MAX_MATCH_LIMIT = 50;
 const GREP_MAX_TOTAL_BYTES = 200_000;
+// Above GREP_INDEX_THRESHOLD_BYTES of full entries (the run_lua guidance family is ~80KB and is
+// still returned whole) a grep returns a compact {id, title} index of every match plus only the
+// entries that fit in GREP_INDEXED_ENTRIES_BYTES, as search_gedcom_knowledge does at SEARCH_MAX_TOTAL_BYTES.
+const GREP_INDEX_THRESHOLD_BYTES = 100_000;
+const GREP_INDEXED_ENTRIES_BYTES = 20_000;
 
 /** Full-text grep across the whole corpus (title, breadcrumb, and body), returning the
  * complete matching entries -- not a truncated excerpt window like searchGedcomKnowledge's
@@ -169,19 +176,30 @@ export function grepGedcomKnowledge(
   pattern: string,
   options: { regex?: boolean; limit?: number } = {},
 ): GedcomKnowledgeGrepResult {
-  return grepEntries(corpus, pattern, options, {
+  const { matches, allMatches, totalMatches, truncated } = grepEntries(corpus, pattern, options, {
     defaultLimit: GREP_DEFAULT_MATCH_LIMIT,
     maxLimit: GREP_MAX_MATCH_LIMIT,
     maxTotalBytes: GREP_MAX_TOTAL_BYTES,
   });
+  const matchBytes = Buffer.byteLength(JSON.stringify(matches), "utf8");
+  if (matchBytes <= GREP_INDEX_THRESHOLD_BYTES) {
+    return { matches, totalMatches, truncated };
+  }
+  const index = allMatches.map(({ id, title }) => ({ id, title }));
+  const indexBytes = Buffer.byteLength(JSON.stringify(index), "utf8");
+  const fitted = fitMatchesInBudget(
+    matches,
+    Math.max(0, GREP_INDEXED_ENTRIES_BYTES - indexBytes - NOTE_BYTES_RESERVE),
+  );
+  return { matches: fitted, totalMatches, truncated: true, index };
 }
 
 // Steers Claude's own behavior when it uses this tool.
-export const GREP_GEDCOM_KNOWLEDGE_DESCRIPTION = `Full-text search across the entire GEDCOM/FH domain-knowledge corpus -- matches against each entry's complete title, breadcrumb, and body text, and returns the complete matching entries (search_gedcom_knowledge already returns full entries too, but ranks a natural-language query by word-overlap, which can bury an exact match under unrelated entries sharing common words).
+export const GREP_GEDCOM_KNOWLEDGE_DESCRIPTION = `Full-text search across the entire GEDCOM/FH domain-knowledge corpus -- matches against each entry's id, complete title, breadcrumb, and body text (an exact id returns that entry first; a prefix such as "fhbridge-" lists the family), and returns the complete matching entries (search_gedcom_knowledge already returns full entries too, but ranks a natural-language query by word-overlap, which can bury an exact match under unrelated entries sharing common words).
 
 Use this when search_gedcom_knowledge's natural-language ranking doesn't surface what you need, or when you only know a fragment of what you're looking for -- an exact function name (e.g. "getFamilyGroup"), a Data Reference qualifier code, an exact phrase -- but a sentence-style query keeps returning something else first. To list every fhBridge.* function's reference entry in one call, grep the breadcrumb "fhBridge API reference".
 
-By default the pattern is matched as a literal, case-insensitive substring. Pass regex: true to match it as a case-insensitive regular expression instead. Results are capped (a limited number of matches, and a limited total size) so an overly broad pattern can't dump the whole corpus in one response -- narrow the pattern and retry if the result reports truncation.`;
+By default the pattern is matched as a literal, case-insensitive substring. Pass regex: true to match it as a case-insensitive regular expression instead. Results are capped (a limited number of matches, and a limited total size) so an overly broad pattern can't dump the whole corpus in one response -- narrow the pattern and retry if the result reports truncation. A result too large to return in full comes back as a compact {id, title} index of every match plus the first entries that fit.`;
 
 // Steers Claude's own behavior when it uses this tool. Kept under the ~2048-byte
 // deferred-tool-loading truncation point some MCP clients enforce (same failure class
@@ -232,7 +250,9 @@ function grepResult(pattern: string, result: GedcomKnowledgeGrepResult): CallToo
   }
   const body: GedcomKnowledgeGrepResponseBody = { ...result };
   if (result.truncated) {
-    body.note = `Truncated: ${result.totalMatches} entries matched "${pattern}", only ${result.matches.length} returned. Narrow the pattern to see the rest.`;
+    body.note = result.index
+      ? `Truncated: ${result.totalMatches} entries matched "${pattern}", only ${result.matches.length} fit in full. Every match is named in "index" (id/title) -- fetch one by grepping its exact id, or narrow the pattern.`
+      : `Truncated: ${result.totalMatches} entries matched "${pattern}", only ${result.matches.length} returned. Narrow the pattern to see the rest.`;
   }
   return { content: [{ type: "text", text: JSON.stringify(body) }] };
 }

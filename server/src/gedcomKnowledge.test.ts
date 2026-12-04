@@ -237,6 +237,46 @@ describe("grepGedcomKnowledge", () => {
   });
 });
 
+describe("grepGedcomKnowledge id matching and compact index (issue #190)", () => {
+  const entry = (id: string, title: string, text: string) =>
+    JSON.stringify({ id, title, breadcrumb: ["Bridge"], confidence: "Documented", source: "test", text });
+  const small = parseGedcomKnowledgeCorpus(
+    [
+      entry("fhbridge-getdefinedroles", "fhBridge.getDefinedRoles", "Roles to use when adding a witness (see fhbridge-addwitnesschecked)."),
+      entry("fhbridge-addwitnesschecked", "fhBridge.addWitnessChecked", "Adds a witness with a checked role."),
+      entry("other-topic", "Other topic", "Unrelated."),
+    ].join("\n"),
+  );
+
+  it("returns the entry itself, first, when the pattern is its exact id", () => {
+    const result = grepGedcomKnowledge(small, "fhbridge-addwitnesschecked");
+    expect(result.matches[0].id).toBe("fhbridge-addwitnesschecked");
+  });
+
+  it("lists every entry whose id starts with a prefix", () => {
+    const ids = grepGedcomKnowledge(small, "fhbridge-").matches.map((m) => m.id);
+    expect(ids).toEqual(expect.arrayContaining(["fhbridge-getdefinedroles", "fhbridge-addwitnesschecked"]));
+    expect(ids).not.toContain("other-topic");
+  });
+
+  it("returns a compact {id, title} index of every match instead of full text when the result is large", () => {
+    const big = parseGedcomKnowledgeCorpus(
+      Array.from({ length: 40 }, (_, i) => entry(`fhbridge-big-${i}`, `fhBridge.big${i}`, `needle ${"x".repeat(3000)}`)).join("\n"),
+    );
+    const result = grepGedcomKnowledge(big, "needle");
+    expect(result.totalMatches).toBe(40);
+    expect(result.truncated).toBe(true);
+    expect(result.index).toHaveLength(40);
+    expect(result.index?.[0]).toEqual({ id: "fhbridge-big-0", title: "fhBridge.big0" });
+    expect(Buffer.byteLength(JSON.stringify(result), "utf8")).toBeLessThan(25_000);
+    expect(result.matches.length).toBeGreaterThan(0);
+  });
+
+  it("omits the index when everything fits", () => {
+    expect(grepGedcomKnowledge(small, "fhbridge-").index).toBeUndefined();
+  });
+});
+
 describe("grepGedcomKnowledge real-corpus case (issue #101)", () => {
   it("finds fhBridge.getFamilyGroup's documented contract by the literal function name, unburied by the token-overlap fallback a natural-language query falls back to", () => {
     const corpus = loadGedcomKnowledgeFromFile(

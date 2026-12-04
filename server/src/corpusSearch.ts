@@ -4,6 +4,7 @@
  * menu/feature/concept-name lookups, which is most of what either corpus gets used for. */
 
 export interface SearchableEntry {
+  id?: string;
   title: string;
   breadcrumb: string[];
   text: string;
@@ -215,6 +216,8 @@ export function buildGrepMatcher(pattern: string, isRegex: boolean): (haystack: 
 
 export interface GrepResult<T> {
   matches: T[];
+  /** Every entry that matched, before the limit and byte cap; entries whose id matches come first. */
+  allMatches: T[];
   totalMatches: number;
   truncated: boolean;
 }
@@ -243,9 +246,15 @@ export function grepEntries<T extends SearchableEntry>(
   const limit = Math.min(options.limit ?? limits.defaultLimit, limits.maxLimit);
   const matcher = buildGrepMatcher(pattern, options.regex ?? false);
 
-  const allMatches = corpus.filter(
-    (entry) => matcher(entry.title) || matcher(entry.breadcrumb.join(" ")) || matcher(entry.text),
-  );
+  const idMatches = corpus.filter((entry) => entry.id !== undefined && matcher(entry.id));
+  const idMatched = new Set(idMatches);
+  const allMatches = [
+    ...idMatches,
+    ...corpus.filter(
+      (entry) =>
+        !idMatched.has(entry) && (matcher(entry.title) || matcher(entry.breadcrumb.join(" ")) || matcher(entry.text)),
+    ),
+  ];
 
   const matches: T[] = [];
   let totalBytes = 0;
@@ -261,6 +270,7 @@ export function grepEntries<T extends SearchableEntry>(
 
   return {
     matches,
+    allMatches,
     totalMatches: allMatches.length,
     truncated: matches.length < allMatches.length,
   };
