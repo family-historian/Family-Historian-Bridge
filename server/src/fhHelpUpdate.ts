@@ -127,7 +127,7 @@ export async function checkFhHelpUpdates(
 // this server that reaches the network, so Claude must not call it silently.
 export const CHECK_FH_HELP_UPDATES_DESCRIPTION = `Check family-historian.co.uk for a newer version of the bundled Family Historian 8 help corpus, and download it if one exists.
 
-This makes an outbound network request to family-historian.co.uk — the only network access this server ever performs. Tell the user what you're about to do and why before calling this tool; do not call it as a silent side effect of answering an unrelated question. Only call it when the user has asked to check for or fetch help-content updates.`;
+This makes an outbound network request to family-historian.co.uk. Tell the user what you're about to do and why before calling this tool; do not call it as a silent side effect of answering an unrelated question. Only call it when the user has asked to check for or fetch help-content updates.`;
 
 export function registerCheckFhHelpUpdatesTool(
   server: McpServer,

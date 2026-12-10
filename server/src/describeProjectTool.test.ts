@@ -507,3 +507,46 @@ describe("describe_project userModules: unknown fields are null, lists are array
     expect(withUserModulesShape({ fhAppVersion: "8.0.3" })).toEqual({ fhAppVersion: "8.0.3", userModules: null });
   });
 });
+
+describe("handleDescribeProject update check", () => {
+  const SUCCESS = '{"recordCounts":{"INDI":1}}';
+  const newerRelease = (latest: string | null) => ({
+    enabled: true,
+    now: () => 0,
+    fetchLatest: async () => ({ version: latest }),
+    readState: async () => undefined,
+    writeState: async () => undefined,
+  });
+
+  it("appends an update note after the project JSON when a newer release exists", async () => {
+    const result = await handleDescribeProject(
+      { runLuaOnBridge: async () => SUCCESS, queryBridgeVersion: matchingVersion },
+      newerRelease("999.0.0"),
+    );
+    const text = (result.content[0] as { text: string }).text;
+    const [json, note] = text.split("\n\n");
+    expect(JSON.parse(json).recordCounts).toEqual({ INDI: 1 });
+    expect(note).toContain("AI Connector 999.0.0 has been released");
+  });
+
+  it("adds nothing when the installed version is current", async () => {
+    const result = await handleDescribeProject(
+      { runLuaOnBridge: async () => SUCCESS, queryBridgeVersion: matchingVersion },
+      newerRelease(SERVER_VERSION),
+    );
+    expect(() => JSON.parse((result.content[0] as { text: string }).text)).not.toThrow();
+  });
+
+  it("still tells the user about an update when no Session is running", async () => {
+    const result = await handleDescribeProject(
+      {
+        runLuaOnBridge: async () => SUCCESS,
+        queryBridgeVersion: async () => {
+          throw new BridgeConnectionRefusedError();
+        },
+      },
+      newerRelease("999.0.0"),
+    );
+    expect((result.content[0] as { text: string }).text).toContain("AI Connector 999.0.0");
+  });
+});

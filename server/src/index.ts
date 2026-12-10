@@ -16,6 +16,7 @@ import { makeDefaultFhHelpUpdateDeps, registerCheckFhHelpUpdatesTool } from "./f
 import { loadGedcomKnowledgeFromFile, registerGedcomKnowledgeTools } from "./gedcomKnowledge.js";
 import type { GedcomKnowledgeStore } from "./gedcomKnowledge.js";
 import { SERVER_VERSION } from "./serverVersion.js";
+import { makeDefaultUpdateCheckDeps } from "./updateCheck.js";
 
 // The corpus.jsonl produced by the sibling fh-help/fh8-help-site project. Bundled here,
 // kept up to date via the check_fh_help_updates tool (see fhHelpUpdate.ts) rather than
@@ -34,6 +35,10 @@ const GEDCOM_KNOWLEDGE_CORPUS_PATH = fileURLToPath(
   new URL("../data/gedcom-knowledge-corpus.jsonl", import.meta.url),
 );
 
+// Last AI Connector update check (time + latest version), so describe_project asks the site at
+// most once a day. Beside the bundled corpora, like fh-help-corpus.meta.json.
+const UPDATE_CHECK_STATE_PATH = fileURLToPath(new URL("../data/update-check.json", import.meta.url));
+
 const server = new McpServer({
   name: "fh-mcp-bridge",
   version: SERVER_VERSION,
@@ -41,7 +46,11 @@ const server = new McpServer({
 
 registerRunLuaTool(server);
 registerUndoCommitsTool(server);
-registerDescribeProjectTool(server);
+registerDescribeProjectTool(
+  server,
+  undefined,
+  makeDefaultUpdateCheckDeps(UPDATE_CHECK_STATE_PATH, `fh-mcp-bridge/${SERVER_VERSION}`),
+);
 registerAuthorFhPluginTool(server);
 registerInstallFhPluginTool(server);
 registerAuthorFhQueryTool(server);

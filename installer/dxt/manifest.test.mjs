@@ -90,9 +90,10 @@ test("buildManifest's server section runs the bundled server with Claude Desktop
   assert.equal(server.entry_point, "server/dist/index.js");
   assert.equal(server.mcp_config.command, "node");
   assert.deepEqual(server.mcp_config.args, ["${__dirname}/server/dist/index.js"]);
-  // No user_config today (server/src/index.ts takes no env/args), so mcp_config shouldn't
-  // reference one.
-  assert.equal(server.mcp_config.env, undefined);
+  // The only env var: the check_for_updates setting, read by server/src/updateCheck.ts.
+  assert.deepEqual(server.mcp_config.env, {
+    FH_AI_CONNECTOR_UPDATE_CHECK: "${user_config.check_for_updates}",
+  });
 });
 
 test("buildManifest declares only the platforms this project actually ships a release for", () => {
@@ -124,7 +125,10 @@ test("buildManifest gives every declared tool a non-empty description", () => {
   }
 });
 
-test("buildManifest has no user_config (the server takes no configuration today)", () => {
-  const manifest = buildManifest({ version: "0.6.0" });
-  assert.equal(manifest.user_config, undefined);
+test("buildManifest's only user_config is check_for_updates, on by default", () => {
+  const { user_config } = buildManifest({ version: "0.6.0" });
+  assert.deepEqual(Object.keys(user_config), ["check_for_updates"]);
+  assert.equal(user_config.check_for_updates.type, "boolean");
+  assert.equal(user_config.check_for_updates.default, true);
+  assert.equal(user_config.check_for_updates.required, false);
 });

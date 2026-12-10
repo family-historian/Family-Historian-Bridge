@@ -15,6 +15,10 @@
   0039), `bridgeState` (bridgeVersion/serverVersion/versionStatus/accessMode, merged from the
   same VERSION exchange, no second connection). Unknown fields are `null`, never omitted
   (the server fills in the nulls and empty arrays the Lua side can't send).
+  **Update check** (ADR 0046): at most daily, the server fetches the latest AI Connector
+  version from family-historian.co.uk and appends an "Update available" text note after
+  the JSON (also on no-Session/blocked results). Opt-out `.mcpb` setting
+  `check_for_updates` → `FH_AI_CONNECTOR_UPDATE_CHECK`.
 - **author_fh_plugin**: scaffolds a standalone Report/Query `.fh_lua` plugin, returned as
   text for the user to save. Report gets `@Type: report` + `FH_GetRecordSectionContent`
   wrapper; Query gets neither (no required header/entry-point in FH's own architecture).

@@ -7,7 +7,8 @@ import {
 } from "./bridgeClient.js";
 import { interpretBridgeResponse } from "./bridgeResponse.js";
 import { SERVER_VERSION } from "./serverVersion.js";
-import { checkVersionThenRunScript, type BridgeScriptDeps } from "./versionCheck.js";
+import { appendVersionNote, checkVersionThenRunScript, type BridgeScriptDeps } from "./versionCheck.js";
+import { getLatestVersion, updateAvailableNote, type UpdateCheckDeps } from "./updateCheck.js";
 
 export type DescribeProjectDeps = BridgeScriptDeps;
 
@@ -374,18 +375,28 @@ return {
 // to merge structured data into.
 export async function handleDescribeProject(
   deps: DescribeProjectDeps = defaultDeps,
+  updateCheck: UpdateCheckDeps | null = null,
 ): Promise<CallToolResult> {
+  // Started before the Bridge call so the fetch overlaps it; never rejects.
+  const latest = updateCheck ? getLatestVersion(updateCheck) : Promise.resolve(null);
+
   const run = await checkVersionThenRunScript(
     { ...deps, tool: "describe_project" },
     SERVER_VERSION,
     DESCRIBE_PROJECT_SCRIPT,
   );
-  if (run.block) return run.block;
+  if (run.block) {
+    return appendVersionNote(run.block, updateAvailableNote(await latest, SERVER_VERSION, null));
+  }
 
-  return interpretBridgeResponse(
+  const result = interpretBridgeResponse(
     run.raw,
     { bridgeState: run.versionCheck.bridgeState },
     withUserModulesShape,
+  );
+  return appendVersionNote(
+    result,
+    updateAvailableNote(await latest, SERVER_VERSION, run.versionCheck.bridgeState.bridgeVersion),
   );
 }
 
@@ -429,6 +440,7 @@ export function withUserModulesShape(result: Record<string, unknown>): Record<st
 export function registerDescribeProjectTool(
   server: McpServer,
   deps: DescribeProjectDeps = defaultDeps,
+  updateCheck: UpdateCheckDeps | null = null,
 ): void {
   server.registerTool(
     "describe_project",
@@ -436,6 +448,6 @@ export function registerDescribeProjectTool(
       description: DESCRIBE_PROJECT_DESCRIPTION,
       inputSchema: {},
     },
-    () => handleDescribeProject(deps),
+    () => handleDescribeProject(deps, updateCheck),
   );
 }

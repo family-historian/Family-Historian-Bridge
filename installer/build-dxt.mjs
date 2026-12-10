@@ -61,7 +61,11 @@ mkdirSync(join(stagingDir, "server"), { recursive: true });
 cpSync(join(serverDir, "package.json"), join(stagingDir, "server", "package.json"));
 cpSync(join(serverDir, "package-lock.json"), join(stagingDir, "server", "package-lock.json"));
 cpSync(join(serverDir, "dist"), join(stagingDir, "server", "dist"), { recursive: true });
-cpSync(join(serverDir, "data"), join(stagingDir, "server", "data"), { recursive: true });
+// update-check.json is this machine's own last-check state, not something to ship.
+cpSync(join(serverDir, "data"), join(stagingDir, "server", "data"), {
+  recursive: true,
+  filter: (src) => !src.endsWith("update-check.json"),
+});
 
 console.log("== Installing production-only server dependencies (npm ci --omit=dev) ==");
 // Per Anthropic's own MCPB bundling guidance: "Run npm install --production to create

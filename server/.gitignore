@@ -2,3 +2,4 @@ node_modules/
 dist/
 coverage/
 data/fh-help-corpus.meta.json
+data/update-check.json

@@ -17,9 +17,11 @@ This guide assumes both halves are already installed. Not installed yet? See
 ## How it works, in short
 
 Two pieces talk to each other over your own machine only (nothing goes over the internet
-except your normal conversation with Claude and one deliberate exception: Claude can, if
-you ask it to, check family-historian.co.uk for an updated copy of the bundled FH8 help
-content, see [What it can do right now](#what-it-can-do-right-now)):
+except your normal conversation with Claude and two exceptions, both to
+family-historian.co.uk: Claude can, if you ask it to, check for an updated copy of the
+bundled FH8 help content, see [What it can do right now](#what-it-can-do-right-now); and
+once a day the server checks whether a newer AI Connector is available, see
+[Updates](#updates)):
 
 - A small **Bridge plugin** runs inside FH itself, with Start/Stop buttons.
 - An **MCP server** runs alongside Claude Desktop and forwards Claude's questions to the
@@ -87,8 +89,7 @@ cannot create, edit, or delete anything in your project. In particular it can:
   plugin authoring) and ground its answers in it, even with no Bridge Session running.
   This doesn't touch your tree data at all. The help content is bundled with the server;
   ask Claude to check for an update if you think it's stale and it'll fetch a fresh copy
-  from family-historian.co.uk, the one thing this server ever does over the internet,
-  and only when you ask for it.
+  from family-historian.co.uk, only when you ask for it.
 
 In a **Read-write** Session, Claude can additionally create, edit, and delete records,
 facts, source citations, and notes *while answering a live question*, the same way it
@@ -159,6 +160,18 @@ Once you've reviewed it, you have two ways to install it:
 
 Tell Claude which kind you want, a **Report** plugin (shows in FH's Report Window) or a
 **Query** plugin (shows a list in FH's Query Window), and what it should do.
+
+## Updates
+
+Once a day, when Claude first looks at your project, the server asks family-historian.co.uk
+which AI Connector version is current. If yours is older, Claude tells you. Download both
+the AI Connector plugin (`.fh_lua`) and the MCP server (`.mcpb`) from the
+[AI Connector page](https://www.family-historian.co.uk/ai-connector), install both, then
+restart Claude Desktop and reopen the AI Connector in Family Historian.
+
+The check sends only the version number, never anything from your project. To turn it off,
+untick **Check for updates** on the extension in Claude Desktop (Settings → Extensions).
+If you're offline the check fails silently and tries again the next day.
 
 ## Troubleshooting
 

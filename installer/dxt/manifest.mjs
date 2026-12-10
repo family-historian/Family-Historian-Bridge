@@ -68,10 +68,21 @@ export function buildManifest({ version }) {
       mcp_config: {
         command: "node",
         args: ["${__dirname}/server/dist/index.js"],
+        env: {
+          FH_AI_CONNECTOR_UPDATE_CHECK: "${user_config.check_for_updates}",
+        },
       },
     },
-    // No user_config: server/src/index.ts takes no env vars or CLI args today -- every
-    // request goes through the single run_lua tool instead of build-time configuration.
+    user_config: {
+      check_for_updates: {
+        type: "boolean",
+        title: "Check for updates",
+        description:
+          "Once a day, ask family-historian.co.uk whether a newer AI Connector is available. Sends no family tree data.",
+        default: true,
+        required: false,
+      },
+    },
     tools: readToolCatalog().map(({ name, bundleDescription }) => ({
       name,
       description: bundleDescription,
