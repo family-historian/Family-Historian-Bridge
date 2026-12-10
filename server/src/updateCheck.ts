@@ -123,9 +123,9 @@ export function updateAvailableNote(
       ? `MCP server ${serverVersion}, Bridge plugin ${bridgeVersion}`
       : `version ${serverVersion}`;
   return (
-    `Update available: AI Connector ${latest} has been released (installed: ${installed}). ` +
-    `Tell the user, once in this conversation: download both the AI Connector plugin (.fh_lua) ` +
-    `and the MCP server (.mcpb) from ${AI_CONNECTOR_PAGE}, install both, then restart Claude ` +
-    `Desktop and reopen the AI Connector in Family Historian.`
+    `Update available: AI Connector ${latest} is on ${AI_CONNECTOR_PAGE} ` +
+    `(installed: ${installed}). Updating takes both downloads from that page: the AI Connector ` +
+    `plugin (.fh_lua) for Family Historian and the MCP server (.mcpb) for Claude Desktop. ` +
+    `After installing both, restart Claude Desktop and reopen the AI Connector in Family Historian.`
   );
 }

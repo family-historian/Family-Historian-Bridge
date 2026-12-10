@@ -526,7 +526,7 @@ describe("handleDescribeProject update check", () => {
     const text = (result.content[0] as { text: string }).text;
     const [json, note] = text.split("\n\n");
     expect(JSON.parse(json).recordCounts).toEqual({ INDI: 1 });
-    expect(note).toContain("AI Connector 999.0.0 has been released");
+    expect(note).toContain("Update available: AI Connector 999.0.0 is on");
   });
 
   it("adds nothing when the installed version is current", async () => {
