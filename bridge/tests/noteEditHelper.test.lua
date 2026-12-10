@@ -351,6 +351,16 @@ local okExW, errExW = pcall(noteEditHelper.editNote, excludedNote, { { op = 'app
 check(okExW == false and contains(errExW, 'Excluded'), 'editNote refuses a note owned by an Excluded person')
 familyHelper.setPrivacySettings(nil)
 
+-- Name Only shows a person's name, not their notes; editNote's find text could probe the
+-- note's content, so it is refused too.
+familyHelper.setPrivacySettings({ privateVisibility = 'all', livingVisibility = 'nameOnly' })
+local nameOnlyNote = newNote({ text = 'Detail.', bRich = false }, nil, flagged('__LIVING'))
+local okNoR, errNoR = pcall(noteEditHelper.getNote, nameOnlyNote)
+check(okNoR == false and contains(errNoR, 'Visibility'), 'getNote refuses a note owned by a Name Only person')
+local okNoW, errNoW = pcall(noteEditHelper.editNote, nameOnlyNote, { { op = 'append', text = ' x' } })
+check(okNoW == false and contains(errNoW, 'Visibility'), 'editNote refuses a note owned by a Name Only person')
+familyHelper.setPrivacySettings(nil)
+
 local hidden = addRecord('INDI', 5, { kids = { { tag = '_FLGS', kids = { { tag = '__LIVING', kids = {} } } } } })
 familyHelper.setPrivacySettings({ privateVisibility = 'all', livingVisibility = 'nameOnly' })
 local writesVis = #writes

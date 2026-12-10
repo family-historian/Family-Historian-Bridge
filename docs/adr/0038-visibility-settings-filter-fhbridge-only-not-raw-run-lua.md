@@ -1,5 +1,7 @@
 # Private/Living Visibility settings filter fhBridge helpers only, not raw run_lua
 
+**Superseded by ADR 0047** (issue #147): restricted Visibility now blocks raw `fh*`/`fhu` calls in run_lua.
+
 Issue #141 added a per-flag Visibility level (Exclude/Name Only/All) for the Private and
 Living Record Flags, enforced inside every `fhBridge.*` helper (`getFamilyGroup`,
 `getAncestors`, `getDescendants`, `findByNames`, `getAllDetails`, `getFactsByTag`, and the

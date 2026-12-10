@@ -522,48 +522,24 @@ do
     'M.run with no privacySettings argument defaults to unfiltered "all"/"all"')
 end
 
--- Bulk-enumeration pre-scan: raw MoveToFirstRecord bypasses every fhBridge.*
--- helper's Visibility filtering, so it's rejected while any Visibility level is restricted.
+-- Restricted Visibility is enforced by the sandbox env (ADR 0047), not a text pre-scan: raw
+-- reads and fhu raise a Visibility error, and naming MoveToFirstRecord is no longer rejected.
 do
   local restricted = { privateVisibility = 'exclude', livingVisibility = 'all' }
-  local response = runScript.run("ptr:MoveToFirstRecord('INDI')", 'read-only', restricted)
-  check(contains(response, '"error"') and contains(response, 'MoveToFirstRecord') and contains(response, 'bypasses'),
-    'MoveToFirstRecord is rejected while privateVisibility is restricted')
-  check(contains(response, 'exclude') and contains(response, 'all'),
-    'the rejection names both Visibility levels actually in effect')
+  local raw = runScript.run("return fhGetItemText(nil, '~.NAME')", 'read-only', restricted)
+  check(contains(raw, '"error"') and contains(raw, 'fhGetItemText is unavailable') and contains(raw, 'fhBridge'),
+    'a raw read under restricted Visibility fails with the Visibility error, pointing at fhBridge')
+
+  local viaFhu = runScript.run("for p in fhu.records('INDI') do end", 'read-only', restricted)
+  check(contains(viaFhu, 'fhu.records is unavailable'), 'fhu under restricted Visibility fails with the Visibility error')
+
+  check(not contains(runScript.run("ptr:MoveToFirstRecord('INDI')", 'read-only', restricted), 'Visibility'),
+    'naming MoveToFirstRecord is not rejected: pointer navigation alone reads nothing')
+
+  -- No fhBeginsWithVowel stub in this file, so it fails as a nil call -- but not as blocked.
+  check(not contains(runScript.run("return fhBeginsWithVowel('Anne')", 'read-only', restricted), 'unavailable'),
+    'functions on the restricted allowlist are not blocked')
 end
-
-do
-  local restricted = { privateVisibility = 'all', livingVisibility = 'nameOnly' }
-  local response = runScript.run("ptr:MoveToFirstRecord('FAM')", 'read-only', restricted)
-  check(contains(response, 'MoveToFirstRecord'),
-    'MoveToFirstRecord is rejected while livingVisibility alone is restricted, regardless of which record tag is enumerated')
-end
-
--- "not rejected" is checked via absence of the violation's own wording, not absence of
--- '"error"' generally -- ptr is an undefined global in this fixture script, so it still
--- fails at execution with an unrelated "attempt to index a nil value" error either way.
-check(not contains(runScript.run("ptr:MoveToFirstRecord('INDI')", 'read-only'), 'bypasses'),
-  'MoveToFirstRecord is not rejected by the pre-scan when no privacySettings argument is passed (defaults to unfiltered "all"/"all")')
-
-check(not contains(runScript.run("ptr:MoveToFirstRecord('INDI')", 'read-only', { privateVisibility = 'all', livingVisibility = 'all' }), 'bypasses'),
-  'MoveToFirstRecord is not rejected by the pre-scan when both Visibility levels are explicitly "all"')
-
-check(not contains(runScript.run("return fhBeginsWithVowel('Anne')", 'read-only', { privateVisibility = 'exclude', livingVisibility = 'all' }), 'MoveToFirstRecord'),
-  'a script that never mentions MoveToFirstRecord is unaffected by a restricted Visibility level')
-
--- fhu.records/allItems/indiList are the RUN_LUA_DESCRIPTION-recommended idioms for iterating
--- records -- all three just wrap MoveToFirstRecord/MoveNext internally, so each is rejected
--- the same as a hand-rolled MoveToFirstRecord loop, not waved through as the "safe" choice.
-for _, call in ipairs({ 'fhu.records', 'fhu.allItems', 'fhu.indiList' }) do
-  local restricted = { privateVisibility = 'exclude', livingVisibility = 'all' }
-  local response = runScript.run("for p in " .. call .. "('INDI') do end", 'read-only', restricted)
-  check(contains(response, call) and contains(response, 'bypasses'),
-    call .. ' is rejected while privateVisibility is restricted, same as a raw MoveToFirstRecord loop')
-end
-
-check(not contains(runScript.run("local records = {}; return records", 'read-only', { privateVisibility = 'exclude', livingVisibility = 'all' }), 'bypasses'),
-  'a bare local variable named records is not mistaken for the fhu.records idiom (word-boundary match requires the fhu. prefix)')
 
 -- User project modules: require() end to end through a real sandbox env, with fhLoadTextFile
 -- and fhFileUtils faked (testHelpers.fakeFhFiles) over an in-memory project folder.
@@ -626,9 +602,9 @@ do
   files.dotref = 'local p = fhNewItemPtr()\np:MoveTo(p, ".DATE")\nreturn 1'
   check(contains(run("return require('dotref')"), 'dotref.lua'), 'the leading-dot data-reference pre-scan applies to module text')
 
-  files.walker = 'local p = fhNewItemPtr()\np:MoveToFirstRecord("INDI")\nreturn 1'
-  check(contains(run("return require('walker')", 'read-only', { privateVisibility = 'exclude', livingVisibility = 'all' }), 'bypasses'),
-    'the bulk-enumeration pre-scan applies to module text while Visibility is restricted')
+  files.walker = 'return fhGetItemText(nil, "~.NAME")'
+  check(contains(run("return require('walker')", 'read-only', { privateVisibility = 'exclude', livingVisibility = 'all' }), 'fhGetItemText is unavailable'),
+    'a module compiled against a restricted env gets the same Visibility block as the script')
 
   files.thrower = 'local x = 1\nerror("module failed here")'
   check(contains(run("return require('thrower')"), 'thrower.lua:2: module failed here'),
@@ -684,8 +660,10 @@ do
   local restricted = { privateVisibility = 'exclude', livingVisibility = 'all' }
   local describeStyle = runScript.run("return fhBridge.listModules()", 'read-only', nil,
     { folder = folder, sessionVisibility = restricted })
-  check(contains(describeStyle, '"name":"walker"') and contains(describeStyle, 'bypasses'),
-    'modules are pre-scanned against the Session\'s real Visibility even when the script itself runs unfiltered, as describe_project does')
+  local openStyle = runScript.run("return fhBridge.listModules()", 'read-only', nil, { folder = folder })
+  check(contains(describeStyle, '"name":"walker"') and not contains(describeStyle, '"loaded"')
+      and contains(openStyle, '"loaded"'),
+    'an unfiltered env (describe_project) lists a restricted Session\'s modules by name only, without loading them')
 
   fake.restore()
 end

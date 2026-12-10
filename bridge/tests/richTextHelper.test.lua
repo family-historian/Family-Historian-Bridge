@@ -447,7 +447,18 @@ check(#setTextCalls == setTextCallCountBeforeExcluded, 'a rejected setTftfText c
 local okValidateExcluded = pcall(richTextHelper.validateSetTftfText, fieldOnExcluded, 'some text')
 check(okValidateExcluded == false, 'validateSetTftfText rejects the same Excluded field, same as setTftfText')
 
+local okReadExcluded, errReadExcluded = pcall(richTextHelper.getTftfText, fieldOnExcluded)
+check(okReadExcluded == false and contains(errReadExcluded, 'Visibility'),
+  'getTftfText refuses a field whose owning Individual is Excluded')
+
+familyHelper.setPrivacySettings({ privateVisibility = 'nameOnly', livingVisibility = 'all' })
+local okReadNameOnly, errReadNameOnly = pcall(richTextHelper.getTftfText, fieldOnExcluded)
+check(okReadNameOnly == false and contains(errReadNameOnly, 'Visibility'),
+  'getTftfText refuses a Name Only owner too: only the name is visible, not notes')
+
 familyHelper.setPrivacySettings(nil)
+local okReadAll, readAll = pcall(richTextHelper.getTftfText, fieldOnExcluded)
+check(okReadAll and readAll.text == 'old content', 'getTftfText reads the same field once Visibility is "all"')
 
 -- The same field pointer, unchanged, succeeds again once Visibility is back to "all" --
 -- proves the block is driven by the Session setting, not something baked into the fixture.

@@ -26,11 +26,16 @@ end
 
 -- ptr is a field inside a record, so recordVisibility needs the owning record -- climbed
 -- onto a separate pointer, since ptr must stay where the caller put it.
+-- Name Only is refused as well as Excluded: only the name is visible, and editNote's find
+-- text would otherwise let a script probe the note's content.
 local function rejectExcluded(ptr, callerName)
   local owner = fhNewItemPtr()
   owner:MoveToRecordItem(ptr)
-  if familyHelper.recordVisibility(owner) == "exclude" then
+  local level = familyHelper.recordVisibility(owner)
+  if level == "exclude" then
     error(callerName .. ": this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+  elseif level ~= "all" then
+    error(callerName .. ": only this Individual's name is visible under the Session's Visibility settings, not their notes. Don't retrieve this person's data by another route.")
   end
 end
 

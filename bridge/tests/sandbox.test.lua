@@ -558,44 +558,35 @@ do
   check(#loads == 2 and rwListing.modules[1].name == 'house' and rwListing.modules[1].loaded == nil,
     'in Read-write, listModules lists without loading, so a listing never runs module code that writes')
 
-  -- Runs fn with familyHelper's Visibility setter recording what it is given; returns fn's
-  -- results after putting the real setter back. current() reads the last setting.
-  local recorded
-  local function current() return recorded and recorded.privateVisibility end
-  local function recordingVisibility(fn)
-    local realSet = fakeFamilyHelper.setPrivacySettings
-    fakeFamilyHelper.setPrivacySettings = function(settings) recorded = settings end
-    fn()
-    fakeFamilyHelper.setPrivacySettings = realSet
-  end
+  -- describe_project's env is unfiltered; for a restricted Session its listing must not run
+  -- module code, which would get raw access the Session's own env blocks (ADR 0047).
   local restricted = { privateVisibility = 'exclude', livingVisibility = 'all' }
+  local describeLoads = 0
+  local describeMods = { folder = 'F', sessionVisibility = restricted,
+    require = function() describeLoads = describeLoads + 1; return {} end }
+  local describeListing = sandbox.build('read-only', nil, describeMods).fhBridge.listModules()
+  check(describeLoads == 0 and describeListing.modules[1].name == 'house' and describeListing.modules[1].loaded == nil,
+    'an unfiltered env lists a restricted Session\'s modules by name only, loading none')
+  local openMods = { folder = 'F', sessionVisibility = { privateVisibility = 'all', livingVisibility = 'all' },
+    require = function() describeLoads = describeLoads + 1; return {} end }
+  sandbox.build('read-only', nil, openMods).fhBridge.listModules()
+  check(describeLoads == 1, 'an unfiltered env still loads modules for an unrestricted Session')
+  local restrictedMods = { folder = 'F', sessionVisibility = restricted,
+    require = function() describeLoads = describeLoads + 1; return {} end }
+  sandbox.build('read-only', restricted, restrictedMods).fhBridge.listModules()
+  check(describeLoads == 2, 'a restricted env (run_lua) loads modules, since they compile against that same env')
 
-  local seenWhileLoading
-  recordingVisibility(function()
-    local describeMods = { folder = 'F', sessionVisibility = restricted }
-    describeMods.require = function() seenWhileLoading = current(); return {} end
-    sandbox.build('read-only', nil, describeMods).fhBridge.listModules()
-  end)
-  check(seenWhileLoading == 'exclude',
-    'modules loaded for the listing see the Session\'s real Visibility, even in an env built unfiltered (describe_project)')
-  check(current() == 'all', 'after the listing, the env\'s own Visibility is put back')
-
-  local nestedLoads, innerListing, afterInner = 0, nil, nil
-  recordingVisibility(function()
-    local nestMods = { folder = 'F', sessionVisibility = restricted }
-    local nestEnv = sandbox.build('read-only', nil, nestMods)
-    nestMods.require = function()
-      nestedLoads = nestedLoads + 1
-      innerListing = nestEnv.fhBridge.listModules()
-      afterInner = current()
-      return {}
-    end
-    nestEnv.fhBridge.listModules()
-  end)
+  local nestedLoads, innerListing = 0, nil
+  local nestMods = { folder = 'F' }
+  local nestEnv = sandbox.build('read-only', nil, nestMods)
+  nestMods.require = function()
+    nestedLoads = nestedLoads + 1
+    innerListing = nestEnv.fhBridge.listModules()
+    return {}
+  end
+  nestEnv.fhBridge.listModules()
   check(nestedLoads == 1 and innerListing.modules[1].loaded == nil,
     'a module that lists while being loaded for a listing gets names only, loading nothing again')
-  check(afterInner == 'exclude',
-    'so the rest of that module still runs under the Session\'s Visibility, not the env\'s unfiltered one')
   fake.restore()
 end
 
@@ -1101,6 +1092,58 @@ do
   watchdog.INSTRUCTION_LIMIT = savedLimit
   fakeTextSearchHelper.findText, fakeSourceDiscoveryHelper.findExistingSources = originalFind, originalCensus
   check(okAll, 'six helper calls that each use over half the limit all complete in one script')
+end
+
+-- Restricted Visibility (#147, ADR 0047): only pointers, FH definitions and fhBridge.* stay
+-- usable; every raw read or write and all of fhu raise a Visibility error instead.
+do
+  local function blockedByVisibility(fn)
+    if type(fn) ~= 'function' then return false end
+    local ok, err = pcall(fn)
+    return not ok and tostring(err):find('Visibility', 1, true) ~= nil
+  end
+
+  for _, mode in ipairs({ 'read-only', 'read-write' }) do
+    for _, settings in ipairs({
+      { privateVisibility = 'exclude', livingVisibility = 'all' },
+      { privateVisibility = 'all', livingVisibility = 'nameOnly' },
+    }) do
+      local label = mode .. ', Private ' .. settings.privateVisibility .. ', Living ' .. settings.livingVisibility
+      local env = sandbox.build(mode, settings)
+
+      for _, name in ipairs({ 'fhGetItemText', 'fhGetValueAsText', 'fhGetDisplayText', 'fhIndGetName',
+          'fhCallBuiltInFunction', 'fhGetNarrSentence', 'fhGetTag', 'fhGetRecordId', 'fhGetItemPtr',
+          'fhGetLabelledText', 'fhGetRecordLinks', 'fhGetValueAsLink' }) do
+        check(blockedByVisibility(env[name]), label .. ': raw read ' .. name .. ' raises a Visibility error')
+      end
+      for _, name in ipairs({ 'fhSetValueAsText', 'fhCreateItem', 'fhDeleteItem', 'fhMoveItemAfter' }) do
+        check(blockedByVisibility(env[name]), label .. ': raw write ' .. name .. ' raises a Visibility error')
+      end
+      local okFhu, errFhu = pcall(function() return env.fhu.allItems end)
+      check(not okFhu and tostring(errFhu):find('Visibility', 1, true) ~= nil,
+        label .. ': any fhu member raises a Visibility error')
+
+      for _, name in ipairs({ 'fhNewItemPtr', 'fhNewDate', 'fhNewRichText', 'fhGetContextInfo',
+          'fhGetFactTypeInfo', 'fhGetNamedList', 'fhGetRecordTypeCount', 'fhIsValidDataRef' }) do
+        check(env[name] == _G[name], label .. ': ' .. name .. ' still wired through by reference')
+      end
+      check(type(env.fhGetFlagTag) == 'function' and env.fhGetFlagTag ~= fhGetFlagTag,
+        label .. ': fhGetFlagTag is the guarded read-only lookup, never the creating version')
+      check(type(env.fhBridge.findByNames) == 'function' and type(env.fhBridge.getAllDetails) == 'function',
+        label .. ': fhBridge read helpers stay available')
+      if mode == 'read-write' then
+        check(type(env.fhBridge.createFact) == 'function' and type(env.fhBridge.logActivity) == 'function',
+          label .. ': fhBridge write helpers stay available')
+      end
+    end
+  end
+
+  local open = sandbox.build('read-write', { privateVisibility = 'all', livingVisibility = 'all' })
+  check(open.fhGetItemText == fhGetItemText and type(open.fhu) == 'table' and getmetatable(open.fhu) == nil,
+    'unrestricted (all/all): raw reads and fhu are wired through as before')
+  check(sandbox.isRestricted({ privateVisibility = 'all', livingVisibility = 'nameOnly' })
+    and not sandbox.isRestricted({ privateVisibility = 'all', livingVisibility = 'all' })
+    and not sandbox.isRestricted(nil), 'isRestricted: true when either level is below all')
 end
 
 if failures > 0 then

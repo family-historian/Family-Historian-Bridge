@@ -366,6 +366,9 @@ function M.getFamilyGroup(indiPtr, type)
   if fhGetTag(indiPtr) ~= "INDI" then
     error("getFamilyGroup: indiPtr must point to an Individual record (got a '" .. tostring(fhGetTag(indiPtr)) .. "' record)")
   end
+  if recordVisibility(indiPtr) == "exclude" then
+    error("getFamilyGroup: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+  end
 
   local selfId = fhGetRecordId(indiPtr)
   local seen = {}
@@ -446,6 +449,9 @@ function M.getAncestors(indiPtr, maxGenerations, dnaLine)
   if fhGetTag(indiPtr) ~= "INDI" then
     error("getAncestors: indiPtr must point to an Individual record (got a '" .. tostring(fhGetTag(indiPtr)) .. "' record)")
   end
+  if recordVisibility(indiPtr) == "exclude" then
+    error("getAncestors: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+  end
   local dnaBuiltin = nil
   if dnaLine ~= nil then
     dnaBuiltin = DNA_LINE_BUILTIN[dnaLine]
@@ -519,6 +525,9 @@ function M.getDescendants(indiPtr, maxGenerations, dnaLine)
   end
   if fhGetTag(indiPtr) ~= "INDI" then
     error("getDescendants: indiPtr must point to an Individual record (got a '" .. tostring(fhGetTag(indiPtr)) .. "' record)")
+  end
+  if recordVisibility(indiPtr) == "exclude" then
+    error("getDescendants: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
   end
   local dnaBuiltin = nil
   if dnaLine ~= nil then

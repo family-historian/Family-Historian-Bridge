@@ -60,6 +60,19 @@ local function toSelfContainedTftf(sText, tblRecLinks)
   return converted
 end
 
+-- Reads need the owner fully visible: a Name Only person shows only their name. Private
+-- spans are refused outright while Private is restricted, as getNote does.
+local function rejectHiddenRead(ptr, sText, callerName)
+  local owner = fhNewItemPtr()
+  owner:MoveToRecordItem(ptr)
+  if familyHelper.recordVisibility(owner) ~= "all" then
+    error(callerName .. ": this Individual is hidden by the Session's Visibility settings (only their name is shown, if anything). Don't retrieve this person's data by another route.")
+  end
+  if familyHelper.getPrivacySettings().privateVisibility ~= "all" and sText:find("[[", 1, true) then
+    error(callerName .. ": this field contains [[private]] text and Private visibility is restricted for this Session, so it cannot be read here.")
+  end
+end
+
 -- Pure read: fetches ptr's current rich-text content as a self-contained tFTF string,
 -- ready to splice/edit with plain Lua string operations and hand to setTftfText. Works
 -- under both access modes -- fhGetValueAsRichText and fhGetQualifiedRecordId are both
@@ -72,6 +85,7 @@ function M.getTftfText(ptr)
 
   local rt = fhGetValueAsRichText(ptr)
   local sText, bRich, tblRecLinks, tblCitations = rt:GetText()
+  rejectHiddenRead(ptr, sText or "", "getTftfText")
 
   local citationCount = countTableEntries(tblCitations)
   if citationCount > 0 then

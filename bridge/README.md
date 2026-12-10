@@ -237,9 +237,10 @@ implements.
   `watchdog.pcallWithBudget` budgets (a tenth of the instruction limit per module, a fifth
   per call), to report what it exports. `bridgeSession.lua` asks
   `userModules.foldersFromFH()` for both folders on each call, and adds the Session's real
-  Visibility settings, which modules always get (pre-scan and, while listed, the `fhBridge`
-  helpers). Module text gets runScript's unrecognized-`fh*`, leading-dot and
-  bulk-enumeration pre-scans, not the write-name one. See
+  Visibility settings: modules compile against the script's env, so a restricted Session's
+  env restriction (ADR 0047) covers them, and describe_project's unfiltered listing then
+  lists them by name only. Module text gets runScript's unrecognized-`fh*` and leading-dot
+  pre-scans, not the write-name one. See
   `docs/adr/0039-user-project-modules-compile-against-the-calling-sandbox.md`.
 
 `requestFraming.lua`, `runScript.lua`, `sandbox.lua`, `jsonEncode.lua`, `watchdog.lua`,

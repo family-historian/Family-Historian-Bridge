@@ -18,7 +18,7 @@ cluster relevant to what you're touching, not all of them)
 - `mem:domain/naming` — the 3 distinct product/component names (Bridge plugin / Family
   Historian Bridge / FH MCP Bridge). Read when writing anything user-facing or renaming.
 - `mem:domain/session_lifecycle` — Session, Exit vs Stop, Access mode, Visibility settings
-  (Private/Living, issue #141, ADR 0038), Sandbox, User project module (project and user
+  (Private/Living, issues #141/#147, ADR 0047), Sandbox, User project module (project and user
   folders, shadowed), FH auto-undo, Version check. Read when touching Session/dialog/sandbox
   behavior in `bridge/`.
 - `mem:domain/mcp_tools` — domain semantics of run_lua/describe_project/author_fh_plugin/

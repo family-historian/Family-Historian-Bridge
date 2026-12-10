@@ -127,15 +127,17 @@ end
 
 local lstPrivateVisibility = newVisibilityList(lastSettings.privateVisibility)
 local lstLivingVisibility = newVisibilityList(lastSettings.livingVisibility)
--- "Experimental" link above the Visibility dropdowns: opens a message with the limits
--- ADR 0038 accepts. url is never opened: ACTION returns IGNORE, which skips IupHelp.
+-- "Experimental" link above the Visibility dropdowns: opens a message explaining what a
+-- restricted level does (ADR 0047). url is never opened: ACTION returns IGNORE, which skips IupHelp.
 local VISIBILITY_EXPERIMENTAL_MESSAGE =
     "The Private and Living settings are experimental.\n\n" ..
-    "They hide people from the AI Connector's own helper functions, which Claude uses " ..
-    "for most questions.\n\n" ..
-    "They are not a guarantee. A script Claude writes with Family Historian's own Lua " ..
-    "functions can still read hidden people, and the AI Connector can't reliably stop that.\n\n" ..
-    "Don't rely on these settings to keep sensitive information away from Claude."
+    "While either is set below All, Claude can reach your records only through the AI " ..
+    "Connector's own helper functions, which hide or shorten the people you've chosen. " ..
+    "Family Historian's raw Lua functions are switched off for Claude's scripts.\n\n" ..
+    "Some questions can't be answered while a setting is restricted. Record counts in " ..
+    "the project overview still include hidden people.\n\n" ..
+    "While these settings are experimental, treat them as a strong safeguard rather than " ..
+    "a guarantee."
 local lnkVisibilityExperimental = iup.link{title="Experimental: what this means", url=""}
 local btnSettings = iup.button{title="Settings...", padding="4x4"}
 local btnSettingsOk = iup.button{title="OK", padding="4x4"}
@@ -281,7 +283,7 @@ end
 -- pattern as currentAccessMode() above. `or "all"` guards iup.list's VALUE=="0" (nothing
 -- selected) case -- without it this would return {privateVisibility=nil, ...}, a non-nil
 -- table that skips runScript.lua's own default-to-"all" fallback while still failing every
--- =='all' check, so bulkEnumerationViolation would reject *every* script, not none.
+-- =='all' check, so every script would run restricted, not none.
 local function currentPrivacySettings()
     return {
         privateVisibility = VISIBILITY_VALUES[tonumber(lstPrivateVisibility.value)] or "all",
@@ -498,14 +500,12 @@ function timPoll:action_cb()
     sessionLogHelper.setAssistant(request.assistant)
     -- forceReadOnly (describe_project/install_fh_plugin's fixed, internal scripts) always
     -- gets unfiltered "all"/"all" privacySettings, never the Session's actual restriction:
-    -- these scripts are fixed source reviewed as part of this bridge, not user-supplied
-    -- run_lua text, and describe_project's own census walk relies on raw MoveToFirstRecord
-    -- -- passing a restricted level here would trip runScript.lua's own bulkEnumerationViolation
-    -- pre-scan and break describe_project outright the moment a Visibility level is restricted.
+    -- these scripts are fixed source reviewed as part of this bridge, and describe_project's
+    -- census needs the raw fh* reads a restricted env blocks (ADR 0047).
     local sessionVisibility = currentPrivacySettings()
     local privacySettings = not request.forceReadOnly and sessionVisibility or nil
-    -- User project modules are user-supplied, so they always get the Session's real
-    -- Visibility, even when describe_project's listing loads them.
+    -- User project modules are user-supplied: sandbox.lua's listing won't load them in an
+    -- unfiltered env while the Session is restricted.
     local modules = userModules.foldersFromFH()
     modules.sessionVisibility = sessionVisibility
     local response, rethrowErr, transactionResult =

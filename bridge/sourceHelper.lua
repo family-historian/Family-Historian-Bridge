@@ -642,7 +642,9 @@ local function citationsForSource(sourPtr)
       local owner = fhNewItemPtr()
       owner:MoveToRecordItem(citationPtr)
       local ownerTag = fhGetTag(owner)
-      if ownerTag == "INDI" or ownerTag == "FAM" then
+      -- Hidden owners are skipped entirely: listing them, or matching filters against their
+      -- citations, would expose them while Visibility is restricted.
+      if (ownerTag == "INDI" or ownerTag == "FAM") and familyHelper.recordVisible(owner) then
         table.insert(entries, {
           ptr = citationPtr:Clone(),
           tag = fhGetTag(parent),

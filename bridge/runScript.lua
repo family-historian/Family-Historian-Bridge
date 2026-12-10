@@ -204,41 +204,6 @@ local function dataReferenceViolation(scriptText)
   return table.concat(messages, '; ')
 end
 
--- Bulk-enumeration pre-scan: a script that calls MoveToFirstRecord walks the
--- raw GEDCOM tree directly, bypassing every fhBridge.* helper's Visibility filtering -- the
--- one gap this issue's own trust boundary leaves open (raw fh* calls stay unfiltered by
--- design). Only fires while a Visibility level is actually restricting something -- both
--- "all" means there's nothing to bypass, so a script run with no privacy settings active
--- never sees this message. Same word-boundary heuristic as preScanViolation: doesn't try to
--- tell which record tag is being enumerated (a FAM walk can still reach Individual data via
--- its members, so MoveToFirstRecord("FAM") is flagged the same as MoveToFirstRecord("INDI")).
--- Also catches fhu.records/fhu.allItems/fhu.indiList -- RUN_LUA_DESCRIPTION and the
--- gedcom-knowledge corpus both steer Claude to prefer these over a hand-rolled
--- MoveToFirstRecord/MoveNext loop, but all three just wrap the same unfiltered walk, so
--- leaving them out would block the discouraged idiom while waving the recommended one
--- straight through.
-local ENUMERATION_NAMES = { 'MoveToFirstRecord', 'fhu%.records', 'fhu%.allItems', 'fhu%.indiList' }
-local function bulkEnumerationViolation(scriptText, privacySettings)
-  if privacySettings.privateVisibility == 'all' and privacySettings.livingVisibility == 'all' then
-    return nil
-  end
-  local triggerName
-  for _, name in ipairs(ENUMERATION_NAMES) do
-    if containsName(scriptText, name) then
-      triggerName = name:gsub('%%', '')
-      break
-    end
-  end
-  if not triggerName then
-    return nil
-  end
-  return 'script calls ' .. triggerName .. ', which enumerates the raw GEDCOM tree and bypasses ' ..
-    'this Session\'s Visibility settings (Private: ' .. tostring(privacySettings.privateVisibility) ..
-    ', Living: ' .. tostring(privacySettings.livingVisibility) .. ') -- use fhBridge.findByNames/' ..
-    'getFamilyGroup/getAncestors/getDescendants/getAllDetails/getFactsByTag/getPersonEvents/findCandidates/findText instead, which apply ' ..
-    'these settings automatically'
-end
-
 -- Shared shape for a write-mode response that ends the whole plugin so FH's own auto-undo
 -- can act on the tree (ADR 0005): a JSON error carrying writeSessionRolledBack: true, plus
 -- the original error/message as a second return value the caller re-raises after sending.
@@ -267,13 +232,12 @@ end
 -- run rather than stopping at the first hit, so a script tripping several hears about each
 -- in one round-trip. accessMode nil skips the write-name scan, for module text: a module may
 -- hold write helpers yet be loaded in Read-only for its read helpers.
-local function textViolations(text, accessMode, privacySettings)
+local function textViolations(text, accessMode)
   local messages = {}
   for _, message in ipairs({
     accessMode and preScanViolation(text, accessMode) or false,
     unrecognizedFhCallViolation(text) or false,
     dataReferenceViolation(text) or false,
-    bulkEnumerationViolation(text, privacySettings) or false,
   }) do
     if message then
       table.insert(messages, message)
@@ -285,15 +249,15 @@ local function textViolations(text, accessMode, privacySettings)
   return table.concat(messages, '; ')
 end
 
--- Gives env its require(), searching userModules.searchOrder(modules). Module text is
--- pre-scanned against modules.sessionVisibility when present, else privacySettings.
-local function attachUserModules(env, modules, privacySettings)
+-- Gives env its require(), searching userModules.searchOrder(modules). Module text gets the
+-- same text pre-scans as a script, minus the write-name scan. Visibility is enforced by env
+-- itself (sandbox.build), since modules compile against it.
+local function attachUserModules(env, modules)
   modules = modules or {}
   local order = userModules.searchOrder(modules)
   local source = #order > 0 and userModules.folderSource(order) or nil
-  local modulePrivacy = modules.sessionVisibility or privacySettings
   local require, loadedValue = userModules.makeRequire(env, source, function(text)
-    return textViolations(text, nil, modulePrivacy)
+    return textViolations(text, nil)
   end)
   env.require = require
   -- Also kept where scripts can't reach, for fhBridge.listModules: a script may rebind its own.
@@ -309,7 +273,7 @@ function M.run(scriptText, accessMode, privacySettings, modules)
   accessMode = accessMode or 'read-only'
   privacySettings = privacySettings or { privateVisibility = 'all', livingVisibility = 'all' }
 
-  local violation = textViolations(scriptText, accessMode, privacySettings)
+  local violation = textViolations(scriptText, accessMode)
   if violation then
     return json.encode({ error = violation })
   end
@@ -318,7 +282,7 @@ function M.run(scriptText, accessMode, privacySettings, modules)
   if not envOk then
     return json.encode({ error = 'failed to build sandbox: ' .. tostring(env) })
   end
-  attachUserModules(env, modules, privacySettings)
+  attachUserModules(env, modules)
 
   local chunk, loadErr = load(scriptText, 'run_lua', 't', env)
   if not chunk then

@@ -154,6 +154,37 @@ local EXCLUDED_FH_GLOBAL_REASONS = {
 }
 M.EXCLUDED_FH_GLOBAL_REASONS = EXCLUDED_FH_GLOBAL_REASONS
 
+-- fh* globals still usable while Visibility is restricted (ADR 0047): pointer construction
+-- (helpers take pointers) and lookups of FH's own definitions, none of which read or change a
+-- record's data. fhGetFlagTag/fhGetFactTag stay as their guarded read-only lookups.
+local RESTRICTED_FH_GLOBAL_NAMES = toSet({
+  'fhNewItemPtr', 'fhGetCurrentRecordSel', 'fhGetCurrentPropertyBoxRecord',
+  'fhNewAge', 'fhNewDate', 'fhNewDatePt', 'fhNewRichText', 'fhNewSection',
+  'fhGetContextInfo', 'fhGetAppVersion', 'fhGetDataList', 'fhGetFactTypeInfo',
+  'fhGetRecordTypeCount', 'fhGetRecordTypeTag', 'fhIsValidDataRef',
+  'fhConvertANSItoUTF8', 'fhConvertUTF8toANSI', 'fhGetStringEncoding', 'fhIsConversionLossFlagSet',
+  'fhFtfEncode', 'fhFtfParamEncode', 'fhBeginsWithVowel',
+  'fhGetNamedList', 'fhGetNamedListByIndex', 'fhGetNamedListCount',
+  'fhGetFlagTag', 'fhGetFactTag',
+})
+M.RESTRICTED_FH_GLOBAL_NAMES = RESTRICTED_FH_GLOBAL_NAMES
+
+--- True when either Visibility level is below "all" (nil means unfiltered).
+function M.isRestricted(privacySettings)
+  return privacySettings ~= nil
+    and (privacySettings.privateVisibility ~= "all" or privacySettings.livingVisibility ~= "all")
+end
+
+local VISIBILITY_BLOCK_REASON = ' is unavailable while this Session\'s Private/Living Visibility is ' ..
+  'restricted: only fhBridge.* helpers can read or change records. Don\'t retrieve hidden ' ..
+  'people\'s data by another route.'
+
+local function blockedByVisibility(name)
+  return function()
+    error(name .. VISIBILITY_BLOCK_REASON, 2)
+  end
+end
+
 local function unsupportedFhu(name, reason)
   return function()
     error('fhu.' .. name .. ' is not supported over run_lua: ' .. reason)
@@ -415,20 +446,18 @@ function M.build(accessMode, privacySettings, modules)
   local listModules
   function listModules()
     -- A listing made while a module is loading gets names only: loading then would report
-    -- that module as requiring itself, and inside another listing would put this env's
-    -- Visibility back mid-load and spend past the call's budget.
+    -- that module as requiring itself, and spend past the call's budget.
     local require = modules and modules.require
-    if accessMode ~= "read-only" or not require or userModules.isRunning(listModules)
+    -- An unfiltered env (describe_project) mustn't load modules for a restricted Session: their
+    -- code would run with raw access the Session's own env blocks (ADR 0047).
+    local sessionVisibility = modules and modules.sessionVisibility
+    local looserThanSession = M.isRestricted(sessionVisibility) and not M.isRestricted(privacySettings)
+    if accessMode ~= "read-only" or not require or looserThanSession or userModules.isRunning(listModules)
         or userModules.isRunning(require) then
       return userModules.list(modules, nil)
     end
-    -- Loads run under modules.sessionVisibility, then this env's own is put back.
-    local sessionVisibility = modules and modules.sessionVisibility
-    if sessionVisibility then realFamilyHelper.setPrivacySettings(sessionVisibility) end
-    local listing = userModules.list(modules,
+    return userModules.list(modules,
       { require = require, loadedValue = modules.loadedValue, budget = listingBudget })
-    if sessionVisibility then realFamilyHelper.setPrivacySettings(privacySettings) end
-    return listing
   end
   -- Read-only helpers each get an instruction limit of their own (watchdog.callWithOwnLimit), so
   -- several whole-project helpers in one script don't add up to the script's limit.
@@ -515,6 +544,22 @@ function M.build(accessMode, privacySettings, modules)
       end
       return realWitnessRoleHelper.addWitnessChecked(...)
     end
+  end
+
+  -- Restricted Visibility: raw reads and writes would bypass the helpers' filtering, so every
+  -- fh* global outside RESTRICTED_FH_GLOBAL_NAMES and all of fhu raise instead (ADR 0047).
+  if M.isRestricted(privacySettings) then
+    for _, name in ipairs(KNOWN_FH_GLOBAL_NAMES) do
+      if not RESTRICTED_FH_GLOBAL_NAMES[name] then
+        env[name] = blockedByVisibility(name)
+      end
+    end
+    env.fhGetFlagTag = buildGuardedGetFlagTag(fhGetFlagTag)
+    env.fhGetFactTag = buildGuardedGetFactTag(fhGetFactTag)
+    env.fhu = setmetatable({}, {
+      __index = function(_, key) error('fhu.' .. tostring(key) .. VISIBILITY_BLOCK_REASON, 2) end,
+      __newindex = function() error('fhu' .. VISIBILITY_BLOCK_REASON, 2) end,
+    })
   end
 
   return env, tracker

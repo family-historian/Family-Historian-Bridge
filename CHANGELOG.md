@@ -8,10 +8,12 @@
 
 ### Changed
 
-- The Settings dialog's Visibility section has an "Experimental: what this means" link that opens a message explaining that the Private and Living settings hide people from the AI Connector's own helpers but are not a guarantee against a script using Family Historian's own Lua functions (#192).
+- While Private or Living Visibility is set below All, Claude's scripts can only reach records through the AI Connector's `fhBridge` helpers: Family Historian's raw Lua read and write functions and `fhu` are switched off and give a clear error, replacing the old check that only rejected record-enumeration loops. The Settings message explains this (#147).
+- The Settings dialog's Visibility section has an "Experimental: what this means" link that opens a message explaining what the Private and Living settings do (#192).
 
 ### Fixed
 
+- `fhBridge.getTftfText` now refuses a field owned by a hidden person (it had no Visibility check), `getNote` and `editNote` refuse Name Only people as well as Excluded ones, `findSources` leaves hidden people out of `citedBy` and its citation filters, and `getFamilyGroup`, `getAncestors` and `getDescendants` refuse to start from an Excluded person instead of listing their relatives (#147).
 - `search_gedcom_knowledge` now returns the entry whose id is the exact query first, as `grep_gedcom_knowledge` already did (#191).
 - The `fhBridge.findText` corpus entry no longer repeats its sentence about the instruction limit (#191).
 

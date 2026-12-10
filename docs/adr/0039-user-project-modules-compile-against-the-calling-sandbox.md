@@ -57,10 +57,10 @@ script, and can do nothing a script can't (ADR 0001's trust model unchanged).
   there, and in Read-write the runtime write-then-log backstop (ADR 0012) covers module
   code exactly as it covers the script's.
 - **Modules always get the Session's real Visibility.** describe_project's own fixed script
-  runs unfiltered, but the modules its listing loads are user-supplied. So bridgeSession
-  passes the Session's settings as `modules.sessionVisibility`: module text is pre-scanned
-  against them (ADR 0038), and while the listing loads modules the `fhBridge` helpers are
-  switched to them and switched back afterwards.
+  runs unfiltered, but modules are user-supplied. bridgeSession passes the Session's settings
+  as `modules.sessionVisibility`; since ADR 0047, a restricted Session's listing from that
+  unfiltered env reports module names only, without loading them. (Originally: module text
+  was pre-scanned against them, and the helpers' Visibility was switched during the load.)
 - **The user installs modules, not the Bridge.** No tool writes to either folder; copying a
   file in by hand is the review checkpoint (cf. ADRs 0004, 0008).
 - **Discoverable without spending run_lua's description budget** (ADR 0011: it is at 1,942 of

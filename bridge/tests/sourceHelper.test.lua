@@ -116,6 +116,20 @@ function PtrMethods:MoveNext()
   self.index = self.index + 1
 end
 
+-- Needed for familyHelper.recordVisible's FAM spouse check: only the "~.TAG" one-step form,
+-- landing on the first child with that tag (null when there is none).
+function PtrMethods:MoveTo(ptrRef, dataRef)
+  local tag = dataRef:match("^~%.([%w_]+)$")
+  local node = currentNode(ptrRef)
+  self.list, self.index = {}, 1
+  for i, child in ipairs(node and node.children or {}) do
+    if child.tag == tag then
+      self.list, self.index = node.children, i
+      return
+    end
+  end
+end
+
 function PtrMethods:IsNotNull()
   return currentNode(self) ~= nil
 end
@@ -1286,6 +1300,19 @@ do
   local okTablePtr, errTablePtr = pcall(sourceHelper.getPopulatedTemplateFields, { id = 1, qualifiedId = "S1" })
   check(not okTablePtr, 'getPopulatedTemplateFields raises on a wrong-shaped table too, rather than a raw Lua crash (issue #110)')
   check(contains(errTablePtr, "table"), 'the error names the type actually given')
+
+  -- Restricted Visibility: a hidden person's citations are left out of citedBy and never
+  -- matched by a citation-level filter, which would otherwise let a script probe them.
+  local familyHelper = require('familyHelper')
+  local flgs = fhCreateItem("_FLGS", alice)
+  fhCreateItem("__PRIVATE", flgs)
+  familyHelper.setPrivacySettings({ privateVisibility = "exclude", livingVisibility = "all" })
+  local hiddenA = findResult(sourceHelper.findSources("Test Registration Index"), sourceAId)
+  check(hiddenA ~= nil and #hiddenA.citedBy == 1 and citedByHas(hiddenA.citedBy, "INDI", bobQualifiedId),
+    'findSources leaves an Excluded person\'s citation out of citedBy')
+  check(#sourceHelper.findSources("Test Registration Index", { District = "barn" }) == 0,
+    'a citation-level filter never matches an Excluded person\'s citation')
+  familyHelper.setPrivacySettings(nil)
 end
 
 ------------------------------------------------------------------

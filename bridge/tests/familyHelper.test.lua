@@ -790,6 +790,13 @@ do
   local okFacts, errFacts = pcall(familyHelper.getFactsByTag, ptrFor(excluded), { "NAME" })
   check(not okFacts and contains(errFacts, "Excluded"), 'getFactsByTag on an Excluded Individual raises, naming Excluded')
 
+  -- Starting a walk from an Excluded person would reveal their parentage/children.
+  for _, name in ipairs({ "getFamilyGroup", "getAncestors", "getDescendants" }) do
+    local okWalk, errWalk = pcall(familyHelper[name], ptrFor(excluded))
+    check(not okWalk and contains(errWalk, "Excluded") and contains(errWalk, name),
+      name .. ' from an Excluded Individual raises, naming Excluded')
+  end
+
   -- A non-Individual record (e.g. a FAM) has no Record Flags of its own -- always "all".
   local fam = newRecord("FAM")
   local famDetails = familyHelper.getAllDetails(ptrFor(fam))
