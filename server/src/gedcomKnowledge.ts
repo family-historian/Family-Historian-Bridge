@@ -109,7 +109,13 @@ export function searchGedcomKnowledge(
   // matching more than `limit` entries is still reported as truncated with every match
   // named, rather than silently reporting only the first `limit` as if that were everything
   // (the same failure mode as the byte cap, one level up: a limit-bound cap masquerading as "no more").
-  const rankedAll = rankEntries(corpus, query);
+  // An exact entry id (as other entries' cross-references and grep's index give them) comes
+  // first: ranking only scores title, breadcrumb and text, which needn't contain the id.
+  const exact = getGedcomKnowledgeEntry(corpus, query.trim());
+  const rankedByText = rankEntries(corpus, query);
+  const rankedAll = exact
+    ? [exact, ...rankedByText.filter((entry) => entry !== exact)]
+    : rankedByText;
   const ranked = rankedAll.slice(0, limit);
   const limitTruncated = ranked.length < rankedAll.length;
 
@@ -208,11 +214,11 @@ export const SEARCH_GEDCOM_KNOWLEDGE_DESCRIPTION = `Search a reference corpus of
 
 Use this BEFORE writing a run_lua script that reads/writes a Notes/Text field, a fact's flags, a citation's structured fields, or any Data Reference needing a qualifier. Also call it with the exact query "run_lua guidance" once near the start of any conversation using run_lua — tool descriptions can be truncated around ~2KB before reaching you (docs/adr/0011); this query surfaces the call-shape gotchas, citeSource/rollback/fhu-is-a-global guidance, and fhBridge's query helpers directly, or, past a size cap, via a compact index naming each match so you can fetch a narrower one next.
 
-If a query's natural-language ranking buries what you need under unrelated matches, or you only know a fragment (an exact function name, a qualifier code) but not which entry holds it, use grep_gedcom_knowledge next — literal substring match, full matching entries, no ranking noise.
+If a query's natural-language ranking buries what you need under unrelated matches, or you only know a fragment (an exact function name, a qualifier code) but not which entry holds it, use grep_gedcom_knowledge next — literal substring, full entries, no ranking noise.
 
 Every result carries a "confidence" level (Verified/Confirmed/Documented/Likely) and a "source" citation — Documented/Likely entries describe FH's documented intent, not something observed live, so treat as a strong prior, not a substitute for checking the user's actual data.
 
-Out of scope (docs/adr/0003): raw GEDCOM-export wire mechanics (_LINK_*/_LKID, the _PLAC/_ADDR gazetteer, character encodings) — run_lua's sandbox never touches a .ged file directly. Simple keyword match, not semantic search: try a specific term, not a paraphrase.`;
+Out of scope (docs/adr/0003): raw GEDCOM-export wire mechanics (_LINK_*/_LKID, the _PLAC/_ADDR gazetteer, character encodings) — run_lua's sandbox never touches a .ged file directly. Keyword match, not semantic: try a specific term, not a paraphrase. An exact entry id returns that entry first.`;
 
 interface GedcomKnowledgeSearchResponseBody extends GedcomKnowledgeSearchResult {
   note?: string;

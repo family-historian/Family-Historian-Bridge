@@ -127,6 +127,16 @@ end
 
 local lstPrivateVisibility = newVisibilityList(lastSettings.privateVisibility)
 local lstLivingVisibility = newVisibilityList(lastSettings.livingVisibility)
+-- "Experimental" link above the Visibility dropdowns: opens a message with the limits
+-- ADR 0038 accepts. url is never opened: ACTION returns IGNORE, which skips IupHelp.
+local VISIBILITY_EXPERIMENTAL_MESSAGE =
+    "The Private and Living settings are experimental.\n\n" ..
+    "They hide people from the AI Connector's own helper functions, which Claude uses " ..
+    "for most questions.\n\n" ..
+    "They are not a guarantee. A script Claude writes with Family Historian's own Lua " ..
+    "functions can still read hidden people, and the AI Connector can't reliably stop that.\n\n" ..
+    "Don't rely on these settings to keep sensitive information away from Claude."
+local lnkVisibilityExperimental = iup.link{title="Experimental: what this means", url=""}
 local btnSettings = iup.button{title="Settings...", padding="4x4"}
 local btnSettingsOk = iup.button{title="OK", padding="4x4"}
 -- Idle-timeout control: minutes, 5-120, editable only while the Session is stopped.
@@ -217,10 +227,14 @@ local dlgSettings = iup.dialog{
             },
             -- gridbox (not two hboxes) so the labels and dropdowns line up as two columns.
             iup.frame{
-                iup.gridbox{
-                    iup.label{title="Private:"}, lstPrivateVisibility,
-                    iup.label{title="Living:"}, lstLivingVisibility,
-                    numdiv=2, orientation="HORIZONTAL", gapcol=8, gaplin=8, alignmentlin="ACENTER"
+                iup.vbox{
+                    lnkVisibilityExperimental,
+                    iup.gridbox{
+                        iup.label{title="Private:"}, lstPrivateVisibility,
+                        iup.label{title="Living:"}, lstLivingVisibility,
+                        numdiv=2, orientation="HORIZONTAL", gapcol=8, gaplin=8, alignmentlin="ACENTER"
+                    },
+                    gap="8"
                 },
                 title="Visibility", padding="8x8"
             },
@@ -242,6 +256,17 @@ dlgSettings.parentdialog = dlg
 
 function btnSettingsOk:action()
     return iup.CLOSE
+end
+
+function lnkVisibilityExperimental:action()
+    local msg = iup.messagedlg{
+        dialogtype="INFORMATION", title="Visibility is experimental",
+        value=VISIBILITY_EXPERIMENTAL_MESSAGE
+    }
+    msg.parentdialog = dlgSettings
+    msg:popup(iup.CENTER, iup.CENTER)
+    msg:destroy()
+    return iup.IGNORE
 end
 
 function btnSettings:action()

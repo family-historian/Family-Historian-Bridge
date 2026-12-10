@@ -6,6 +6,15 @@
 
 - `describe_project` checks family-historian.co.uk at most once a day and, when a newer AI Connector has been released, tells the user to download and install both the plugin and the `.mcpb` from the AI Connector page. No project data is sent; untick **Check for updates** in the extension settings in Claude Desktop to turn it off (#177).
 
+### Changed
+
+- The Settings dialog's Visibility section has an "Experimental: what this means" link that opens a message explaining that the Private and Living settings hide people from the AI Connector's own helpers but are not a guarantee against a script using Family Historian's own Lua functions (#192).
+
+### Fixed
+
+- `search_gedcom_knowledge` now returns the entry whose id is the exact query first, as `grep_gedcom_knowledge` already did (#191).
+- The `fhBridge.findText` corpus entry no longer repeats its sentence about the instruction limit (#191).
+
 ## 2.4.0
 
 ### Added

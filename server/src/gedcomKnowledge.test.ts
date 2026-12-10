@@ -68,6 +68,20 @@ describe("parseGedcomKnowledgeCorpus", () => {
 describe("searchGedcomKnowledge", () => {
   const corpus = parseGedcomKnowledgeCorpus(FIXTURE_JSONL);
 
+  it("returns the entry whose id is the exact query first, even when its text never says the id", () => {
+    const entry = (id: string, title: string, text: string) =>
+      JSON.stringify({ id, title, breadcrumb: ["B"], confidence: "Verified", source: "s", text });
+    const idCorpus = parseGedcomKnowledgeCorpus(
+      [
+        entry("other-entry", "Mentions fhbridge-zzz", "fhbridge-zzz fhbridge-zzz fhbridge-zzz"),
+        entry("fhbridge-zzz", "Some helper", "Unrelated wording."),
+      ].join("\n"),
+    );
+    const results = searchGedcomKnowledge(idCorpus, "  fhbridge-zzz ");
+    expect(results.matches[0].id).toBe("fhbridge-zzz");
+    expect(results.matches.filter((m) => m.id === "fhbridge-zzz")).toHaveLength(1);
+  });
+
   it("returns FTF markup entries for a table query", () => {
     const results = searchGedcomKnowledge(corpus, "table");
     expect(results.matches.map((r) => r.id)).toContain("ftf-tables");
