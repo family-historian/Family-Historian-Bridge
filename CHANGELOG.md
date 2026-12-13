@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.6.0
+
 ### Added
 
 - `fhBridge.clock()` returns elapsed seconds with 1 ms resolution, so a `run_lua` script can time its own phases. (#204)
@@ -12,7 +14,7 @@
 - The AI Connector plugin refuses `run_lua` and `undo_commits` requests from a server whose major.minor version differs from its own, in either direction, and the server refuses a plugin newer than itself instead of only warning. `describe_project` still runs and reports the mismatch. (#205)
 - `findText` and `findExistingSources` also stop once a page is full, so `nextCursor` sits just after the last hit returned: follow it to page without skipping or repeating hits. `offset` with a cursor now errors, and a `findText` page can run past `limit` to keep every hit of its last record. (#205)
 - `findText` searches large projects in batches: a call stops after about 12 seconds and returns `complete = false` with a `nextCursor`; pass it back as `options.cursor` to continue. `totalMatches` then counts that call's hits only. (#193)
-- A Bridge plugin older than the server (by major or minor version) is now refused instead of warned about: `run_lua` and the other tools tell you to install the new `.fh_lua` and delete any older `AI Connector*.fh_lua`. A newer plugin only warns, patch differences are ignored, and `describe_project` still runs and explains. The Bridge dialog shows the same message. (#201)
+- A Bridge plugin older than the server (by major or minor version) is now refused instead of warned about: `run_lua` and the other tools tell you to install the new `.fh_lua` and delete any older `AI Connector*.fh_lua`. Patch differences are ignored, and `describe_project` still runs and explains. The Bridge dialog shows the same message. (#201)
 
 ### Fixed
 
@@ -21,7 +23,7 @@
 - `findByNames` no longer aborts on a broad term over a large project (for example `"a"` on 110,000 people): it keeps only the best `offset + limit` ranked matches instead of sorting every match, and builds each returned person's details after ranking. `totalMatches` still counts every match. `offset + limit` above 10000 is now an error that asks for a narrower query. (#202)
 - In a Read-write session, `fhGetFlagTag` and `fhGetFactTag` lookups no longer need an `fhBridge.logActivity` call or count as a write; only `bCreateIfNone = true` does. (#199)
 - A script now stops after 25 seconds, under the 30 second client timeout, with a "took too long" message instead of leaving the Bridge busy and unresponsive. A single Family Historian call that itself runs longer cannot be interrupted. (#193)
-- A request that timed out while queued behind a long script is no longer run later: the server now sends the script only after the Bridge says it is ready, and the Bridge shows (and, with logging on, records) any stale request it skips. Needs the matching plugin and server; an older plugin or server still works without it. (#194)
+- A request that timed out while queued behind a long script is no longer run later: the server now sends the script only after the Bridge says it is ready, and the Bridge shows (and, with logging on, records) any stale request it skips. Needs the matching plugin and server. (#194)
 - `createFact`, `citeSource`, `logActivity`, `setNote` and `setTftfText` now refuse a Name Only person as well as an Excluded one, so no write reaches a person whose notes and facts Claude cannot read. (#197)
 - Documentation and the Visibility message now say Name Only shows a person's name and sex, not only the name; `sex` stays in the descriptor because it labels son/daughter lines in `getAncestors`/`getDescendants`. (#200)
 - A Read-only script calling `fhGetFlagTag` or `fhGetFactTag` is no longer rejected up front as write-capable; only the `bCreateIfNone = true` call is refused. (#199)
