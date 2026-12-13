@@ -52,6 +52,22 @@ export interface PrivacySettings {
   living: VisibilityLevel;
 }
 
+/**
+ * True when the Bridge's VERSION reply advertises the READY handshake (docs/adr/0048), so the
+ * server may send the `ready=1` header token. Any reply that isn't JSON with `handshake: true`
+ * (an older Bridge, an error reply) means no.
+ */
+export function bridgeSupportsHandshake(raw: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return (
+      typeof parsed === "object" && parsed !== null && (parsed as Record<string, unknown>).handshake === true
+    );
+  } catch {
+    return false;
+  }
+}
+
 export type VersionCheckOutcome =
   | { status: "match"; bridgeVersion: string; accessMode: AccessMode | null; privacySettings: PrivacySettings | null }
   | { status: "warn"; bridgeVersion: string; serverVersion: string; accessMode: AccessMode | null; privacySettings: PrivacySettings | null }
@@ -170,7 +186,9 @@ export type CheckBridgeVersionResult =
   // carries as free text (docs/adr/0026) -- run_lua/install_fh_plugin ignore
   // it and use `note` unchanged, so it's populated unconditionally here rather than behind
   // a caller-supplied flag.
-  | { block: null; note: string | null; bridgeState: BridgeState };
+  // handshake: the Bridge supports the READY handshake, so the caller passes it on to the
+  // request it sends next (bridgeClient.ts).
+  | { block: null; note: string | null; bridgeState: BridgeState; handshake: boolean };
 
 /**
  * Runs the VERSION exchange and decides what a tool handler should do: `block` is set to a
@@ -213,15 +231,17 @@ export async function checkBridgeVersion(
   }
 
   const bridgeState = bridgeStateFor(outcome, serverVersion, serverPath);
+  const handshake = bridgeSupportsHandshake(raw);
 
   switch (outcome.status) {
     case "match":
-      return { block: null, note: null, bridgeState };
+      return { block: null, note: null, bridgeState, handshake };
     case "warn":
       return {
         block: null,
         note: `Note: the Bridge plugin's version (${outcome.bridgeVersion}) differs from the server's (${serverVersion}, running from ${serverPath}). The plugin is newer than the server, so it is safe to carry on; update the server to match.`,
         bridgeState,
+        handshake,
       };
     case "block":
     case "unsupported":
@@ -229,12 +249,14 @@ export async function checkBridgeVersion(
         block: null,
         note: `WARNING: ${outdatedPluginMessage(outcome.status === "block" ? outcome.bridgeVersion : null, serverVersion, serverPath)}`,
         bridgeState,
+        handshake,
       };
     case "unparseable":
       return {
         block: null,
         note: "Note: could not determine the Bridge plugin's version (unexpected response to the version check) — continuing anyway.",
         bridgeState,
+        handshake,
       };
   }
 }
@@ -264,7 +286,7 @@ export function appendVersionNote(result: CallToolResult, note: string | null): 
 }
 
 export interface BridgeScriptDeps {
-  runLuaOnBridge: (script: string, options?: { assistant?: string | null }) => Promise<string>;
+  runLuaOnBridge: (script: string, options?: { assistant?: string | null; handshake?: boolean }) => Promise<string>;
   queryBridgeVersion: () => Promise<string>;
   // Names the calling tool in the stderr failure log; each tool's handler sets it.
   tool?: string;
@@ -304,9 +326,12 @@ export async function checkVersionThenRunScript(
 
   let raw: string;
   try {
-    raw = assistant
-      ? await deps.runLuaOnBridge(script, { assistant })
-      : await deps.runLuaOnBridge(script);
+    const options: { assistant?: string | null; handshake?: boolean } = {};
+    if (assistant) options.assistant = assistant;
+    if (versionCheck.handshake) options.handshake = true;
+    raw = await (Object.keys(options).length > 0
+      ? deps.runLuaOnBridge(script, options)
+      : deps.runLuaOnBridge(script));
   } catch (err) {
     return { block: describeBridgeConnectionError(err, tool) };
   }

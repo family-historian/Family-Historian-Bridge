@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BridgeConnectionRefusedError } from "./bridgeClient.js";
 import {
   appendVersionNote,
+  bridgeSupportsHandshake,
   checkBridgeVersion,
   compareVersions,
   interpretVersionResponse,
@@ -423,5 +424,46 @@ describe("appendVersionNote", () => {
       { type: "text", text: "boom\n\na note" },
       { type: "text", text: "second block" },
     ]);
+  });
+});
+
+describe("READY handshake support (docs/adr/0048)", () => {
+  it("reads handshake: true from the VERSION reply, and nothing else counts", () => {
+    expect(bridgeSupportsHandshake('{"version":"0.4.0","handshake":true}')).toBe(true);
+    expect(bridgeSupportsHandshake('{"version":"0.4.0"}')).toBe(false);
+    expect(bridgeSupportsHandshake('{"version":"0.4.0","handshake":"yes"}')).toBe(false);
+    expect(bridgeSupportsHandshake('{"error": "expected STOP or LUA <n>"}')).toBe(false);
+    expect(bridgeSupportsHandshake("garbage")).toBe(false);
+  });
+
+  it("checkBridgeVersion reports handshake support from the reply", async () => {
+    const supported = await checkBridgeVersion(async () => '{"version":"0.4.0","handshake":true}', "0.4.0");
+    const older = await checkBridgeVersion(async () => '{"version":"0.4.0"}', "0.4.0");
+    expect(supported).toMatchObject({ block: null, handshake: true });
+    expect(older).toMatchObject({ block: null, handshake: false });
+  });
+
+  it("runVersionCheckedScript asks for the handshake only when the Bridge supports it", async () => {
+    const calls: unknown[] = [];
+    const run = (reply: string, assistant?: string) =>
+      runVersionCheckedScript(
+        {
+          runLuaOnBridge: async (_script, options) => {
+            calls.push(options);
+            return '{"ok":true}';
+          },
+          queryBridgeVersion: async () => reply,
+        },
+        "0.4.0",
+        "return 1",
+        assistant,
+      );
+
+    await run('{"version":"0.4.0","handshake":true}');
+    await run('{"version":"0.4.0","handshake":true}', "Codex");
+    await run('{"version":"0.4.0"}', "Codex");
+    await run('{"version":"0.4.0"}');
+
+    expect(calls).toEqual([{ handshake: true }, { assistant: "Codex", handshake: true }, { assistant: "Codex" }, undefined]);
   });
 });

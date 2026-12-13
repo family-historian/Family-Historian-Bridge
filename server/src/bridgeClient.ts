@@ -30,6 +30,13 @@ export interface RunLuaOnBridgeOptions {
    * LUA form only; the Bridge uses it for the session log's title.
    */
   assistant?: string | null;
+  /**
+   * Use the READY handshake (docs/adr/0048): send the header alone, wait for the Bridge's
+   * `READY` line, then send the body. A request that sat in the Bridge's accept queue past
+   * this client's timeout then never holds a script, so it is never run. Set only when the
+   * Bridge's VERSION reply says it supports it; an older Bridge would reject the header token.
+   */
+  handshake?: boolean;
 }
 
 /**
@@ -39,7 +46,11 @@ export interface RunLuaOnBridgeOptions {
  * (queryBridgeVersion) — connect/timeout/error handling is identical between them, only
  * the bytes sent differ.
  */
-function sendRawToBridge(payload: Buffer, options: RunLuaOnBridgeOptions = {}): Promise<string> {
+function sendRawToBridge(
+  payload: Buffer,
+  options: RunLuaOnBridgeOptions = {},
+  afterReady: Buffer | null = null,
+): Promise<string> {
   const host = options.host ?? DEFAULT_BRIDGE_HOST;
   const port = options.port ?? DEFAULT_BRIDGE_PORT;
   const timeoutMs = options.timeoutMs ?? 30_000;
@@ -74,15 +85,42 @@ function sendRawToBridge(payload: Buffer, options: RunLuaOnBridgeOptions = {}): 
       }
     });
 
+    // Handshake: only the header goes out on connect; afterReady (the body, or UNDO's "GO\n")
+    // goes out once the first line the Bridge sends is READY. Any other first line is the
+    // Bridge's own final response (for example a framing error) and is passed through.
+    let awaitingReady = afterReady !== null;
+    let pending = Buffer.alloc(0);
+
     socket.on("connect", () => {
-      socket.end(payload);
+      if (afterReady === null) {
+        socket.end(payload);
+      } else {
+        socket.write(payload);
+      }
     });
 
     socket.on("data", (chunk) => {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8"));
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, "utf8");
+      if (!awaitingReady) {
+        chunks.push(buf);
+        return;
+      }
+      pending = Buffer.concat([pending, buf]);
+      const newline = pending.indexOf(0x0a);
+      if (newline === -1) return;
+      awaitingReady = false;
+      if (pending.subarray(0, newline).toString("utf8") === "READY") {
+        if (afterReady !== null) socket.end(afterReady);
+        const rest = pending.subarray(newline + 1);
+        if (rest.length > 0) chunks.push(rest);
+      } else {
+        chunks.push(pending);
+      }
+      pending = Buffer.alloc(0);
     });
 
     socket.on("close", () => {
+      if (pending.length > 0) chunks.push(pending);
       succeed(Buffer.concat(chunks).toString("utf8"));
     });
   });
@@ -104,7 +142,12 @@ export function runLuaOnBridge(
     !options.forceReadOnly && options.assistant
       ? ` assistant=${encodeURIComponent(options.assistant)}`
       : "";
-  const header = Buffer.from(`${verb} ${scriptBytes.byteLength}${assistantSuffix}\n`, "utf8");
+  const readyToken = options.handshake ? " ready=1" : "";
+  const header = Buffer.from(
+    `${verb} ${scriptBytes.byteLength}${readyToken}${assistantSuffix}\n`,
+    "utf8",
+  );
+  if (options.handshake) return sendRawToBridge(header, options, scriptBytes);
   return sendRawToBridge(Buffer.concat([header, scriptBytes]), options);
 }
 
@@ -130,5 +173,8 @@ export function queryBridgeVersion(
  * Bridge's raw JSON response.
  */
 export function undoOnBridge(count: number, options: RunLuaOnBridgeOptions = {}): Promise<string> {
+  if (options.handshake) {
+    return sendRawToBridge(Buffer.from(`UNDO ${count} ready=1\n`, "utf8"), options, Buffer.from("GO\n", "utf8"));
+  }
   return sendRawToBridge(Buffer.from(`UNDO ${count}\n`, "utf8"), options);
 }

@@ -25,7 +25,7 @@ implements.
   rule) under test.
 - `commitStack.lua`: the Session's stack of FH commits and the bounded newest-first undo over
   it (rollback injected, so testable standalone; ADR 0043).
-- `requestFraming.lua`: parses a request's first line (`STOP` / `LUA <n>` / `LUA_RO <n>` /
+- `requestFraming.lua` (also the `ready=1` READY-handshake token, docs/adr/0048): parses a request's first line (`STOP` / `LUA <n>` / `LUA_RO <n>` /
   `UNDO <n>` / `VERSION <server-version>`) into a structured form. `LUA_RO` forces the Read-only sandbox
   regardless of the Session's own Access mode (issue #16, used exclusively by
   `describe_project`). `VERSION <server-version>` (issue #45) carries no body: the server's

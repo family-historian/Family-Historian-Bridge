@@ -55,7 +55,10 @@ async function resolvePluginsFolder(
 
   let raw: string;
   try {
-    raw = await deps.runLuaOnBridge(GET_PLUGINS_APP_DATA_FOLDER_SCRIPT, { forceReadOnly: true });
+    raw = await deps.runLuaOnBridge(GET_PLUGINS_APP_DATA_FOLDER_SCRIPT, {
+      forceReadOnly: true,
+      ...(!versionCheck.block && versionCheck.handshake ? { handshake: true } : {}),
+    });
   } catch (err) {
     if (err instanceof BridgeConnectionRefusedError) {
       if (explicitPath) {

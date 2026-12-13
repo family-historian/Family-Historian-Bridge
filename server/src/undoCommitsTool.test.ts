@@ -22,6 +22,24 @@ function textOf(result: Awaited<ReturnType<typeof handleUndoCommits>>): string {
   return first && first.type === "text" ? first.text : "";
 }
 
+describe("handleUndoCommits handshake", () => {
+  const reply = '{"undone":{},"remaining":{},"remainingCount":0,"noteEntry":false}';
+
+  it("asks for the READY handshake only when the Bridge's VERSION reply supports it", async () => {
+    const undo = vi.fn(async (_count: number, _options?: { handshake?: boolean }) => reply);
+    await handleUndoCommits(
+      { count: 2 },
+      {
+        undoOnBridge: undo,
+        queryBridgeVersion: async () => JSON.stringify({ version: SERVER_VERSION, handshake: true }),
+      },
+    );
+    await handleUndoCommits({ count: 2 }, { undoOnBridge: undo, queryBridgeVersion: matchingVersion });
+
+    expect(undo.mock.calls).toEqual([[2, { handshake: true }], [2]]);
+  });
+});
+
 describe("handleUndoCommits", () => {
   it("sends the count (default 1) to the Bridge", async () => {
     const undo = vi.fn(async (_count: number) => '{"undone":{},"remaining":{},"remainingCount":0,"noteEntry":false}');

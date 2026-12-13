@@ -10,12 +10,12 @@ import { SERVER_VERSION } from "./serverVersion.js";
 import { appendVersionNote, checkBridgeVersion } from "./versionCheck.js";
 
 export interface UndoCommitsDeps {
-  undoOnBridge: (count: number) => Promise<string>;
+  undoOnBridge: (count: number, options?: { handshake?: boolean }) => Promise<string>;
   queryBridgeVersion: () => Promise<string>;
 }
 
 const defaultDeps: UndoCommitsDeps = {
-  undoOnBridge: (count) => defaultUndoOnBridge(count),
+  undoOnBridge: (count, options) => defaultUndoOnBridge(count, options),
   queryBridgeVersion: () => defaultQueryBridgeVersion(SERVER_VERSION),
 };
 
@@ -61,7 +61,7 @@ export async function handleUndoCommits(
 
   let raw: string;
   try {
-    raw = await deps.undoOnBridge(count);
+    raw = await (versionCheck.handshake ? deps.undoOnBridge(count, { handshake: true }) : deps.undoOnBridge(count));
   } catch (err) {
     return describeBridgeConnectionError(err, "undo_commits");
   }

@@ -292,3 +292,109 @@ describe("runLuaOnBridge", () => {
     ).rejects.toThrow(/timed out/i);
   });
 });
+
+// READY handshake (docs/adr/0048): the client sends the header alone and the body only after
+// the Bridge's READY line, so a queued connection never holds a script.
+describe("READY handshake", () => {
+  interface Seen {
+    firstBytes: string;
+    afterReady: string;
+  }
+
+  // A fake Bridge that records what arrived before it said READY (after waiting for the
+  // client to pause) and what arrived after.
+  function startHandshakeBridge(reply: (seen: Seen) => string, readyLine = "READY\n") {
+    const seen: Seen = { firstBytes: "", afterReady: "" };
+    return new Promise<{ port: number; seen: Seen; close: () => Promise<void> }>((resolve) => {
+      const server = net.createServer((socket) => {
+        let phase: "header" | "body" = "header";
+        socket.on("data", (chunk) => {
+          if (phase === "header") {
+            seen.firstBytes += chunk.toString("utf8");
+            phase = "body";
+            setTimeout(() => (readyLine === "READY\n" ? socket.write(readyLine) : socket.end(readyLine)), 30);
+          } else {
+            seen.afterReady += chunk.toString("utf8");
+          }
+        });
+        socket.on("end", () => socket.end(reply(seen)));
+      });
+      server.listen(0, "127.0.0.1", () => {
+        const address = server.address();
+        if (address === null || typeof address === "string") throw new Error("no address");
+        resolve({
+          port: address.port,
+          seen,
+          close: () => new Promise((res) => server.close(() => res(undefined))),
+        });
+      });
+    });
+  }
+
+  it("sends only the header (with ready=1 before assistant=) until READY, then the body", async () => {
+    const bridge = await startHandshakeBridge(() => '{"ok":true}');
+    const result = await runLuaOnBridge("return 1", { port: bridge.port, handshake: true, assistant: "Codex" });
+    await bridge.close();
+
+    expect(bridge.seen.firstBytes).toBe("LUA 8 ready=1 assistant=Codex\n");
+    expect(bridge.seen.afterReady).toBe("return 1");
+    expect(result).toBe('{"ok":true}');
+  });
+
+  it("sends LUA_RO with the ready token too", async () => {
+    const bridge = await startHandshakeBridge(() => "{}");
+    await runLuaOnBridge("return 1", { port: bridge.port, handshake: true, forceReadOnly: true });
+    await bridge.close();
+
+    expect(bridge.seen.firstBytes).toBe("LUA_RO 8 ready=1\n");
+    expect(bridge.seen.afterReady).toBe("return 1");
+  });
+
+  it("sends UNDO's go-ahead line only after READY", async () => {
+    const bridge = await startHandshakeBridge(() => '{"remainingCount":0}');
+    const result = await undoOnBridge(2, { port: bridge.port, handshake: true });
+    await bridge.close();
+
+    expect(bridge.seen.firstBytes).toBe("UNDO 2 ready=1\n");
+    expect(bridge.seen.afterReady).toBe("GO\n");
+    expect(result).toBe('{"remainingCount":0}');
+  });
+
+  it("does not send the body when the Bridge answers with something other than READY", async () => {
+    const bridge = await startHandshakeBridge(() => "", '{"error":"expected STOP or LUA <n>"}\n');
+    const result = await runLuaOnBridge("return 1", { port: bridge.port, handshake: true });
+    await bridge.close();
+
+    expect(bridge.seen.afterReady).toBe("");
+    expect(result).toContain("expected STOP or LUA <n>");
+  });
+
+  it("never sends the body when the Bridge never says READY (request stuck in the queue)", async () => {
+    let received = "";
+    const server = net.createServer((socket) => {
+      socket.on("data", (chunk) => {
+        received += chunk.toString("utf8");
+      });
+    });
+    await new Promise<void>((res) => server.listen(0, "127.0.0.1", () => res()));
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("no address");
+
+    await expect(
+      runLuaOnBridge("write something", { port: address.port, handshake: true, timeoutMs: 100 }),
+    ).rejects.toThrow(/timed out/i);
+    await new Promise((res) => server.close(() => res(undefined)));
+
+    expect(received).toBe("LUA 15 ready=1\n");
+    expect(received).not.toContain("write something");
+  });
+
+  it("without the handshake option sends header and body together, as before", async () => {
+    const bridge = await startHandshakeBridge(() => "{}");
+    // Without handshake the fake Bridge still sees header+body in one write.
+    await runLuaOnBridge("return 1", { port: bridge.port });
+    await bridge.close();
+
+    expect(bridge.seen.firstBytes).toBe("LUA 8\nreturn 1");
+  });
+});

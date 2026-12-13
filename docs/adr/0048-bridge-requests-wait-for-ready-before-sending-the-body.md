@@ -16,18 +16,20 @@ Decisions:
 2. **Covers every request that runs anything: `LUA`, `LUA_RO` and `UNDO`.** `UNDO` has no
    body, so under the handshake the server sends a one-line go-ahead after READY. `VERSION`
    and `STOP` are unchanged.
-3. **Opt-in per request, via a header token.** A handshake request marks its header with a
-   token (exact spelling decided during implementation; `requestFraming.parse` must accept
-   it together with the existing `assistant=` suffix). A header without the token gets the
+3. **Opt-in per request, via a header token.** A handshake request marks its header with
+   `ready=1` (`LUA 12 ready=1 assistant=Codex`, `UNDO 2 ready=1`); `requestFraming.parse`
+   accepts it in either order with `assistant=`, and rejects any other unknown token. A header without the token gets the
    current behaviour, so an older server talking to a newer Bridge still works. The token
    matters because a READY reply sent to an older server would end up at the front of the
    response it parses.
 4. **The server uses the handshake only when the Bridge supports it,** which it judges from
    the version returned by the `VERSION` query it already sends before every request
    (ADR 0013). An older Bridge would reject the unknown token.
-5. **A stale request is logged, not silently dropped.** When a handshake request's body
-   never arrives, the Bridge adds an entry to the session log, so the user can see the
-   request was skipped.
+5. **A stale request is noted, not silently dropped.** When a handshake request's body
+   never arrives, the Bridge shows a "skipped a stale request" line in the dialog status and
+   adds an entry to the debug log (which is always on while a Visibility level is restricted).
+   It does not write to the project's research note: that would be an unrequested project
+   write from the poll timer.
 6. **The client timeout still covers the whole request, handshake included.** A script that
    starts but runs past the client timeout is a separate problem. The watchdog time limit
    under the client timeout (#193) handles it.

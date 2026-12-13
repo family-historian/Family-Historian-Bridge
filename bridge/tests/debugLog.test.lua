@@ -74,6 +74,7 @@ withFakes({
   check(session.enabled == false, 'a disabled start() produces a disabled session')
   local ok = pcall(function() session:logRunLua('return 1', '1', 'read-only') end)
   check(ok, 'logRunLua on a disabled session does not raise')
+  check(pcall(function() session:logSkipped('lua') end), 'logSkipped on a disabled session is a no-op')
 end)
 
 -- 2. Enabled session, debug folder missing: creates it, writes the header.
@@ -98,6 +99,13 @@ do
     check(#savedPaths == 2, 'logRunLua rewrites the file')
     check(contains(savedContents[2], 'Session started') and contains(savedContents[2], 'SCRIPT:\nreturn 1'),
       'logRunLua rewrites the full accumulated content, header included')
+
+    session:logSkipped('lua', function() return FIXED_TIME end)
+    session:logSkipped('undo', function() return FIXED_TIME end)
+    check(contains(savedContents[#savedContents], 'Skipped a stale run_lua request')
+      and contains(savedContents[#savedContents], 'Skipped a stale UNDO request')
+      and contains(savedContents[#savedContents], 'SCRIPT:\nreturn 1'),
+      'logSkipped appends a note for each skipped request without losing earlier content (issue #194)')
   end)
 end
 

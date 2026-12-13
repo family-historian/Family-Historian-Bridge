@@ -24,7 +24,7 @@ export function makeDescribeProjectDeps(
   queryBridgeVersion: () => Promise<string>,
 ): DescribeProjectDeps {
   return {
-    runLuaOnBridge: (script) => runLuaOnBridge(script, { forceReadOnly: true }),
+    runLuaOnBridge: (script, options) => runLuaOnBridge(script, { ...options, forceReadOnly: true }),
     queryBridgeVersion,
   };
 }

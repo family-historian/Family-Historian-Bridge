@@ -339,6 +339,27 @@ local commits = commitStack.new()
 -- Handles one UNDO request: rolls back the newest n committed calls, resyncs the Session
 -- note, and (when a note exists) appends and commits "undone commit N" entries, writing
 -- again any earlier ones the rollback removed. Returns the response table.
+-- Handshake requests (docs/adr/0048): says READY once this request has reached the front of
+-- the queue, then waits for the client's go-ahead (the script body for LUA/LUA_RO, a "GO"
+-- line for UNDO). A client that already timed out has closed its socket, so the send or the
+-- read fails and nothing runs. Returns the body (LUA: the script, UNDO: "GO") or nil.
+local function awaitClientAfterReady(client, request)
+    if not client:send("READY\n") then return nil end
+    if request.kind == "undo" then
+        local line = client:receive("*l")
+        return line == "GO" and line or nil
+    end
+    return client:receive(request.byteCount)
+end
+
+-- Tells the user (status label, and the debug log when on) that a stale request was skipped.
+local function noteSkippedRequest(kind)
+    debugLogSession:logSkipped(kind)
+    lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (" .. currentAccessMode() .. ")" ..
+        "\nSkipped a stale " .. (kind == "undo" and "UNDO" or "run_lua") .. " request at " ..
+        os.date("%H:%M:%S") .. ": its client had already given up." .. (currentVersionWarning or "")
+end
+
 local function handleUndo(count)
     if currentAccessMode() ~= "read-write" then
         return { error = "this Session is read-only, so there are no committed changes to undo" }
@@ -450,6 +471,10 @@ function timPoll:action_cb()
     end
 
     if request.kind == "undo" then
+        if request.handshake and not awaitClientAfterReady(client, request) then
+            client:close()
+            return noteSkippedRequest("undo")
+        end
         lastActivityTime = os.time()
         lastRequestHandledTime = lastActivityTime
         local response = handleUndo(request.count)
@@ -470,7 +495,7 @@ function timPoll:action_cb()
         -- also reports the Session's real Access mode, so the server's describe_project
         -- bridgeState can surface it without a second connection.
         client:send(json.encode({ version = BRIDGE_VERSION, accessMode = currentAccessMode(),
-            privacySettings = currentPrivacySettings() }) .. "\n")
+            privacySettings = currentPrivacySettings(), handshake = true }) .. "\n")
         client:close()
         if severity == "match" then
             currentVersionWarning = nil
@@ -483,10 +508,19 @@ function timPoll:action_cb()
         return
     end
 
+    local script
+    if request.handshake then
+        script = awaitClientAfterReady(client, request)
+        if not script then
+            client:close()
+            return noteSkippedRequest("lua")
+        end
+    end
+
     lastActivityTime = os.time()
     lastRequestHandledTime = lastActivityTime
 
-    local script = client:receive(request.byteCount)
+    script = script or client:receive(request.byteCount)
     if not script then
         client:send(json.encode({ error = "expected " .. request.byteCount .. " script bytes but the read failed (timeout or connection closed early)" }) .. "\n")
         client:close()

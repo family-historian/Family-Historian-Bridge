@@ -130,6 +130,25 @@ function M.start(enabled, publicFolder, accessMode, now)
   return session
 end
 
+-- Appends a note that a handshake request was skipped because its client had already gone
+-- (docs/adr/0048); kind is "lua" or "undo". Same persistence and failure rules as logRunLua.
+function Session:logSkipped(kind, now)
+  if not self.enabled then
+    return
+  end
+  now = now or os.time
+  local newContent = self.content .. string.format(
+    "\n[%s] Skipped a stale %s request: its client had given up before the request reached the front of the queue.\n",
+    os.date('%Y-%m-%dT%H:%M:%S', now()), kind == "undo" and "UNDO" or "run_lua")
+  if pcall(function()
+    if not fhSaveTextFile(self.path, newContent, 'UTF-8') then
+      error('fhSaveTextFile failed')
+    end
+  end) then
+    self.content = newContent
+  end
+end
+
 -- Appends one run_lua entry and rewrites the file. No-op when disabled. currentAccessMode
 -- is the Session's live Access mode at the moment this script ran, compared against the
 -- last logged value to decide whether to prefix an "[Access mode changed]" note.

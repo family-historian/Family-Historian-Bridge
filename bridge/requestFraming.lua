@@ -20,36 +20,31 @@ local M = {}
 
 -- Returns a table describing the parsed request, or nil if the header is malformed:
 --   { kind = "stop" }
---   { kind = "lua", byteCount = <n>, forceReadOnly = <bool> }
---   { kind = "undo", count = <n> }   -- n >= 1
+--   { kind = "lua", byteCount = <n>, forceReadOnly = <bool>, assistant = <string|nil>, handshake = <bool> }
+--   { kind = "undo", count = <n>, handshake = <bool> }   -- n >= 1
+-- handshake is true when the header carries `ready=1`: the Bridge then replies READY before the
+-- body (LUA/LUA_RO) or go-ahead line (UNDO) is read, so a request whose client gave up while it
+-- sat in the accept queue never runs (docs/adr/0048).
 function M.parse(header)
   if header:upper() == "STOP" then
     return { kind = "stop" }
   end
 
-  local undoCount = header:match("^UNDO (%d+)$")
-  if undoCount and tonumber(undoCount) >= 1 then
-    return { kind = "undo", count = tonumber(undoCount) }
-  end
-
-  local roCount = header:match("^LUA_RO (%d+)$")
-  if roCount then
-    return { kind = "lua", byteCount = tonumber(roCount), forceReadOnly = true }
-  end
-
-  -- "LUA <n>" optionally followed by " assistant=<percent-encoded name>" -- the server's
-  -- name for the calling AI assistant, used for the session log's title. Absent from older
-  -- servers and run_lua calls with no known assistant.
-  local count, assistant = header:match("^LUA (%d+) assistant=(%S*)$")
-  if not count then
-    count = header:match("^LUA (%d+)$")
-  end
-  if count then
+  local verb, count, rest = header:match("^(%u[%u_]*) (%d+)(.*)$")
+  if verb == "UNDO" or verb == "LUA_RO" or verb == "LUA" then
+    local options = M.parseOptions(rest, verb == "LUA")
+    if not options then return nil end
+    count = tonumber(count)
+    if verb == "UNDO" then
+      if count < 1 then return nil end
+      return { kind = "undo", count = count, handshake = options.handshake }
+    end
     return {
       kind = "lua",
-      byteCount = tonumber(count),
-      forceReadOnly = false,
-      assistant = M.decodeAssistant(assistant),
+      byteCount = count,
+      forceReadOnly = verb == "LUA_RO",
+      assistant = M.decodeAssistant(options.assistant),
+      handshake = options.handshake,
     }
   end
 
@@ -59,6 +54,26 @@ function M.parse(header)
   end
 
   return nil
+end
+
+-- Parses the optional space-separated tokens after a header's byte count or undo count:
+-- `ready=1` (the request uses the READY handshake, see ADR 0048) and, when allowAssistant,
+-- `assistant=<percent-encoded name>`. Returns { handshake = bool, assistant = string|nil }, or
+-- nil when any other token appears, so an unknown token is still malformed framing.
+function M.parseOptions(rest, allowAssistant)
+  local options = { handshake = false }
+  for token in rest:gmatch("%S+") do
+    local assistant = allowAssistant and token:match("^assistant=(%S*)$")
+    if token == "ready=1" then
+      options.handshake = true
+    elseif assistant then
+      options.assistant = assistant
+    else
+      return nil
+    end
+  end
+  if rest ~= "" and not rest:match("^ %S") then return nil end
+  return options
 end
 
 -- Resolves the access mode a parsed "lua" request should actually run under: a forced
