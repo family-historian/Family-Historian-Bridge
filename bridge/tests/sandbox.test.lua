@@ -990,17 +990,23 @@ check(trackerReadWrite8.logged == false, 'calling fhu.createIndi (not logActivit
 
 -- fhGetFactTag/fhGetFlagTag under read-write: the FULL, unguarded function —
 -- unlike the read-only guarded wrapper above, bCreateIfNone = true still forwards through
--- rather than erroring, and every call (even bCreateIfNone = false) still flips the tracker
--- conservatively, exactly as before this change (see WRITE_PRIMITIVE_NAMES's own comment).
+-- rather than erroring and flips the tracker; a plain lookup does not.
 local envReadWrite9, trackerReadWrite9 = sandbox.build("read-write")
 check(envReadWrite9.fhGetFactTag('Hobby', 'Attribute', 'INDI', true) == 'facttag:Hobby:Attribute:INDI:true',
   'read-write fhGetFactTag forwards through even with bCreateIfNone = true')
-check(trackerReadWrite9.wrote == true, 'calling read-write fhGetFactTag flips the tracker even though this call used bCreateIfNone = true')
+check(trackerReadWrite9.wrote == true, 'calling read-write fhGetFactTag with bCreateIfNone = true flips the tracker')
 
 local envReadWrite10, trackerReadWrite10 = sandbox.build("read-write")
 check(envReadWrite10.fhGetFlagTag('Living', false) == 'flagtag:Living:false:nil',
   'read-write fhGetFlagTag forwards through with bCreateIfNone = false too (not just true)')
-check(trackerReadWrite10.wrote == true, 'calling read-write fhGetFlagTag flips the tracker conservatively even on the bCreateIfNone = false branch')
+check(trackerReadWrite10.wrote == false, 'a read-write fhGetFlagTag lookup (bCreateIfNone = false) does not flip the tracker')
+check(envReadWrite10.fhGetFlagTag('Living') == 'flagtag:Living:nil:nil' and trackerReadWrite10.wrote == false,
+  'a read-write fhGetFlagTag lookup with bCreateIfNone omitted does not flip the tracker')
+check(envReadWrite10.fhGetFlagTag('Important', true) == 'flagtag:Important:true:nil' and trackerReadWrite10.wrote == true,
+  'read-write fhGetFlagTag with bCreateIfNone = true flips the tracker')
+local envReadWrite11, trackerReadWrite11 = sandbox.build("read-write")
+envReadWrite11.fhGetFactTag('Birth', 'Event', 'INDI', false)
+check(trackerReadWrite11.wrote == false, 'a read-write fhGetFactTag lookup does not flip the tracker')
 
 -- Modal-dialog and filesystem-writing fhu methods: replaced with an
 -- error-raising wrapper rather than being forwarded to the real function or left as a

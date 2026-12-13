@@ -267,6 +267,10 @@ check(not refusedAsWrite("return fhGetFlagTag('Private', false)", 'read-only'),
   'read-only pre-scan lets fhGetFlagTag through; the runtime guard handles bCreateIfNone')
 check(not refusedAsWrite("return fhGetFactTag('Birth', 'Event', 'INDI', false)", 'read-only'),
   'read-only pre-scan lets fhGetFactTag through; the runtime guard handles bCreateIfNone')
+check(not refusedAsWrite("return fhGetFlagTag('Private', false)", 'read-write'),
+  'read-write pre-scan lets a fhGetFlagTag lookup through without logActivity')
+check(not refusedAsWrite("return fhGetFactTag('Birth', 'Event', 'INDI', false)", 'read-write'),
+  'read-write pre-scan lets a fhGetFactTag lookup through without logActivity')
 check(refusedAsWrite("return fhGetFlagTag('X', false), fhu.createIndi('Y')", 'read-only'),
   'read-only pre-scan still refuses a real write alongside fhGetFlagTag')
 

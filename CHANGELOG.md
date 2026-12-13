@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- In a Read-write session, `fhGetFlagTag` and `fhGetFactTag` lookups no longer need an `fhBridge.logActivity` call or count as a write; only `bCreateIfNone = true` does. (#199)
 - A script now stops after 25 seconds, under the 30 second client timeout, with a "took too long" message instead of leaving the Bridge busy and unresponsive. A single Family Historian call that itself runs longer cannot be interrupted. (#193)
 - A request that timed out while queued behind a long script is no longer run later: the server now sends the script only after the Bridge says it is ready, and the Bridge shows (and, with logging on, records) any stale request it skips. Needs the matching plugin and server; an older plugin or server still works without it. (#194)
 - `createFact`, `citeSource`, `logActivity`, `setNote` and `setTftfText` now refuse a Name Only person as well as an Excluded one, so no write reaches a person whose notes and facts Claude cannot read. (#197)

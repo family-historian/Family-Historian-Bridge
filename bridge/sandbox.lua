@@ -17,9 +17,9 @@ local M = {}
 -- Raw fh* primitives that mutate the GEDCOM tree (or can, via bCreateIfNone) -- wrapped
 -- below to flip a per-build write tracker, so runScript.lua/M.run can tell whether a
 -- since-failed script actually wrote anything before it errored (ADR 0005).
--- fhGetFactTag/fhGetFlagTag are tracked on every call under Read-write, even though only
--- their bCreateIfNone=true branch is a real write -- see the guarded wrappers below, which
--- give each a genuine pure-lookup path under Read-only.
+-- fhGetFactTag/fhGetFlagTag are in this list for the static write-name set, but only their
+-- bCreateIfNone=true branch is a real write: under Read-write they are tracked only on that
+-- branch, and under Read-only the guarded wrappers below refuse it.
 local WRITE_PRIMITIVE_NAMES = {
   'fhSetLabelledText', 'fhSetValueAsAge', 'fhSetValueAsDate', 'fhSetValueAsInteger',
   'fhSetValueAsLink', 'fhSetValueAsRichText', 'fhSetValueAsText', 'fhCreateItem',
@@ -499,6 +499,21 @@ function M.build(accessMode, privacySettings, modules)
     -- authoritative list.
     for _, name in ipairs(WRITE_PRIMITIVE_NAMES) do
       env[name] = trackedWrite(_G[name])
+    end
+
+    -- Tag lookups: only bCreateIfNone = true can create a definition, so only that arms the
+    -- tracker; a plain lookup needs no logActivity.
+    env.fhGetFlagTag = function(strFlagName, bCreateIfNone, bFactFlag)
+      if bCreateIfNone then
+        tracker.wrote = true
+      end
+      return fhGetFlagTag(strFlagName, bCreateIfNone, bFactFlag)
+    end
+    env.fhGetFactTag = function(strFactName, strFactType, strRecTag, bCreateIfNone)
+      if bCreateIfNone then
+        tracker.wrote = true
+      end
+      return fhGetFactTag(strFactName, strFactType, strRecTag, bCreateIfNone)
     end
 
     -- A NOTE sub-item links a shared Note record; fhSetValueAsText on it stores nothing and
