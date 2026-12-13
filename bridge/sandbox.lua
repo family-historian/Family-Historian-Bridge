@@ -468,6 +468,9 @@ function M.build(accessMode, privacySettings, modules)
   end
   env.fhBridge = {
     listModules = listModules,
+    -- Elapsed seconds (1 ms ticks on Windows), for timing a script's own phases; only the
+    -- difference between two readings is meaningful. The sandbox hides os.clock.
+    clock = os.clock,
     getFamilyGroup = ownLimit(realFamilyHelper, "getFamilyGroup"),
     getAllDetails = ownLimit(realFamilyHelper, "getAllDetails"),
     getAncestors = ownLimit(realFamilyHelper, "getAncestors"),

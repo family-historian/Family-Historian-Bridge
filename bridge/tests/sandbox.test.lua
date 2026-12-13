@@ -531,6 +531,15 @@ check(env.fhBridge.setTftfText == nil, 'fhBridge.setTftfText absent under read-o
 check(env.fhBridge.setNote == nil, 'fhBridge.setNote absent under read-only (creates and writes a NOTE2 item)')
 check(env.fhBridge.createFact == nil, 'fhBridge.createFact absent under read-only (calls the real fhUtils.createFact write path directly — must not be reachable without the write gate)')
 
+-- fhBridge.clock: a sub-second timer, read-only so present in both modes.
+check(type(env.fhBridge.clock) == 'function', 'fhBridge.clock present under read-only')
+do
+  local a = env.fhBridge.clock()
+  local b = env.fhBridge.clock()
+  check(type(a) == 'number' and b >= a, 'fhBridge.clock returns a non-decreasing number of seconds')
+end
+check(env.os == nil or env.os.clock == nil, 'os.clock stays hidden from scripts; fhBridge.clock is the only timer')
+
 -- fhBridge.listModules: read-only, so present in both modes; with no modules
 -- table it reports that there is no folder rather than erroring.
 check(type(env.fhBridge.listModules) == 'function', 'fhBridge.listModules present under read-only')
@@ -881,6 +890,7 @@ check(forwards(envReadWrite3.fhBridge.findFact, fakeFamilyHelper, 'findFact'), '
 check(forwards(envReadWrite3.fhBridge.findSources, fakeSourceHelper, 'findSources'), 'fhBridge.findSources still present under read-write, forwarded (it never writes)')
 check(forwards(envReadWrite3.fhBridge.getPopulatedTemplateFields, fakeSourceHelper, 'getPopulatedTemplateFields'), 'fhBridge.getPopulatedTemplateFields still present under read-write, forwarded (issue #73 -- it never writes)')
 check(forwards(envReadWrite3.fhBridge.getTemplateFieldCensus, fakeSourceHelper, 'getTemplateFieldCensus'), 'fhBridge.getTemplateFieldCensus still present under read-write, forwarded (issue #74 -- it never writes)')
+check(type(envReadWrite3.fhBridge.clock) == 'function', 'fhBridge.clock present under read-write too')
 check(forwards(envReadWrite3.fhBridge.getTftfText, fakeRichTextHelper, 'getTftfText'), 'fhBridge.getTftfText still present under read-write, forwarded (issue #107 -- it never writes)')
 
 -- fhBridge.logActivity (require('sessionLogHelper'), issue #36): present, wrapped, forwards

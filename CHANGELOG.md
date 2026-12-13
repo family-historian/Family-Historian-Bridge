@@ -4,6 +4,7 @@
 
 ### Added
 
+- `fhBridge.clock()` returns elapsed seconds with 1 ms resolution, so a `run_lua` script can time its own phases. (#204)
 - The AI Connector dialog shows its version and build date at the bottom right. (#195)
 
 ### Changed
