@@ -317,7 +317,10 @@ describe("READY handshake", () => {
             seen.afterReady += chunk.toString("utf8");
           }
         });
-        socket.on("end", () => socket.end(reply(seen)));
+        // A non-READY first line already ended the socket; replying again would throw.
+        socket.on("end", () => {
+          if (!socket.writableEnded) socket.end(reply(seen));
+        });
       });
       server.listen(0, "127.0.0.1", () => {
         const address = server.address();
