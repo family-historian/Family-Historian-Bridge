@@ -29,8 +29,8 @@ function Ptr:MoveToFirstRecord(tag)
 end
 function Ptr:MoveToRecordById(tag, id)
   self.list, self.index, self.node = nil, nil, nil
-  for _, record in ipairs(recordsByTag[tag] or {}) do
-    if record.id == id then self.node = record end
+  for index, record in ipairs(recordsByTag[tag] or {}) do
+    if record.id == id then self.list, self.index, self.node = recordsByTag[tag], index, record end
   end
 end
 function Ptr:MoveTo(parentPtr, dataReference)
@@ -75,6 +75,13 @@ function M.newRecord(tag, display)
   recordsByTag[tag] = recordsByTag[tag] or {}
   table.insert(recordsByTag[tag], node)
   return node
+end
+
+-- Removes the record of tag with this id, as if deleted in FH between two calls.
+function M.deleteRecord(tag, id)
+  for index, record in ipairs(recordsByTag[tag] or {}) do
+    if record.id == id then table.remove(recordsByTag[tag], index) return end
+  end
 end
 
 function M.addChild(parent, tag, fields)

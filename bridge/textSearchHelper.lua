@@ -5,7 +5,6 @@ local utf8Fold = require('utf8Fold')
 local familyHelper = require('familyHelper')
 local discoveryUtil = require('discoveryUtil')
 local personEventsHelper = require('personEventsHelper')
-local watchdog = require('watchdog')
 
 local M = {}
 
@@ -13,13 +12,6 @@ local EXCERPT_CONTEXT = 80
 local MIN_QUERY_LENGTH = 3
 local DEFAULT_LIMIT = 30
 local MAX_LIMIT = 100
--- One findText call searches for at most this long, and stops sooner when the script's own
--- time limit or the helper's instruction limit is near, so a large project is searched in
--- batches the caller resumes with the returned cursor.
-local SEARCH_SECONDS = 12
-local RESERVE_SECONDS = 5
-local INSTRUCTION_FRACTION = 0.6
-
 -- The searchable fields, in the order scope.fields reports them.
 local FIELD_NAMES = { "note", "researchNote", "transcription", "sourceTitle" }
 
@@ -107,18 +99,7 @@ local function searchSegments(wanted)
   return segments
 end
 
--- A pointer at the first record of tag with an id of at least id (the first record when id is
--- nil): a record deleted between two batches does not break the resume.
-local function firstRecordFrom(tag, id)
-  local record = fhNewItemPtr()
-  if id then
-    record:MoveToRecordById(tag, id)
-    if record:IsNotNull() then return record end
-  end
-  record:MoveToFirstRecord(tag)
-  while id and record:IsNotNull() and fhGetRecordId(record) < id do record:MoveNext() end
-  return record
-end
+local firstRecordFrom = discoveryUtil.firstRecordFrom
 
 -- Calls found(field, getText, record, fact, owners) for every searchable text of a wanted
 -- field on a visible record, in record-type, record then tree order. getText is a function,
@@ -275,19 +256,6 @@ local function validatedCursor(options, wanted)
   return { tag = cursor.tag, id = cursor.id }
 end
 
--- True once this call has searched long enough: its own time budget is spent, the script's
--- time limit is near, or the helper has used most of its instruction limit.
-local function newShouldStop()
-  local started = watchdog.now()
-  return function()
-    if watchdog.now() - started >= SEARCH_SECONDS then return true end
-    local left = watchdog.secondsLeft()
-    if left and left < RESERVE_SECONDS then return true end
-    local used = watchdog.helperInstructionFraction()
-    return used ~= nil and used > INSTRUCTION_FRACTION
-  end
-end
-
 -- findText(query, options): query is a string, or a list of strings answered in one walk of
 -- the project. options: {limit = 30 (1..100), offset = 0, fields = a subset of note,
 -- researchNote, transcription, sourceTitle, cursor = a nextCursor from an earlier call}. Each
@@ -344,7 +312,7 @@ function M.findText(query, options)
         table.insert(hits[i], match)
       end
     end
-  end, { cursor = cursor, shouldStop = newShouldStop() })
+  end, { cursor = cursor, shouldStop = discoveryUtil.newShouldStop() })
 
   local results = {}
   for i = 1, #needles do

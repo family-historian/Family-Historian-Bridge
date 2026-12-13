@@ -604,6 +604,17 @@ end
 -- citationPtr: a SOUR citation item. sourPtr: the SOUR record it links to. Returns
 -- {code = value} for every citation-specific (CITN) template field populated on the
 -- citation; {} when the source has no template or the citation has none populated.
+-- True when sourPtr's template defines at least one citation-specific (CITN) field, so a
+-- citation of it can carry template field values. False for an untemplated source.
+function M.hasCitationTemplateFields(sourPtr)
+  local template = linkedTemplate(sourPtr)
+  if not template or template:IsNull() then return false end
+  for _, def in pairs(fieldDefs(template)) do
+    if def.citation then return true end
+  end
+  return false
+end
+
 function M.getCitationTemplateFields(citationPtr, sourPtr)
   local template = linkedTemplate(sourPtr)
   if not template or template:IsNull() then

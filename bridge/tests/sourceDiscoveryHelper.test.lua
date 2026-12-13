@@ -14,6 +14,7 @@ tree.install()
 package.loaded.sourceHelper = {
   getPopulatedTemplateFields = function(sourPtr) return sourPtr.node.templateFields or {} end,
   getCitationTemplateFields = function(citPtr) return citPtr.node.templateFields or {} end,
+  hasCitationTemplateFields = function(sourPtr) return sourPtr.node.noCitationFields ~= true end,
 }
 
 local familyHelper = require('familyHelper')
@@ -122,6 +123,92 @@ do
   local ok, err = pcall(helper.findExistingSources, "paging", { limt = 3 })
   check(not ok and contains(tostring(err), "unknown option 'limt'") and contains(tostring(err), "limit, offset, citedBy"),
     "findExistingSources: an unknown option key errors, naming it and listing the valid ones")
+end
+
+-- Citation lists are fetched only when needed: not for a source whose template has no
+-- citation-specific fields (unless citedBy asks), and for a hit only when it is on the page.
+do
+  tree.reset()
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
+  local owner = tree.newRecord("INDI", "Dora DALE")
+  for n = 1, 6 do
+    local source = newSource("Lazy register " .. n)
+    source.noCitationFields = true
+    cite(owner, source, "page " .. n)
+  end
+  local realLinks, calls = fhGetRecordLinks, 0
+  fhGetRecordLinks = function(ptr) calls = calls + 1; return realLinks(ptr) end
+
+  calls = 0
+  check(helper.findExistingSources("nomatchhere").totalMatches == 0 and calls == 0,
+    "a miss on sources without citation fields lists no citations")
+  calls = 0
+  local page = helper.findExistingSources("lazy register", { limit = 2, offset = 1 })
+  check(calls == 2 and #page.matches == 2 and page.totalMatches == 6, "citations are listed only for the returned page")
+  check(#page.matches[1].citations == 1 and page.matches[1].citations[1].page == "page 2", "a page hit still reports its citations")
+  calls = 0
+  local cited = helper.findExistingSources(nil, { citedBy = "I1" })
+  check(calls == 6 and cited.totalMatches == 6, "citedBy lists every source's citations")
+  fhGetRecordLinks = realLinks
+end
+
+-- Batching: a fake clock that advances one second per reading makes a call stop after about
+-- SEARCH_SECONDS sources; nextCursor resumes where it stopped.
+do
+  local watchdog = require('watchdog')
+  local realNow = watchdog.now
+  local clock = 0
+  watchdog.now = function() clock = clock + 1; return clock end
+  tree.reset()
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
+  local owner = tree.newRecord("INDI", "Cora CLARK")
+  local expected = {}
+  for n = 1, 40 do
+    local source = newSource("Batch register " .. n)
+    cite(owner, source, "page " .. n)
+    expected[#expected + 1] = source.id
+  end
+  newSource("Unrelated ledger")
+
+  local seen, batches, last = {}, 0, nil
+  local options = { limit = 100 }
+  repeat
+    batches = batches + 1
+    last = helper.findExistingSources("batch register", options)
+    for _, match in ipairs(last.matches) do seen[#seen + 1] = match.qualifiedId end
+    options = { limit = 100, cursor = last.nextCursor }
+  until last.complete or batches > 20
+  check(batches > 1 and last.complete == true and last.nextCursor == nil, "a large search finishes in several batches, the last one complete")
+  check(#seen == 40, "every matching source is found exactly once across the batches")
+  local unique, sameOrder = {}, true
+  for i, id in ipairs(seen) do
+    unique[id] = true
+    if id ~= "S" .. expected[i] then sameOrder = false end
+  end
+  check(sameOrder, "no source is skipped or repeated at a batch boundary, and they come in id order")
+
+  clock = 0
+  local first = helper.findExistingSources("batch register")
+  check(first.complete == false and first.nextCursor and first.nextCursor.tag == "SOUR" and type(first.nextCursor.id) == "number",
+    "an interrupted search reports complete = false and a {tag, id} nextCursor")
+  check(first.hasMore == true and first.totalMatches < 40, "hasMore stays true while a cursor is pending; totalMatches counts only that call")
+
+  -- A source deleted between two batches does not break the resume.
+  local cursorId = first.nextCursor.id
+  tree.deleteRecord("SOUR", cursorId)
+  clock = 0
+  local resumed = helper.findExistingSources("batch register", { cursor = first.nextCursor })
+  check(#resumed.matches > 0 and tonumber(resumed.matches[1].qualifiedId:sub(2)) > cursorId,
+    "resuming at a deleted source continues from the next one")
+
+  check(not pcall(helper.findExistingSources, "batch register", { cursor = "x" }), "a non-table cursor is rejected")
+  local okTag, errTag = pcall(helper.findExistingSources, "batch register", { cursor = { tag = "INDI", id = 1 } })
+  check(not okTag and contains(tostring(errTag), "cursor"), "a cursor for another record type is rejected, naming the option")
+
+  watchdog.now = function() return 1 end
+  local done = helper.findExistingSources("batch register")
+  check(done.complete == true and done.nextCursor == nil, "a search that finishes in time is complete with no nextCursor")
+  watchdog.now = realNow
 end
 
 t.report()

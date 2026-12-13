@@ -2,6 +2,7 @@
 -- auditMedia): query validation, identifier-normalised matching, option checks and paging.
 
 local utf8Fold = require('utf8Fold')
+local watchdog = require('watchdog')
 
 local M = {}
 
@@ -9,10 +10,51 @@ M.DEFAULT_LIMIT = 30
 M.MAX_LIMIT = 100
 M.MIN_QUERY_LENGTH = 3
 
-function M.eachRecord(tag, visit)
+-- A whole-project walk is done in batches: one call searches for at most SEARCH_SECONDS, and
+-- stops sooner when the script's own time limit or the helper's instruction limit is near.
+local SEARCH_SECONDS = 12
+local RESERVE_SECONDS = 5
+local INSTRUCTION_FRACTION = 0.6
+
+-- A pointer at the first record of tag with an id of at least id (the first record when id is
+-- nil): a record deleted between two batches does not break the resume.
+function M.firstRecordFrom(tag, id)
   local record = fhNewItemPtr()
+  if id then
+    record:MoveToRecordById(tag, id)
+    if record:IsNotNull() then return record end
+  end
   record:MoveToFirstRecord(tag)
+  while id and record:IsNotNull() and fhGetRecordId(record) < id do record:MoveNext() end
+  return record
+end
+
+-- A function that is true once this call has searched long enough: its own time budget is
+-- spent, the script's time limit is near, or the helper has used most of its instruction limit.
+function M.newShouldStop()
+  local started = watchdog.now()
+  return function()
+    if watchdog.now() - started >= SEARCH_SECONDS then return true end
+    local left = watchdog.secondsLeft()
+    if left and left < RESERVE_SECONDS then return true end
+    local used = watchdog.helperInstructionFraction()
+    return used ~= nil and used > INSTRUCTION_FRACTION
+  end
+end
+
+-- Calls visit(record) for each record of tag in id order. resume = {cursor = {tag, id} | nil,
+-- shouldStop = function | nil}: the walk starts at the cursor's record and stops before a record
+-- once shouldStop() is true (never before the first, so every call makes progress). Returns the
+-- cursor of the first record not visited, or nil when the walk finished.
+function M.eachRecord(tag, visit, resume)
+  resume = resume or {}
+  local record = M.firstRecordFrom(tag, resume.cursor and resume.cursor.id)
+  local visited = 0
   while record:IsNotNull() do
+    if visited > 0 and resume.shouldStop and resume.shouldStop() then
+      return { tag = tag, id = fhGetRecordId(record) }
+    end
+    visited = visited + 1
     visit(record)
     record:MoveNext()
   end

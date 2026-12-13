@@ -13,6 +13,7 @@
 
 ### Fixed
 
+- `fhBridge.findExistingSources` searches in time-bounded batches like `findText`: on a large project a call returns `complete = false` and a `nextCursor`, and `options.cursor` resumes the search, so a project with thousands of sources no longer aborts with "took too long". A source's citations are listed only when matching or `citedBy` needs them, and a match's citation details only for the returned page, which removes most of the per-source cost. (#203)
 - `findByNames` no longer aborts on a broad term over a large project (for example `"a"` on 110,000 people): it keeps only the best `offset + limit` ranked matches instead of sorting every match, and builds each returned person's details after ranking. `totalMatches` still counts every match. `offset + limit` above 10000 is now an error that asks for a narrower query. (#202)
 - In a Read-write session, `fhGetFlagTag` and `fhGetFactTag` lookups no longer need an `fhBridge.logActivity` call or count as a write; only `bCreateIfNone = true` does. (#199)
 - A script now stops after 25 seconds, under the 30 second client timeout, with a "took too long" message instead of leaving the Bridge busy and unresponsive. A single Family Historian call that itself runs longer cannot be interrupted. (#193)

@@ -24,3 +24,7 @@ found would not help: a phrase with few hits still walks everything.
 
 Rejected: stopping at `offset + limit` hits (does not bound a search with few hits); a cursor
 that is an offset into the walk (shifts when records are added or deleted).
+
+`findExistingSources` (#203) uses the same contract: the same stop rules (shared in
+`discoveryUtil`), `complete`/`nextCursor = {tag = "SOUR", id}`, and `hasMore` true while a cursor
+is pending.
