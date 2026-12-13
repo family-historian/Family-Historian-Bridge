@@ -293,7 +293,7 @@ describe("runLuaOnBridge", () => {
   });
 });
 
-// READY handshake (docs/adr/0048): the client sends the header alone and the body only after
+// READY handshake: the client sends the header alone and the body only after
 // the Bridge's READY line, so a queued connection never holds a script.
 describe("READY handshake", () => {
   interface Seen {

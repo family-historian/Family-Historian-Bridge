@@ -24,7 +24,7 @@ local M = {}
 --   { kind = "undo", count = <n>, handshake = <bool> }   -- n >= 1
 -- handshake is true when the header carries `ready=1`: the Bridge then replies READY before the
 -- body (LUA/LUA_RO) or go-ahead line (UNDO) is read, so a request whose client gave up while it
--- sat in the accept queue never runs (docs/adr/0048).
+-- sat in the accept queue never runs.
 function M.parse(header)
   if header:upper() == "STOP" then
     return { kind = "stop" }
@@ -57,7 +57,7 @@ function M.parse(header)
 end
 
 -- Parses the optional space-separated tokens after a header's byte count or undo count:
--- `ready=1` (the request uses the READY handshake, see ADR 0048) and, when allowAssistant,
+-- `ready=1` (the request uses the READY handshake) and, when allowAssistant,
 -- `assistant=<percent-encoded name>`. Returns { handshake = bool, assistant = string|nil }, or
 -- nil when any other token appears, so an unknown token is still malformed framing.
 function M.parseOptions(rest, allowAssistant)

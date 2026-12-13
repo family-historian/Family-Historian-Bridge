@@ -68,7 +68,7 @@ check(requestFraming.parse("UNDO") == nil, 'UNDO without a count is malformed')
 check(requestFraming.parse("UNDO -1") == nil, 'a negative UNDO count is malformed')
 check(requestFraming.parse("UNDO 1 2") == nil, 'UNDO with trailing junk is malformed')
 
--- READY handshake token (docs/adr/0048)
+-- READY handshake token
 check(requestFraming.parse("LUA 5").handshake == false, 'LUA without ready=1 is not a handshake request')
 local hs = requestFraming.parse("LUA 5 ready=1")
 check(hs ~= nil and hs.byteCount == 5 and hs.handshake == true and hs.assistant == nil, 'LUA <n> ready=1 is a handshake request')

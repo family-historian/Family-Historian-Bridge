@@ -180,7 +180,13 @@ version; patch differences are ignored), Claude refuses to use it, because an ol
 not enforce your Visibility settings. `describe_project` still runs and explains why. Download
 the new `.fh_lua` from the [AI Connector page](https://www.family-historian.co.uk/ai-connector),
 install it, and delete any older `AI Connector*.fh_lua` still in the Plugins folder: an old
-and a new copy side by side both load. A plugin newer than the server only gets a note.
+and a new copy side by side both load.
+
+### Plugin newer than the server
+
+The plugin also refuses a server older than itself (by major or minor version), and the
+server refuses it too. `describe_project` still runs and explains why. Update the FH MCP Bridge
+server (the Claude Desktop extension, and any Claude Code copy) to the matching version.
 
 ## Troubleshooting
 

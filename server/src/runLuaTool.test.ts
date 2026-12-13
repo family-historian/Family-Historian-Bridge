@@ -167,12 +167,29 @@ describe("handleRunLua version check (issue #45)", () => {
     expect(text).toContain("older than the server");
   });
 
-  it("still runs the script and appends a note on a minor/patch version mismatch", async () => {
+  it("refuses to run the script against a plugin newer than the server", async () => {
+    let ran = false;
+    const result = await handleRunLua(
+      { script: "return 1" },
+      {
+        runLuaOnBridge: async () => {
+          ran = true;
+          return '{"ok":true}';
+        },
+        queryBridgeVersion: async () => JSON.stringify({ version: "999.0.0" }),
+      },
+    );
+
+    expect(result.isError).toBe(true);
+    expect(ran).toBe(false);
+  });
+
+  it("still runs the script and appends a note when the plugin's version can't be compared", async () => {
     const result = await handleRunLua(
       { script: "return 1" },
       {
         runLuaOnBridge: async () => '{"ok":true}',
-        queryBridgeVersion: async () => JSON.stringify({ version: "999.0.0" }),
+        queryBridgeVersion: async () => JSON.stringify({ version: "dev" }),
       },
     );
 

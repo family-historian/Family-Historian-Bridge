@@ -169,10 +169,25 @@ describe("checkBridgeVersion", () => {
     });
   });
 
-  it("returns a note (but does not block) and reports bridgeState when the plugin is newer than the server", async () => {
+  it("refuses a plugin newer than the server at major.minor, since the plugin refuses a mismatched server", async () => {
+    const result = await checkBridgeVersion(async () => '{"version":"0.5.0"}', "0.4.0");
+
+    expect(result.block).not.toBeNull();
+    if (result.block === null) throw new Error("unreachable");
+    expect(result.reason).toBe("version-mismatch");
+    const text = (result.block.content[0] as { text: string }).text;
+    expect(text).toContain("newer than the server");
+    expect(text).toContain("0.5.0");
+    expect(text).toContain("0.4.0");
+  });
+
+  it("with runDespiteOutdated, runs against a newer plugin and warns, reporting bridgeState", async () => {
     const result = await checkBridgeVersion(
       async () => '{"version":"0.5.0"}',
       "0.4.0",
+      undefined,
+      undefined,
+      { runDespiteOutdated: true },
     );
 
     expect(result.block).toBeNull();
@@ -188,9 +203,19 @@ describe("checkBridgeVersion", () => {
     });
   });
 
+  it("does not call an unparseable plugin version newer, though it still only warns", async () => {
+    const result = await checkBridgeVersion(async () => '{"version":"dev"}', "0.12.0");
+
+    expect(result.block).toBeNull();
+    if (result.block !== null) throw new Error("unreachable");
+    expect(result.note).toContain("could not compare");
+    expect(result.note).not.toContain("newer than the server");
+    expect(result.bridgeState.versionStatus).toBe("warn");
+  });
+
   it.each([
     { reply: '{"version":"0.4.0"}', serverVersion: "0.4.0" },
-    { reply: '{"version":"0.5.0"}', serverVersion: "0.4.0" },
+    { reply: '{"version":"dev"}', serverVersion: "0.4.0" },
     { reply: "garbage", serverVersion: "0.4.0" },
   ])("reports the server's install path in bridgeState ($reply vs $serverVersion)", async ({ reply, serverVersion }) => {
     const result = await checkBridgeVersion(async () => reply, serverVersion, "/opt/fh/server");
@@ -200,8 +225,8 @@ describe("checkBridgeVersion", () => {
 
   it("names the server's install path in the newer-plugin note", async () => {
     const result = await checkBridgeVersion(async () => '{"version":"0.5.0"}', "0.4.0", "/opt/fh/server");
-    if (result.block !== null) throw new Error("unreachable");
-    expect(result.note).toContain("/opt/fh/server");
+    if (result.block === null) throw new Error("unreachable");
+    expect((result.block.content[0] as { text: string }).text).toContain("/opt/fh/server");
   });
 
   it("names the server's install path in the outdated-plugin block, since no bridgeState is returned then", async () => {
@@ -342,20 +367,23 @@ describe("runVersionCheckedScript", () => {
     expect(result.content).toEqual([{ type: "text", text: '{"ok":true}' }]);
   });
 
-  it("runs the script and appends a note when the plugin is newer than the server", async () => {
+  it("does not run the script when the plugin is newer than the server", async () => {
+    let ran = false;
     const result = await runVersionCheckedScript(
       {
-        runLuaOnBridge: async () => '{"ok":true}',
+        runLuaOnBridge: async () => {
+          ran = true;
+          return '{"ok":true}';
+        },
         queryBridgeVersion: async () => '{"version":"0.5.0"}',
       },
       "0.4.0",
       "return {ok=true}",
     );
 
-    expect(result.isError).toBeFalsy();
-    const text = (result.content[0] as { text: string }).text;
-    expect(text).toContain('{"ok":true}');
-    expect(text.toLowerCase()).toContain("note");
+    expect(result.isError).toBe(true);
+    expect(ran).toBe(false);
+    expect((result.content[0] as { text: string }).text).toContain("newer than the server");
   });
 
   it("never runs the script when the plugin is older than the server, returning the block result instead", async () => {

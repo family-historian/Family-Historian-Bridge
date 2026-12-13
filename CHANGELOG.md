@@ -9,11 +9,14 @@
 
 ### Changed
 
+- The AI Connector plugin refuses `run_lua` and `undo_commits` requests from a server whose major.minor version differs from its own, in either direction, and the server refuses a plugin newer than itself instead of only warning. `describe_project` still runs and reports the mismatch. (#205)
+- `findText` and `findExistingSources` also stop once a page is full, so `nextCursor` sits just after the last hit returned: follow it to page without skipping or repeating hits. `offset` with a cursor now errors, and a `findText` page can run past `limit` to keep every hit of its last record. (#205)
 - `findText` searches large projects in batches: a call stops after about 12 seconds and returns `complete = false` with a `nextCursor`; pass it back as `options.cursor` to continue. `totalMatches` then counts that call's hits only. (#193)
 - A Bridge plugin older than the server (by major or minor version) is now refused instead of warned about: `run_lua` and the other tools tell you to install the new `.fh_lua` and delete any older `AI Connector*.fh_lua`. A newer plugin only warns, patch differences are ignored, and `describe_project` still runs and explains. The Bridge dialog shows the same message. (#201)
 
 ### Fixed
 
+- When the Bridge plugin's version can't be parsed, the version note no longer claims the plugin is newer than the server. (#205)
 - `fhBridge.findExistingSources` searches in time-bounded batches like `findText`: on a large project a call returns `complete = false` and a `nextCursor`, and `options.cursor` resumes the search, so a project with thousands of sources no longer aborts with "took too long". A source's citations are listed only when matching or `citedBy` needs them, and a match's citation details only for the returned page, which removes most of the per-source cost. (#203)
 - `findByNames` no longer aborts on a broad term over a large project (for example `"a"` on 110,000 people): it keeps only the best `offset + limit` ranked matches instead of sorting every match, and builds each returned person's details after ranking. `totalMatches` still counts every match. `offset + limit` above 10000 is now an error that asks for a narrower query. (#202)
 - In a Read-write session, `fhGetFlagTag` and `fhGetFactTag` lookups no longer need an `fhBridge.logActivity` call or count as a write; only `bCreateIfNone = true` does. (#199)

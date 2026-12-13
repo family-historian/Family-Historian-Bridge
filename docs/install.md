@@ -77,8 +77,8 @@ Desktop does not update a server you registered earlier with Claude Code (for ex
 
 - **Which one answered?** `describe_project` reports `bridgeState.serverVersion` and
   `bridgeState.serverPath`, the folder the running server was loaded from. A version-mismatch
-  note or refusal names the same path. A plugin older than the server is refused (patch
-  differences are ignored); a newer one only warns. Compare it with where you installed the extension to see which
+  note or refusal names the same path. A plugin and server that differ at major.minor refuse to
+  work together (patch differences are ignored). Compare it with where you installed the extension to see which
   install you're talking to.
 - **Update both.** After installing a new version in Claude Desktop, update or re-register the
   Claude Code copy too.

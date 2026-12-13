@@ -31,7 +31,7 @@ export interface RunLuaOnBridgeOptions {
    */
   assistant?: string | null;
   /**
-   * Use the READY handshake (docs/adr/0048): send the header alone, wait for the Bridge's
+   * Use the READY handshake: send the header alone, wait for the Bridge's
    * `READY` line, then send the body. A request that sat in the Bridge's accept queue past
    * this client's timeout then never holds a script, so it is never run. Set only when the
    * Bridge's VERSION reply says it supports it; an older Bridge would reject the header token.

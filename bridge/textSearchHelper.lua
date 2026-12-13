@@ -261,16 +261,18 @@ end
 -- researchNote, transcription, sourceTitle, cursor = a nextCursor from an earlier call}. Each
 -- query is one literal phrase, matched case-insensitively against plain text.
 --
--- A large project is searched in batches: one call stops after about SEARCH_SECONDS and reports
--- complete = false with a nextCursor ({tag, id}, the first record not yet searched). Call again
--- with options.cursor = nextCursor (same query and fields) to continue. offset/limit page the
--- hits found in that one call; totalMatches counts only those, a lower bound for the project.
+-- A call stops before the next record once a query has offset + limit hits, or after about
+-- SEARCH_SECONDS, and then reports complete = false with a nextCursor ({tag, id}, the first
+-- record not yet searched). To page, call again with options.cursor = nextCursor (same query and
+-- fields); offset must then be 0, and offset without a cursor skips hits from the project start.
+-- A page holds every hit found past offset, so it can run past limit when its last record holds
+-- several hits; no hit before nextCursor is left out. totalMatches counts this call's hits.
 --
 -- Returns one {matches, totalMatches, offset, hasMore, complete, nextCursor?, scope = {fields}}
 -- per query (the bare result for a string query, a list for a list). match = {record, field,
 -- excerpt, locator?, linkedFrom?}: locator is the fact's locator when the text sits on a fact;
 -- linkedFrom lists the records a shared Note or Research Note is linked from. While nextCursor
--- is set, totalMatches counts only the batch searched so far and hasMore is true.
+-- is set, hasMore is true.
 function M.findText(query, options)
   options = options or {}
   if type(options) ~= "table" then
@@ -286,8 +288,13 @@ function M.findText(query, options)
   local offset = integerOption(options, "offset", 0, 0)
   local fieldList, wanted = validatedFields(options)
   local cursor = validatedCursor(options, wanted)
+  if cursor and offset > 0 then
+    error("findText: use offset 0 with options.cursor -- nextCursor already starts after the last hit returned")
+  end
 
   local hits = {}
+  local pageFull = false
+  local timeUp = discoveryUtil.newShouldStop()
   for i = 1, #needles do hits[i] = {} end
   local nextCursor = eachText(wanted, function(field, getText, record, fact, owners)
     local text = getText()
@@ -310,20 +317,20 @@ function M.findText(query, options)
         if fact then match.locator = personEventsHelper.locatorFor(fact, record) end
         if linkedFrom and #linkedFrom > 0 then match.linkedFrom = linkedFrom end
         table.insert(hits[i], match)
+        if #hits[i] >= offset + limit then pageFull = true end
       end
     end
-  end, { cursor = cursor, shouldStop = discoveryUtil.newShouldStop() })
+  end, { cursor = cursor, shouldStop = function() return pageFull or timeUp() end })
 
   local results = {}
   for i = 1, #needles do
     local page = {}
-    local last = math.min(offset + limit, #hits[i])
-    for n = offset + 1, last do page[#page + 1] = hits[i][n] end
+    for n = offset + 1, #hits[i] do page[#page + 1] = hits[i][n] end
     results[i] = {
       matches = page,
       totalMatches = #hits[i],
       offset = offset,
-      hasMore = last < #hits[i] or nextCursor ~= nil,
+      hasMore = nextCursor ~= nil,
       complete = nextCursor == nil,
       nextCursor = nextCursor,
       scope = { fields = fieldList },

@@ -89,6 +89,11 @@ local lastRequestHandledTime = nil
 -- status update (rather than noting it only in that tick) keeps a real mismatch visible
 -- for the rest of the Session, not just the tick it was detected on.
 local currentVersionWarning = nil
+-- Set by a VERSION request whose server differs at major.minor (either way), cleared on a
+-- match or a fresh Start: the error LUA and UNDO requests get until the versions match.
+-- LUA_RO still runs, so describe_project can report the mismatch. The server sends VERSION
+-- ahead of every request, so this reflects the server that sent the next one.
+local serverMismatchError = nil
 
 local lblStatus = iup.label{title="Not listening.", padding="10x10"}
 -- Footer, bottom right: this plugin's own version and build date (both injected by the
@@ -343,7 +348,7 @@ local pendingRethrow = nil
 -- run. Serials are monotonic: an undone commit's number is never reused.
 local commits = commitStack.new()
 
--- Handshake requests (docs/adr/0048): says READY once this request has reached the front of
+-- Handshake requests: says READY once this request has reached the front of
 -- the queue, then waits for the client's go-ahead (the script body for LUA/LUA_RO, a "GO"
 -- line for UNDO). A client that already timed out has closed its socket, so the send or the
 -- read fails and nothing runs. Returns the body (LUA: the script, UNDO: "GO"), or nil plus the
@@ -364,6 +369,8 @@ local function noteSkippedRequest(kind)
     lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (" .. currentAccessMode() .. ")" ..
         "\nSkipped a stale " .. (kind == "undo" and "UNDO" or "run_lua") .. " request at " ..
         os.date("%H:%M:%S") .. ": its client had already given up." .. (currentVersionWarning or "")
+    local changesMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
+    if changesMarker then lblStatus.title = lblStatus.title .. "\n" .. changesMarker end
 end
 
 -- Handles one UNDO request: rolls back the newest n committed calls, resyncs the Session
@@ -479,6 +486,12 @@ function timPoll:action_cb()
         return btnStop:action()
     end
 
+    if serverMismatchError and (request.kind == "undo" or (request.kind == "lua" and not request.forceReadOnly)) then
+        client:send(json.encode({ error = serverMismatchError }) .. "\n")
+        client:close()
+        return
+    end
+
     if request.kind == "undo" then
         if request.handshake and not awaitClientAfterReady(client, request) then
             client:close()
@@ -508,14 +521,19 @@ function timPoll:action_cb()
         client:close()
         if severity == "match" then
             currentVersionWarning = nil
+            serverMismatchError = nil
         else
+            local fix = severity == "block"
+                and "This plugin is older than the server. Download the new AI Connector.fh_lua from https://www.family-historian.co.uk/ai-connector, install it, and delete any older AI Connector*.fh_lua from the Plugins folder."
+                or "The server is older than this plugin. Update the FH MCP Bridge server to match."
             currentVersionWarning = "\nVersion mismatch: Bridge " .. BRIDGE_VERSION .. " vs server " ..
-                request.serverVersion ..
-                (severity == "block" and
-                    ". This plugin is older than the server and Claude's requests are refused. Download the new AI Connector.fh_lua from https://www.family-historian.co.uk/ai-connector, install it, and delete any older AI Connector*.fh_lua from the Plugins folder." or "")
+                request.serverVersion .. ". Claude's requests are refused. " .. fix
+            serverMismatchError = "The AI Connector plugin (v" .. BRIDGE_VERSION .. ") does not match the server (v" ..
+                request.serverVersion .. "), so the plugin refuses this request. " .. fix
         end
         return
     end
+
 
     local script
     if request.handshake then
@@ -625,6 +643,7 @@ function btnStart:action()
     server:settimeout(0)
     lastActivityTime = os.time()
     currentVersionWarning = nil
+    serverMismatchError = nil
     commits = commitStack.new()
     -- Persist the values that just took effect -- only here, after the bind above has
     -- already succeeded, never on every toggle/spin-box edit and never for a failed Start.

@@ -97,10 +97,11 @@ end
 -- options: {limit = 30 (1..100), offset = 0, citedBy = qualified id of a person or family;
 -- only sources cited by that record or its facts, cursor = a nextCursor from an earlier call}.
 --
--- A large project is searched in batches: one call stops after about 12 s and reports
--- complete = false with a nextCursor ({tag, id}, the first source not yet searched). Call again
--- with options.cursor = nextCursor (same query and citedBy) to continue. offset/limit page the
--- hits found in that one call; totalMatches counts only those, a lower bound for the project.
+-- A call stops before the next source once it has offset + limit hits, or after about 12 s, and
+-- then reports complete = false with a nextCursor ({tag, id}, the first source not yet
+-- searched). To page, call again with options.cursor = nextCursor (same query and citedBy);
+-- offset must then be 0, and offset without a cursor skips hits from the project start.
+-- totalMatches counts this call's hits.
 --
 -- Returns {matches, totalMatches, offset, hasMore, complete, nextCursor?}; each match is
 -- {qualifiedId, title, repository, matchedOn = {{field, value}}, citations = {{owner, fact, page}},
@@ -112,6 +113,9 @@ function M.findExistingSources(query, options)
   local offset = util.integerOption("findExistingSources", options, "offset", 0, 0)
   local citedBy = options.citedBy
   local cursor = validatedCursor(options)
+  if cursor and offset > 0 then
+    error("findExistingSources: use offset 0 with options.cursor -- nextCursor already starts after the last hit returned", 0)
+  end
   if query == nil and citedBy == nil then
     error("findExistingSources: give a query phrase, options.citedBy, or both", 0)
   end
@@ -129,6 +133,7 @@ function M.findExistingSources(query, options)
   -- the dominant cost of a walk.
   local citedById = citedByPtr and fhGetQualifiedRecordId(citedByPtr)
   local hits = {}
+  local timeUp = util.newShouldStop()
   local nextCursor = eachRecord("SOUR", function(sour)
     local needCitations = citedByPtr ~= nil or (matches ~= nil and sourceHelper.hasCitationTemplateFields(sour))
     local citations, omitted
@@ -159,7 +164,7 @@ function M.findExistingSources(query, options)
       citations = citations,
       omitted = omitted,
     }
-  end, { cursor = cursor, shouldStop = util.newShouldStop() })
+  end, { cursor = cursor, shouldStop = function() return #hits >= offset + limit or timeUp() end })
   local result = util.page(hits, limit, offset)
   for i, hit in ipairs(result.matches) do
     local citations, omitted = hit.citations, hit.omitted
@@ -173,7 +178,7 @@ function M.findExistingSources(query, options)
       omittedCitations = omitted,
     }
   end
-  result.hasMore = result.hasMore or nextCursor ~= nil
+  result.hasMore = nextCursor ~= nil
   result.complete = nextCursor == nil
   result.nextCursor = nextCursor
   return result

@@ -337,11 +337,13 @@ check(#allFields == 4 and allFields[1] == "note" and allFields[2] == "researchNo
   and allFields[3] == "transcription" and allFields[4] == "sourceTitle", 'with no options every field is searched, and echoed')
 
 local page1 = textSearchHelper.findText("folio 7", { limit = 2 })
-local page2 = textSearchHelper.findText("folio 7", { limit = 2, offset = 2 })
-check(#page1.matches == 2 and page1.totalMatches == 3 and page1.hasMore == true and page1.offset == 0,
-  'a first page holds limit matches, the true total and hasMore')
-check(#page2.matches == 1 and page2.offset == 2 and page2.hasMore == false,
-  'the next page continues at offset and ends the listing')
+local page2 = textSearchHelper.findText("folio 7", { limit = 2, cursor = page1.nextCursor })
+check(#page1.matches == 2 and page1.totalMatches == 2 and page1.hasMore == true and page1.offset == 0,
+  'a first page stops once it holds limit matches, with hasMore')
+check(#page2.matches == 1 and page2.hasMore == false and page2.complete == true,
+  'nextCursor continues after the last match returned and ends the listing')
+check(select(1, pcall(textSearchHelper.findText, "folio 7", { limit = 2, offset = 2, cursor = page1.nextCursor })) == false,
+  'offset with a cursor is an error')
 check(page2.matches[1].record.qualifiedId == textSearchHelper.findText("folio 7").matches[3].record.qualifiedId,
   'paging is stable: pages are slices of one fixed order')
 
@@ -540,6 +542,20 @@ do
   check(not pcall(textSearchHelper.findText, "batchneedle", { cursor = "x" }), 'a non-table cursor is rejected')
   local okBadTag, errBadTag = pcall(textSearchHelper.findText, "batchneedle", { cursor = { tag = "_RNOT", id = 1 }, fields = { "note" } })
   check(not okBadTag and contains(errBadTag, "cursor"), 'a cursor for a record type that is not searched is rejected, naming the option')
+
+  -- A page that fills mid-record keeps the record's other hits, so the cursor loses none.
+  watchdog.now = function() return 1 end
+  resetTree()
+  local twice = newIndi("Twice")
+  addRich(twice, "NOTE2", "Pagefull one")
+  addRich(twice, "NOTE2", "Pagefull two")
+  local once = newIndi("Once")
+  addRich(once, "NOTE2", "Pagefull three")
+  local full1 = textSearchHelper.findText("pagefull", { fields = { "note" }, limit = 1 })
+  check(#full1.matches == 2 and full1.nextCursor and full1.nextCursor.id == once.id,
+    'a page runs past limit to hold every hit of its last record')
+  local full2 = textSearchHelper.findText("pagefull", { fields = { "note" }, limit = 1, cursor = full1.nextCursor })
+  check(#full2.matches == 1 and full2.complete == true, 'the next page starts at the following record')
 
   -- An uninterrupted search is complete, with no cursor.
   watchdog.now = function() return 1 end

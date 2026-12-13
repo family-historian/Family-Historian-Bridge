@@ -22,7 +22,8 @@ export type VersionMismatchSeverity = "match" | "warn" | "block";
 // Same rule as bridge/versionCompare.lua's compare(): identical strings match; otherwise
 // major.minor decides, directionally. A Bridge plugin older than the server at major.minor
 // blocks (the plugin is the enforcement point, so an old one can't be trusted to filter);
-// a newer one only warns; a patch-only difference is ignored (reported as a match); an
+// a newer one is "warn", which checkBridgeVersion still refuses because the plugin refuses a
+// mismatched server itself; a patch-only difference is ignored (reported as a match); an
 // unparseable version on either side only warns.
 function majorMinorOf(version: string): [number, number] | null {
   const match = version.match(/^(\d+)\.(\d+)\./);
@@ -53,7 +54,7 @@ export interface PrivacySettings {
 }
 
 /**
- * True when the Bridge's VERSION reply advertises the READY handshake (docs/adr/0048), so the
+ * True when the Bridge's VERSION reply advertises the READY handshake, so the
  * server may send the `ready=1` header token. Any reply that isn't JSON with `handshake: true`
  * (an older Bridge, an error reply) means no.
  */
@@ -216,6 +217,16 @@ export async function checkBridgeVersion(
   const outdated =
     outcome.status === "block" ||
     outcome.status === "unsupported";
+  // compareVersions also warns when a version can't be parsed; only a parsed one is "newer".
+  const newerPlugin =
+    outcome.status === "warn" && majorMinorOf(outcome.bridgeVersion) !== null && majorMinorOf(serverVersion) !== null;
+  if (newerPlugin && !options.runDespiteOutdated) {
+    logBridgeFailure("version-block", undefined, tool, `Bridge v${outcome.bridgeVersion} newer than server v${serverVersion}`);
+    return {
+      block: textResult(newerPluginMessage(outcome.bridgeVersion, serverVersion, serverPath), true),
+      reason: "version-mismatch",
+    };
+  }
   if (outdated && !options.runDespiteOutdated) {
     const bridgeVersion = outcome.status === "block" ? outcome.bridgeVersion : null;
     logBridgeFailure(
@@ -239,7 +250,9 @@ export async function checkBridgeVersion(
     case "warn":
       return {
         block: null,
-        note: `Note: the Bridge plugin's version (${outcome.bridgeVersion}) differs from the server's (${serverVersion}, running from ${serverPath}). The plugin is newer than the server, so it is safe to carry on; update the server to match.`,
+        note: newerPlugin
+          ? `WARNING: ${newerPluginMessage(outcome.bridgeVersion, serverVersion, serverPath)}`
+          : `Note: could not compare the Bridge plugin's version (${outcome.bridgeVersion}) with the server's (${serverVersion}, running from ${serverPath}) — continuing anyway. If the plugin is older than the server it may not enforce Visibility settings; install the AI Connector.fh_lua that matches the server.`,
         bridgeState,
         handshake,
       };
@@ -271,6 +284,11 @@ export function outdatedPluginMessage(
     ? `The Bridge plugin (v${bridgeVersion}) is older than the server (v${serverVersion}, running from ${serverPath})`
     : `The Bridge plugin is too old to report its version, so it is older than the server (v${serverVersion}, running from ${serverPath})`;
   return `${which}. An old plugin may not enforce Visibility settings or other protections, so requests are refused. Tell the user to download the new AI Connector.fh_lua from https://www.family-historian.co.uk/ai-connector, install it, and delete any older "AI Connector*.fh_lua" still in the Family Historian Plugins folder (an old and a new copy side by side both load).`;
+}
+
+/** The refusal/warning text for a Bridge plugin newer than the server at major.minor. */
+export function newerPluginMessage(bridgeVersion: string, serverVersion: string, serverPath: string): string {
+  return `The Bridge plugin (v${bridgeVersion}) is newer than the server (v${serverVersion}, running from ${serverPath}). The plugin refuses requests from a server that does not match it, so requests are refused. Tell the user to update the FH MCP Bridge server to v${bridgeVersion.replace(/\.\d+$/, ".x")} or later, then restart Claude.`;
 }
 
 /** Appends a version-check note (if any) to a tool result's first text block. */

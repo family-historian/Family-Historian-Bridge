@@ -131,7 +131,7 @@ function M.start(enabled, publicFolder, accessMode, now)
 end
 
 -- Appends a note that a handshake request was skipped because its client had already gone
--- (docs/adr/0048); kind is "lua" or "undo". Same persistence and failure rules as logRunLua.
+--; kind is "lua" or "undo". Same persistence and failure rules as logRunLua.
 function Session:logSkipped(kind, now)
   if not self.enabled then
     return

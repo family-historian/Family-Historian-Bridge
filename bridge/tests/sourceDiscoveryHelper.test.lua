@@ -116,7 +116,19 @@ familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = 
 
 for i = 1, 5 do newSource("Paging source " .. i) end
 local paged = helper.findExistingSources("paging", { limit = 2, offset = 1 })
-check(#paged.matches == 2 and paged.totalMatches == 5 and paged.hasMore == true and paged.offset == 1, "limit and offset page the matches")
+check(#paged.matches == 2 and paged.totalMatches == 3 and paged.hasMore == true and paged.offset == 1, "limit and offset page the matches, stopping once the page is full")
+local cursorPaged, pages, pageResult = {}, 0, nil
+local pageOptions = { limit = 2 }
+repeat
+  pages = pages + 1
+  pageResult = helper.findExistingSources("paging", pageOptions)
+  for _, match in ipairs(pageResult.matches) do cursorPaged[#cursorPaged + 1] = match.title end
+  pageOptions = { limit = 2, cursor = pageResult.nextCursor }
+until pageResult.complete or pages > 10
+check(#cursorPaged == 5 and cursorPaged[1] == "Paging source 1" and cursorPaged[5] == "Paging source 5",
+  "following nextCursor pages every match exactly once")
+local okOffset, errOffset = pcall(helper.findExistingSources, "paging", { offset = 1, cursor = paged.nextCursor })
+check(not okOffset and tostring(errOffset):find("offset 0", 1, true) ~= nil, "offset with a cursor is an error")
 check(select(1, pcall(helper.findExistingSources, "paging", { limit = 0 })) == false, "limit below 1 is an error")
 
 do
@@ -144,7 +156,7 @@ do
     "a miss on sources without citation fields lists no citations")
   calls = 0
   local page = helper.findExistingSources("lazy register", { limit = 2, offset = 1 })
-  check(calls == 2 and #page.matches == 2 and page.totalMatches == 6, "citations are listed only for the returned page")
+  check(calls == 2 and #page.matches == 2 and page.totalMatches == 3, "citations are listed only for the returned page")
   check(#page.matches[1].citations == 1 and page.matches[1].citations[1].page == "page 2", "a page hit still reports its citations")
   calls = 0
   local cited = helper.findExistingSources(nil, { citedBy = "I1" })
@@ -206,7 +218,7 @@ do
   check(not okTag and contains(tostring(errTag), "cursor"), "a cursor for another record type is rejected, naming the option")
 
   watchdog.now = function() return 1 end
-  local done = helper.findExistingSources("batch register")
+  local done = helper.findExistingSources("batch register", { limit = 100 })
   check(done.complete == true and done.nextCursor == nil, "a search that finishes in time is complete with no nextCursor")
   watchdog.now = realNow
 end

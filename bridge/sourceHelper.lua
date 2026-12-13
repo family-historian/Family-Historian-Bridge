@@ -600,10 +600,6 @@ function M.getPopulatedTemplateFields(sourPtr)
   return result
 end
 
--- sourceHelper.getCitationTemplateFields(citationPtr, sourPtr)
--- citationPtr: a SOUR citation item. sourPtr: the SOUR record it links to. Returns
--- {code = value} for every citation-specific (CITN) template field populated on the
--- citation; {} when the source has no template or the citation has none populated.
 -- True when sourPtr's template defines at least one citation-specific (CITN) field, so a
 -- citation of it can carry template field values. False for an untemplated source.
 function M.hasCitationTemplateFields(sourPtr)
@@ -615,6 +611,10 @@ function M.hasCitationTemplateFields(sourPtr)
   return false
 end
 
+-- sourceHelper.getCitationTemplateFields(citationPtr, sourPtr)
+-- citationPtr: a SOUR citation item. sourPtr: the SOUR record it links to. Returns
+-- {code = value} for every citation-specific (CITN) template field populated on the
+-- citation; {} when the source has no template or the citation has none populated.
 function M.getCitationTemplateFields(citationPtr, sourPtr)
   local template = linkedTemplate(sourPtr)
   if not template or template:IsNull() then

@@ -17,8 +17,8 @@ end
 --   match -- identical strings, or the versions differ only in the patch number.
 --   block -- this Bridge is older than the server at major.minor: an old plugin can't be
 --            trusted to enforce protections the server's tooling describes.
---   warn  -- the Bridge is newer than the server, or either version is unparseable
---            (can't judge severity, so default to the non-blocking outcome).
+--   warn  -- the Bridge is newer than the server, or either version is unparseable.
+-- The Bridge refuses LUA and UNDO requests on anything but a match (bridgeSession.lua).
 function M.compare(bridgeVersion, serverVersion)
   if bridgeVersion == serverVersion then
     return "match"

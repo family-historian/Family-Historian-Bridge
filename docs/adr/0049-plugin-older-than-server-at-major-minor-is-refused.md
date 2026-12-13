@@ -16,6 +16,7 @@ Versions are compared at `major.minor`, directionally:
   `.fh_lua` and to delete any older `AI Connector*.fh_lua`. A plugin too old to know the
   `VERSION` verb (the `"unsupported"` outcome) counts as older.
 - **Plugin newer than the server:** warn only. The plugin enforces, so newer is safe.
+  *Superseded by ADR 0051: a newer plugin is refused too, by both the Bridge and the server.*
 - **Patch differences:** ignored.
 - **`describe_project`:** always runs, with `bridgeState.versionStatus` `"block"` or
   `"unsupported"` and the same message appended, so the user can see why other tools refuse.

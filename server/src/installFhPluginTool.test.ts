@@ -383,11 +383,11 @@ describe("handleInstallFhPlugin version check (issue #45)", () => {
     expect(text).toContain("older than the server");
   });
 
-  it("appends a version-mismatch note to the success message on a minor/patch mismatch", async () => {
+  it("appends a version-mismatch note to the success message when the plugin's version can't be compared", async () => {
     const result = await handleInstallFhPlugin(
       { pluginSource: PLUGIN_SOURCE },
       makeDeps({
-        queryBridgeVersion: async () => JSON.stringify({ version: "999.0.0" }),
+        queryBridgeVersion: async () => JSON.stringify({ version: "dev" }),
       }),
     );
 
@@ -422,7 +422,7 @@ describe("handleInstallFhPlugin version check (issue #45)", () => {
     const result = await handleInstallFhPlugin(
       { pluginSource: PLUGIN_SOURCE, path: "C:\\ProgramData\\Calico Pie\\Family Historian 8\\Plugins" },
       makeDeps({
-        queryBridgeVersion: async () => JSON.stringify({ version: "999.0.0" }),
+        queryBridgeVersion: async () => JSON.stringify({ version: "dev" }),
         runLuaOnBridge: async () => {
           throw new BridgeConnectionRefusedError();
         },

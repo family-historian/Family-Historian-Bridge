@@ -14,15 +14,20 @@ found would not help: a phrase with few hits still walks everything.
    first record not searched; `options.cursor` resumes there. The walk order is fixed (record
    types in a set order, records in id order), so a cursor stays valid between calls. A record
    deleted in between does not break it: the walk continues from the next higher id.
-2. **`offset`/`limit` page the hits of one call.** `totalMatches` counts that call's hits and
-   is a lower bound for the project until `complete` is true. Guidance says
+2. **The cursor is the way to page.** A call also stops before the next record once a query
+   has `offset + limit` hits, so `nextCursor` always sits just after the last hit returned and
+   following it never skips or repeats a hit. A page holds every hit found past `offset`, so it
+   can run past `limit` when its last record holds several hits. `offset` with a cursor errors
+   (paging one call's hits by offset was not repeatable: where a call stops depends on the
+   clock); `offset` without one skips hits from the project start. `totalMatches` counts that
+   call's hits and is a lower bound for the project until `complete` is true. Guidance says
    `complete = false` means the rest has not been searched.
 3. **A wall-clock limit of 25 s per script** in the watchdog's count hook (under the 30 s
    client timeout), so a runaway script ends, the Bridge frees FH's thread and the error says
    "took too long". The hook runs between FH API calls, so a single call that itself runs
    longer than the limit cannot be interrupted.
 
-Rejected: stopping at `offset + limit` hits (does not bound a search with few hits); a cursor
+Rejected: stopping only at `offset + limit` hits (does not bound a search with few hits); a cursor
 that is an offset into the walk (shifts when records are added or deleted).
 
 `findExistingSources` (#203) uses the same contract: the same stop rules (shared in
