@@ -51,6 +51,7 @@ local commitStack = require("commitStack")
 local sessionPolicy = require("sessionPolicy")
 local timeoutDisplay = require("timeoutDisplay")
 local versionCompare = require("versionCompare")
+local versionLabel = require("versionLabel")
 local sessionSettings = require("sessionSettings")
 local debugLog = require("debugLog")
 local sessionLogHelper = require("sessionLogHelper")
@@ -90,6 +91,11 @@ local lastRequestHandledTime = nil
 local currentVersionWarning = nil
 
 local lblStatus = iup.label{title="Not listening.", padding="10x10"}
+-- Footer, bottom right: this plugin's own version and build date (both injected by the
+-- bundler), so a user can tell at a glance which AI Connector is installed.
+local lblVersion = iup.label{
+    title=versionLabel.format(BRIDGE_VERSION, BRIDGE_BUILD_DATE), alignment="ARIGHT"
+}
 -- Seeded from lastSettings rather than always "Read-only" -- restores a read-write habit
 -- too, not just the safer default.
 local togReadOnly  = iup.toggle{title="Read-only", value=(lastSettings.accessMode == "read-only") and "ON" or "OFF"}
@@ -184,6 +190,7 @@ local dlg = iup.dialog{
         -- blank most of the time this dialog is on screen, and a dedicated row costs a
         -- full row height even while empty.
         iup.hbox{btnStart, btnStop, btnSettings, btnExit, lblTimeLeft, gap="10"},
+        iup.hbox{iup.fill{}, lblVersion},
         margin="10x10", gap="10"
     },
     title="AI Connector",

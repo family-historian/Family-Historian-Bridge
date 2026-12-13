@@ -96,6 +96,13 @@ assertTrue(fhInitIdx ~= nil and versionIdx ~= nil and firstPreloadIdx ~= nil and
   fhInitIdx < versionIdx and versionIdx < firstPreloadIdx,
   'BRIDGE_VERSION is injected after fhInitialise(...) and before the bundled modules, so it is in scope for the rest of the file')
 
+-- BRIDGE_BUILD_DATE is injected from the same date stamped into @LastUpdated.
+local datedBundle = bundler.buildBundle(realEntrySource, fakeReadModule, TEST_PACKAGE_VERSION, '2031-04-05')
+assertTrue(datedBundle:find('local BRIDGE_BUILD_DATE = "2031-04-05"', 1, true) ~= nil,
+  'bundled output injects BRIDGE_BUILD_DATE from the build date')
+assertTrue(datedBundle:find('@LastUpdated: 2031-04-05', 1, true) ~= nil,
+  'the injected build date matches the stamped @LastUpdated header')
+
 -- extractPackageVersion: pulls "version" out of raw package.json text with a
 -- plain pattern match (no JSON parser — matches this project's existing no-JSON-library
 -- stance).

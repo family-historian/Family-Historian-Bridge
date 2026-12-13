@@ -23,7 +23,7 @@ local M = {}
 M.MODULE_NAMES = {
   "approxMatch", "bridgeSession", "candidateHelper", "commitStack", "debugLog", "discoveryUtil", "factHelper", "familyHelper", "jsonEncode", "mediaFileSystem", "mediaHelper", "nameMatch", "noteEditHelper", "personEventsHelper", "requestFraming", "richTextHelper", "sourceDiscoveryHelper",
   "runScript", "sandbox", "sessionLogHelper", "sessionPolicy", "sessionSettings",
-  "sourceHelper", "textSearchHelper", "timeoutDisplay", "userModules", "utf8Fold", "versionCompare", "watchdog", "witnessRoleHelper",
+  "sourceHelper", "textSearchHelper", "timeoutDisplay", "userModules", "utf8Fold", "versionCompare", "versionLabel", "watchdog", "witnessRoleHelper",
 }
 
 -- Must match bridge/AI Connector.fh_lua's Install comment byte-for-byte — if that
@@ -118,7 +118,8 @@ function M.buildBundle(entrySource, readModule, packageVersion, todayDate)
       tostring(packageVersion))
   end
   local out = stampVersion(entrySource, packageVersion)
-  out = stampLastUpdated(out, todayDate or os.date("%Y-%m-%d"))
+  local buildDate = todayDate or os.date("%Y-%m-%d")
+  out = stampLastUpdated(out, buildDate)
   out = replaceOnce(out, INSTALL_COMMENT_SOURCE, INSTALL_COMMENT_BUNDLED, "Install comment")
 
   local splitIdx = out:find(FH_INITIALISE_LINE, 1, true)
@@ -132,6 +133,7 @@ function M.buildBundle(entrySource, readModule, packageVersion, todayDate)
 
   local pieces = { before, "\n-- Bundled sibling modules (generated — see bridge/scripts/build.lua)\n" }
   table.insert(pieces, string.format("local BRIDGE_VERSION = %q -- injected from server/package.json\n", packageVersion))
+  table.insert(pieces, string.format("local BRIDGE_BUILD_DATE = %q -- the @LastUpdated stamp\n", buildDate))
   for _, name in ipairs(M.MODULE_NAMES) do
     table.insert(pieces, string.format("package.preload[%q] = function()\n%s\nend\n", name, readModule(name)))
   end

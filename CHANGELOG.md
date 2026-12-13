@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- The AI Connector dialog shows its version and build date at the bottom right. (#195)
+
 ### Changed
 
 - `findText` searches large projects in batches: a call stops after about 12 seconds and returns `complete = false` with a `nextCursor`; pass it back as `options.cursor` to continue. `totalMatches` then counts that call's hits only. (#193)
