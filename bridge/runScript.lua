@@ -108,11 +108,14 @@ end
 -- write escapes detection. Runs before load() is even attempted, so it catches a violation
 -- even in a script that wouldn't otherwise compile. Reads the script with comments and
 -- string literals stripped, so a name that is only mentioned there doesn't count.
+-- fhGetFlagTag/fhGetFactTag are exempt in read-only: they are lookups, and the sandbox wrapper
+-- rejects only the bCreateIfNone = true call.
 local function preScanViolation(scriptText, accessMode)
   local code = stripCommentsAndStrings(scriptText)
   local writeName = nil
   for _, name in ipairs(sandbox.WRITE_NAMES) do
-    if containsName(code, name) then
+    local guardedAtRuntime = accessMode == 'read-only' and (name == 'fhGetFlagTag' or name == 'fhGetFactTag')
+    if not guardedAtRuntime and containsName(code, name) then
       writeName = name
       break
     end

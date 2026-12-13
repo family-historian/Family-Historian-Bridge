@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- A Read-only script calling `fhGetFlagTag` or `fhGetFactTag` is no longer rejected up front as write-capable; only the `bCreateIfNone = true` call is refused. (#199)
+
 ## 2.5.0
 
 ### Added

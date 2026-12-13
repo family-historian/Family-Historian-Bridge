@@ -261,6 +261,15 @@ local function refusedAsWrite(script, mode)
   return contains(response, 'write-capable')
 end
 
+-- fhGetFlagTag / fhGetFactTag are lookups unless bCreateIfNone is true; read-only guards that
+-- at runtime, so the pre-scan must not refuse the script outright.
+check(not refusedAsWrite("return fhGetFlagTag('Private', false)", 'read-only'),
+  'read-only pre-scan lets fhGetFlagTag through; the runtime guard handles bCreateIfNone')
+check(not refusedAsWrite("return fhGetFactTag('Birth', 'Event', 'INDI', false)", 'read-only'),
+  'read-only pre-scan lets fhGetFactTag through; the runtime guard handles bCreateIfNone')
+check(refusedAsWrite("return fhGetFlagTag('X', false), fhu.createIndi('Y')", 'read-only'),
+  'read-only pre-scan still refuses a real write alongside fhGetFlagTag')
+
 check(not refusedAsWrite("-- later we will call createFact here\nreturn 1", 'read-only'),
   'a write-capable name in a line comment does not trip the read-only pre-scan')
 check(not refusedAsWrite("return 'see fhCreateItem docs'", 'read-only'),
