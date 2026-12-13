@@ -846,6 +846,9 @@ end
 
 local FIND_BY_NAMES_DEFAULT_LIMIT = 30
 local FIND_BY_NAMES_MAX_LIMIT = 100
+-- offset + limit is the number of ranked matches one call keeps; far beyond this the ranking
+-- costs as much as sorting every match and a broad query overruns the helper's instruction limit.
+local FIND_BY_NAMES_MAX_WINDOW = 10000
 
 -- familyHelper.findByNames(query, exactMatch, options)
 -- Resolves one or a batch of plain-text names against every Individual in the project in
@@ -921,6 +924,10 @@ function M.findByNames(query, exactMatch, options)
   if type(offset) ~= "number" or offset ~= math.floor(offset) or offset < 0 then
     error("findByNames: options.offset must be an integer of 0 or more")
   end
+  if offset + limit > FIND_BY_NAMES_MAX_WINDOW then
+    error("findByNames: options.offset + options.limit must not exceed " .. FIND_BY_NAMES_MAX_WINDOW
+      .. "; narrow the query (more words, exactMatch) instead of paging that deep")
+  end
 
   local isBatch = type(query) == "table"
   local queries = isBatch and query or { query }
@@ -934,48 +941,59 @@ function M.findByNames(query, exactMatch, options)
     if isBlankQuery(q) then
       error("findByNames: query entries must be non-blank strings (entry " .. i .. ")")
     end
-    prepared[i] = { raw = q, words = splitWordsLower(q), results = {} }
+    prepared[i] = { raw = q, words = splitWordsLower(q), top = {}, total = 0 }
   end
 
+  local wanted = offset + limit
   local ptr = fhNewItemPtr()
   ptr:MoveToFirstRecord("INDI")
-  local walkIndex = 0
   while ptr:IsNotNull() do
-    walkIndex = walkIndex + 1
     local names = nameMatch.namesOf(ptr)
     for _, p in ipairs(prepared) do
       local best = nameMatch.bestNameMatch(p.words, p.raw, names, exactMatch, approximate)
       if best then
-        local descriptor, level = indiDescriptor(ptr)
-        if level == "all" then
-          descriptor.lifeDates = lifeDatesFor(ptr)
-          descriptor.matchedName = { text = best.name.text, alternative = best.name.alternative }
-          if approximate then descriptor.matchKind = best.kind end
+        p.total = p.total + 1
+        -- Keep only the best offset+limit matches, best first. A later person never beats an
+        -- earlier one on a tie, so a candidate enters only by being strictly better than the
+        -- current last entry; the full list is never built or sorted.
+        local top = p.top
+        if #top < wanted or betterMatch(best, top[#top]) then
+          local lo, hi = 1, #top + 1
+          while lo < hi do
+            local mid = (lo + hi) // 2
+            if betterMatch(best, top[mid]) then hi = mid else lo = mid + 1 end
+          end
+          table.insert(top, lo, {
+            id = fhGetRecordId(ptr),
+            matchedText = best.name.text,
+            matchedAlternative = best.name.alternative,
+            kind = best.kind,
+            exactCount = best.exactCount,
+            editTotal = best.editTotal,
+            lengthDelta = best.lengthDelta,
+          })
+          if #top > wanted then top[#top] = nil end
         end
-        table.insert(p.results, {
-          descriptor = descriptor,
-          exactCount = best.exactCount,
-          kind = best.kind,
-          editTotal = best.editTotal,
-          lengthDelta = best.lengthDelta,
-          walkIndex = walkIndex,
-        })
       end
     end
     ptr:MoveNext()
   end
 
   local function finalize(p)
-    table.sort(p.results, function(a, b)
-      if betterMatch(a, b) then return true end
-      if betterMatch(b, a) then return false end
-      return a.walkIndex < b.walkIndex
-    end)
-    local totalMatches = #p.results
+    local totalMatches = p.total
     local matches = {}
-    local last = math.min(offset + limit, totalMatches)
+    local last = math.min(wanted, totalMatches)
     for i = offset + 1, last do
-      matches[#matches + 1] = p.results[i].descriptor
+      local entry = p.top[i]
+      local record = fhNewItemPtr()
+      record:MoveToRecordById("INDI", entry.id)
+      local descriptor, level = indiDescriptor(record)
+      if level == "all" then
+        descriptor.lifeDates = lifeDatesFor(record)
+        descriptor.matchedName = { text = entry.matchedText, alternative = entry.matchedAlternative }
+        if approximate then descriptor.matchKind = entry.kind end
+      end
+      matches[#matches + 1] = descriptor
     end
     return { matches = matches, totalMatches = totalMatches, offset = offset, hasMore = last < totalMatches }
   end

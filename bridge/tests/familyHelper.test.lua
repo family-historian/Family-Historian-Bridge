@@ -1081,6 +1081,39 @@ do
 end
 
 ------------------------------------------------------------------
+-- findByNames: a broad term builds descriptors for the returned page only, and still ranks and
+-- counts every match
+------------------------------------------------------------------
+
+do
+  for i = 1, 40 do newIndi("Broad" .. i .. " ZQXBROAD", "Male") end
+  newIndi("Zqxbroad", "Female") -- exact word: ranks first
+
+  local lifeDateCalls, realBuiltIn = 0, fhCallBuiltInFunction
+  fhCallBuiltInFunction = function(name, ...)
+    if name == "LifeDates" then lifeDateCalls = lifeDateCalls + 1 end
+    return realBuiltIn(name, ...)
+  end
+  local page = familyHelper.findByNames("zqxbroad", false, { limit = 3, offset = 1 })
+  fhCallBuiltInFunction = realBuiltIn
+
+  check(page.totalMatches == 41 and #page.matches == 3 and page.hasMore == true,
+    'a broad findByNames still counts every match and pages by limit/offset')
+  check(lifeDateCalls == 3,
+    'findByNames reads life dates for the 3 returned matches only, not all 41 (' .. lifeDateCalls .. ' calls)')
+  local first = familyHelper.findByNames("zqxbroad", false, { limit = 1 })
+  check(first.matches[1].name == "Zqxbroad" and first.matches[1].matchedName.text == "Zqxbroad",
+    'the best-ranked match comes first with its matchedName intact')
+end
+
+do
+  local ok, err = pcall(familyHelper.findByNames, "zqxbroad", false, { limit = 100, offset = 9901 })
+  check(not ok and contains(err, "must not exceed 10000"), 'findByNames errors when offset + limit exceeds 10000')
+  check(pcall(familyHelper.findByNames, "zqxbroad", false, { limit = 100, offset = 9900 }),
+    'findByNames accepts offset + limit of exactly 10000')
+end
+
+------------------------------------------------------------------
 -- findByNames: Visibility levels -- Exclude keeps the matches[] slot as a
 -- redacted placeholder (never a silent drop -- totalMatches stays honest either way);
 -- Name Only drops lifeDates but keeps id/qualifiedId/name/sex.
