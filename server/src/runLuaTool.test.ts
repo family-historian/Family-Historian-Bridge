@@ -156,15 +156,15 @@ describe("handleRunLua version check (issue #45)", () => {
           scriptRan = true;
           return "1";
         },
-        queryBridgeVersion: async () => JSON.stringify({ version: "999.0.0" }),
+        queryBridgeVersion: async () => JSON.stringify({ version: "0.0.0" }),
       },
     );
 
     expect(scriptRan).toBe(false);
     expect(result.isError).toBe(true);
     const text = (result.content[0] as { text: string }).text;
-    expect(text).toContain("999.0.0");
-    expect(text.toLowerCase()).toContain("major");
+    expect(text).toContain("0.0.0");
+    expect(text).toContain("older than the server");
   });
 
   it("still runs the script and appends a note on a minor/patch version mismatch", async () => {
@@ -172,7 +172,7 @@ describe("handleRunLua version check (issue #45)", () => {
       { script: "return 1" },
       {
         runLuaOnBridge: async () => '{"ok":true}',
-        queryBridgeVersion: async () => JSON.stringify({ version: `${SERVER_VERSION}-does-not-match` }),
+        queryBridgeVersion: async () => JSON.stringify({ version: "999.0.0" }),
       },
     );
 
@@ -182,19 +182,24 @@ describe("handleRunLua version check (issue #45)", () => {
     expect(text.toLowerCase()).toContain("note");
   });
 
-  it("still runs the script and appends a note when the Bridge doesn't support version reporting", async () => {
+  it("refuses to run the script when the Bridge doesn't support version reporting (too old)", async () => {
+    let scriptRan = false;
     const result = await handleRunLua(
       { script: "return 1" },
       {
-        runLuaOnBridge: async () => '{"ok":true}',
+        runLuaOnBridge: async () => {
+          scriptRan = true;
+          return '{"ok":true}';
+        },
         queryBridgeVersion: async () => '{"error": "expected STOP or LUA <n>"}',
       },
     );
 
-    expect(result.isError).toBeFalsy();
+    expect(scriptRan).toBe(false);
+    expect(result.isError).toBe(true);
     const text = (result.content[0] as { text: string }).text;
-    expect(text).toContain('{"ok":true}');
-    expect(text.toLowerCase()).toMatch(/doesn't support version reporting/);
+    expect(text).toContain("too old to report its version");
+    expect(text).toContain("AI Connector*.fh_lua");
   });
 
   it("tells Claude to ask the user to click Start when the version check itself can't connect, without ever attempting the script", async () => {

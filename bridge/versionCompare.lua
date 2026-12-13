@@ -4,35 +4,39 @@
 
 local M = {}
 
--- Extracts the leading major-version number from an "x.y.z" string, or nil if it doesn't
--- start with digits followed by a dot (malformed/unparseable).
-local function majorOf(version)
-  local major = version:match("^(%d+)%.")
-  return major and tonumber(major) or nil
+-- Extracts the leading major and minor numbers from an "x.y.z" string, or nil if it doesn't
+-- start with digits, a dot, digits and another dot (malformed/unparseable).
+local function majorMinorOf(version)
+  local major, minor = version:match("^(%d+)%.(%d+)%.")
+  if not major then return nil end
+  return tonumber(major), tonumber(minor)
 end
 
--- Returns "match", "warn", or "block":
---   match — identical version strings.
---   block — major versions differ — inert while this project is pre-1.0 (major is 0 on
---           both sides today), by design; revisit once it cuts 1.0.
---   warn  — anything else that differs, including either version being unparseable
---           (can't judge severity, so default to the safe/non-blocking outcome).
+-- Returns "match", "warn", or "block", comparing major.minor directionally (mirrors
+-- server/src/versionCheck.ts's compareVersions):
+--   match -- identical strings, or the versions differ only in the patch number.
+--   block -- this Bridge is older than the server at major.minor: an old plugin can't be
+--            trusted to enforce protections the server's tooling describes.
+--   warn  -- the Bridge is newer than the server, or either version is unparseable
+--            (can't judge severity, so default to the non-blocking outcome).
 function M.compare(bridgeVersion, serverVersion)
   if bridgeVersion == serverVersion then
     return "match"
   end
 
-  local bridgeMajor = majorOf(bridgeVersion)
-  local serverMajor = majorOf(serverVersion)
+  local bridgeMajor, bridgeMinor = majorMinorOf(bridgeVersion)
+  local serverMajor, serverMinor = majorMinorOf(serverVersion)
   if bridgeMajor == nil or serverMajor == nil then
     return "warn"
   end
 
   if bridgeMajor ~= serverMajor then
-    return "block"
+    return bridgeMajor < serverMajor and "block" or "warn"
   end
-
-  return "warn"
+  if bridgeMinor ~= serverMinor then
+    return bridgeMinor < serverMinor and "block" or "warn"
+  end
+  return "match"
 end
 
 return M

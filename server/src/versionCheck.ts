@@ -19,23 +19,26 @@ import { SERVER_ROOT } from "./serverVersion.js";
 
 export type VersionMismatchSeverity = "match" | "warn" | "block";
 
-// Same rule as bridge/versionCompare.lua's compare(): identical strings match; a differing
-// major version blocks (inert while this project is pre-1.0, since major is 0 on both
-// sides today); anything else that differs, including an unparseable version on either
-// side, only warns.
-function majorOf(version: string): number | null {
-  const match = version.match(/^(\d+)\./);
-  return match ? Number(match[1]) : null;
+// Same rule as bridge/versionCompare.lua's compare(): identical strings match; otherwise
+// major.minor decides, directionally. A Bridge plugin older than the server at major.minor
+// blocks (the plugin is the enforcement point, so an old one can't be trusted to filter);
+// a newer one only warns; a patch-only difference is ignored (reported as a match); an
+// unparseable version on either side only warns.
+function majorMinorOf(version: string): [number, number] | null {
+  const match = version.match(/^(\d+)\.(\d+)\./);
+  return match ? [Number(match[1]), Number(match[2])] : null;
 }
 
 export function compareVersions(bridgeVersion: string, serverVersion: string): VersionMismatchSeverity {
   if (bridgeVersion === serverVersion) return "match";
 
-  const bridgeMajor = majorOf(bridgeVersion);
-  const serverMajor = majorOf(serverVersion);
-  if (bridgeMajor === null || serverMajor === null) return "warn";
+  const bridge = majorMinorOf(bridgeVersion);
+  const server = majorMinorOf(serverVersion);
+  if (bridge === null || server === null) return "warn";
 
-  return bridgeMajor !== serverMajor ? "block" : "warn";
+  if (bridge[0] !== server[0]) return bridge[0] < server[0] ? "block" : "warn";
+  if (bridge[1] !== server[1]) return bridge[1] < server[1] ? "block" : "warn";
+  return "match";
 }
 
 export type AccessMode = "read-only" | "read-write";
@@ -112,10 +115,10 @@ export interface BridgeState {
   bridgeVersion: string | null;
   serverVersion: string;
   serverPath: string;
-  // "block" is deliberately excluded: checkBridgeVersion's block outcome short-circuits
-  // with an error CallToolResult before any BridgeState is ever built (see below) -- this
-  // union only needs to model the statuses a real BridgeState value can actually carry.
-  versionStatus: Exclude<VersionMismatchSeverity, "block"> | "unsupported" | "unparseable";
+  // "block" (plugin older than the server at major.minor) only reaches a BridgeState for
+  // describe_project, the one caller that still runs against an outdated plugin; every other
+  // caller is refused before a BridgeState is built.
+  versionStatus: VersionMismatchSeverity | "unsupported" | "unparseable";
   accessMode: AccessMode | null;
   privacySettings: PrivacySettings | null;
 }
@@ -126,16 +129,15 @@ export interface BridgeState {
 // exact shape in lockstep, so a shared builder beats four hand-written literals drifting
 // apart. "unsupported"/"unparseable" have no bridgeVersion/accessMode to report at all --
 // null, not an omitted key, so describe_project's response shape stays fixed regardless.
-// Takes a "block"-excluded outcome (checkBridgeVersion below handles "block" itself,
-// before this ever runs) so the impossible case can't be built by mistake.
 function bridgeStateFor(
-  outcome: Exclude<VersionCheckOutcome, { status: "block" }>,
+  outcome: VersionCheckOutcome,
   serverVersion: string,
   serverPath: string,
 ): BridgeState {
   switch (outcome.status) {
     case "match":
     case "warn":
+    case "block":
       return {
         bridgeVersion: outcome.bridgeVersion,
         serverVersion,
@@ -183,6 +185,7 @@ export async function checkBridgeVersion(
   serverVersion: string,
   serverPath: string = SERVER_ROOT,
   tool?: string,
+  options: { runDespiteOutdated?: boolean } = {},
 ): Promise<CheckBridgeVersionResult> {
   let raw: string;
   try {
@@ -192,18 +195,19 @@ export async function checkBridgeVersion(
   }
 
   const outcome = interpretVersionResponse(raw, serverVersion);
-  if (outcome.status === "block") {
+  const outdated =
+    outcome.status === "block" ||
+    outcome.status === "unsupported";
+  if (outdated && !options.runDespiteOutdated) {
+    const bridgeVersion = outcome.status === "block" ? outcome.bridgeVersion : null;
     logBridgeFailure(
       "version-block",
       undefined,
       tool,
-      `Bridge v${outcome.bridgeVersion} vs server v${serverVersion}`,
+      `Bridge ${bridgeVersion ? "v" + bridgeVersion : "(no version reporting)"} older than server v${serverVersion}`,
     );
     return {
-      block: textResult(
-        `Bridge and server have incompatible major versions (Bridge v${outcome.bridgeVersion} vs server v${serverVersion}, running from ${serverPath}) — refusing to run the script. Tell the user to update the Bridge plugin and/or the server so their major versions match.`,
-        true,
-      ),
+      block: textResult(outdatedPluginMessage(bridgeVersion, serverVersion, serverPath), true),
       reason: "version-mismatch",
     };
   }
@@ -216,13 +220,14 @@ export async function checkBridgeVersion(
     case "warn":
       return {
         block: null,
-        note: `Note: the Bridge plugin's version (${outcome.bridgeVersion}) does not match the server's (${serverVersion}, running from ${serverPath}). This usually just means one side was updated more recently than the other.`,
+        note: `Note: the Bridge plugin's version (${outcome.bridgeVersion}) differs from the server's (${serverVersion}, running from ${serverPath}). The plugin is newer than the server, so it is safe to carry on; update the server to match.`,
         bridgeState,
       };
+    case "block":
     case "unsupported":
       return {
         block: null,
-        note: "Note: the running Bridge plugin doesn't support version reporting, so it's likely older than this server. Consider reinstalling the Bridge plugin to match.",
+        note: `WARNING: ${outdatedPluginMessage(outcome.status === "block" ? outcome.bridgeVersion : null, serverVersion, serverPath)}`,
         bridgeState,
       };
     case "unparseable":
@@ -232,6 +237,18 @@ export async function checkBridgeVersion(
         bridgeState,
       };
   }
+}
+
+/** The refusal/warning text for a Bridge plugin older than the server at major.minor. */
+export function outdatedPluginMessage(
+  bridgeVersion: string | null,
+  serverVersion: string,
+  serverPath: string,
+): string {
+  const which = bridgeVersion
+    ? `The Bridge plugin (v${bridgeVersion}) is older than the server (v${serverVersion}, running from ${serverPath})`
+    : `The Bridge plugin is too old to report its version, so it is older than the server (v${serverVersion}, running from ${serverPath})`;
+  return `${which}. An old plugin may not enforce Visibility settings or other protections, so requests are refused. Tell the user to download the new AI Connector.fh_lua from https://www.family-historian.co.uk/ai-connector, install it, and delete any older "AI Connector*.fh_lua" still in the Family Historian Plugins folder (an old and a new copy side by side both load).`;
 }
 
 /** Appends a version-check note (if any) to a tool result's first text block. */
@@ -273,6 +290,7 @@ export async function checkVersionThenRunScript(
   serverVersion: string,
   script: string,
   assistant?: string | null,
+  options: { runDespiteOutdated?: boolean } = {},
 ): Promise<VersionCheckedScriptRun> {
   const { tool } = deps;
   const versionCheck = await checkBridgeVersion(
@@ -280,6 +298,7 @@ export async function checkVersionThenRunScript(
     serverVersion,
     undefined,
     tool,
+    options,
   );
   if (versionCheck.block) return { block: versionCheck.block };
 

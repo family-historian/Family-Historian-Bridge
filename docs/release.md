@@ -36,6 +36,10 @@ sections are.
 Semver, bumped by hand — no tool infers this. Every release so far has been a minor bump
 (0.1.0 through 0.16.0); nothing has needed a major or patch bump yet.
 
+Any release that changes protection (Visibility, the raw-call block) or the wire protocol
+must bump the minor version, not only the patch: the server refuses a plugin older at
+major.minor and ignores patch differences (docs/adr/0049).
+
 ## 3. Cut the CHANGELOG
 
 Rename `## Unreleased` to `## X.Y.Z`, and add a fresh, empty `## Unreleased` header above

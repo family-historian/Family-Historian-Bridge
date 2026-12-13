@@ -99,7 +99,7 @@ describe("handleUndoCommits", () => {
     const undo = vi.fn(async (_count: number) => "{}");
     const result = await handleUndoCommits({}, {
       undoOnBridge: undo,
-      queryBridgeVersion: async () => JSON.stringify({ version: "99.0.0" }),
+      queryBridgeVersion: async () => JSON.stringify({ version: "0.0.0" }),
     });
     expect(result.isError).toBe(true);
     expect(undo).not.toHaveBeenCalled();

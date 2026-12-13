@@ -173,6 +173,15 @@ The check sends only the version number, never anything from your project. To tu
 untick **Check for updates** on the extension in Claude Desktop (Settings → Extensions).
 If you're offline the check fails silently and tries again the next day.
 
+### Plugin older than the server
+
+If the AI Connector plugin in Family Historian is older than the server (by major or minor
+version; patch differences are ignored), Claude refuses to use it, because an old plugin may
+not enforce your Visibility settings. `describe_project` still runs and explains why. Download
+the new `.fh_lua` from the [AI Connector page](https://www.family-historian.co.uk/ai-connector),
+install it, and delete any older `AI Connector*.fh_lua` still in the Plugins folder: an old
+and a new copy side by side both load. A plugin newer than the server only gets a note.
+
 ## Troubleshooting
 
 **"No FH Bridge Session is running"**: click Start in the AI Connector dialog. Claude can't

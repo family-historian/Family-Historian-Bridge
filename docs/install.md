@@ -39,7 +39,9 @@ hand.
 
 ## Step 2 — Load the Bridge plugin into Family Historian
 
-1. Download the `AI_Connector.fh_lua` file from the same release.
+1. Download the `AI_Connector.fh_lua` file from the same release. If you already have an
+   older `AI Connector.fh_lua` (note the space) in FH's Plugins folder, delete it first: the
+   download has a different filename, so it installs beside the old one, and both load.
 2. Load it into FH, either way:
    - **Double-click it.** FH itself will offer to install it (a prompt from FH, not from this
      project) — follow that prompt through. It may also warn the plugin comes from an
@@ -75,7 +77,8 @@ Desktop does not update a server you registered earlier with Claude Code (for ex
 
 - **Which one answered?** `describe_project` reports `bridgeState.serverVersion` and
   `bridgeState.serverPath`, the folder the running server was loaded from. A version-mismatch
-  note names the same path. Compare it with where you installed the extension to see which
+  note or refusal names the same path. A plugin older than the server is refused (patch
+  differences are ignored); a newer one only warns. Compare it with where you installed the extension to see which
   install you're talking to.
 - **Update both.** After installing a new version in Claude Desktop, update or re-register the
   Claude Code copy too.

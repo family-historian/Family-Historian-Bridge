@@ -7,7 +7,7 @@ import {
 } from "./bridgeClient.js";
 import { interpretBridgeResponse } from "./bridgeResponse.js";
 import { SERVER_VERSION } from "./serverVersion.js";
-import { appendVersionNote, checkVersionThenRunScript, type BridgeScriptDeps } from "./versionCheck.js";
+import { appendVersionNote, checkVersionThenRunScript, outdatedPluginMessage, type BridgeScriptDeps } from "./versionCheck.js";
 import { getLatestVersion, updateAvailableNote, type UpdateCheckDeps } from "./updateCheck.js";
 
 export type DescribeProjectDeps = BridgeScriptDeps;
@@ -87,7 +87,7 @@ Returns JSON shaped as:
     "bridgeVersion": "<the running Bridge plugin's own version, or null if it couldn't be determined>",
     "serverVersion": "<this server's own version>",
     "serverPath": "<the folder this server is running from — tells apart separate installs, e.g. a Claude Desktop extension and a Claude Code registration>",
-    "versionStatus": "<\\"match\\" | \\"warn\\" | \\"unsupported\\" | \\"unparseable\\">",
+    "versionStatus": "<\\"match\\" | \\"warn\\" | \\"block\\" | \\"unsupported\\" | \\"unparseable\\">",
     "accessMode": "<\\"read-only\\" | \\"read-write\\", the current Bridge Session's real Access mode, or null if the Bridge predates this field>",
     "privacySettings": {
       "private": "<\\"exclude\\" | \\"nameOnly\\" | \\"all\\", the current Visibility level for the Private Record Flag, or null if the Bridge predates this field>",
@@ -384,6 +384,8 @@ export async function handleDescribeProject(
     { ...deps, tool: "describe_project" },
     SERVER_VERSION,
     DESCRIBE_PROJECT_SCRIPT,
+    undefined,
+    { runDespiteOutdated: true },
   );
   if (run.block) {
     return appendVersionNote(run.block, updateAvailableNote(await latest, SERVER_VERSION, null));
@@ -394,9 +396,14 @@ export async function handleDescribeProject(
     { bridgeState: run.versionCheck.bridgeState },
     withUserModulesShape,
   );
+  const state = run.versionCheck.bridgeState;
+  const outdatedNote =
+    state.versionStatus === "block" || state.versionStatus === "unsupported"
+      ? `WARNING: ${outdatedPluginMessage(state.bridgeVersion, SERVER_VERSION, state.serverPath)} Other tools are refused until this is fixed.`
+      : null;
   return appendVersionNote(
-    result,
-    updateAvailableNote(await latest, SERVER_VERSION, run.versionCheck.bridgeState.bridgeVersion),
+    appendVersionNote(result, outdatedNote),
+    updateAvailableNote(await latest, SERVER_VERSION, state.bridgeVersion),
   );
 }
 

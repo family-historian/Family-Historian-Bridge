@@ -1,5 +1,7 @@
 # Detect and report a Bridge/server version mismatch
 
+**Severity tier superseded by ADR 0049** (issue #201): a plugin older than the server at major.minor is now refused; newer only warns; patch is ignored.
+
 The Bridge plugin (`@Version` header in `Claude MCP Bridge.fh_lua`) and the MCP server
 (`server/package.json`, self-reported correctly as of docs/adr's issue #44 fix) are
 versioned independently, bumped by hand in lockstep per `docs/release.md` step 4. Nothing

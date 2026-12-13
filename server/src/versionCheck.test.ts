@@ -13,20 +13,25 @@ describe("compareVersions", () => {
     expect(compareVersions("0.4.0", "0.4.0")).toBe("match");
   });
 
-  it("warns on a differing patch version", () => {
-    expect(compareVersions("0.4.0", "0.4.1")).toBe("warn");
+  it("ignores a patch-only difference, in either direction (issue #201)", () => {
+    expect(compareVersions("0.4.0", "0.4.1")).toBe("match");
+    expect(compareVersions("0.4.3", "0.4.1")).toBe("match");
   });
 
-  it("warns (not blocks) on a differing minor version pre-1.0 — only major differs block (issue #45)", () => {
-    expect(compareVersions("0.4.0", "0.3.0")).toBe("warn");
+  it("blocks a plugin older than the server at minor", () => {
+    expect(compareVersions("0.3.0", "0.4.0")).toBe("block");
   });
 
-  it("blocks on a differing major version", () => {
+  it("only warns on a plugin newer than the server at minor", () => {
+    expect(compareVersions("0.5.0", "0.4.0")).toBe("warn");
+  });
+
+  it("blocks a plugin older than the server at major", () => {
     expect(compareVersions("1.4.0", "2.0.0")).toBe("block");
   });
 
-  it("blocks regardless of which side's major is ahead", () => {
-    expect(compareVersions("2.0.0", "1.9.9")).toBe("block");
+  it("only warns on a plugin newer than the server at major", () => {
+    expect(compareVersions("2.0.0", "1.9.9")).toBe("warn");
   });
 
   it("warns when the bridge version is unparseable, rather than guessing severity", () => {
@@ -48,17 +53,17 @@ describe("interpretVersionResponse", () => {
     });
   });
 
-  it("reports warn with both versions and accessMode null attached on a minor/patch mismatch", () => {
-    expect(interpretVersionResponse('{"version":"0.4.0"}', "0.4.1")).toEqual({
+  it("reports warn with both versions and accessMode null attached when the plugin is newer", () => {
+    expect(interpretVersionResponse('{"version":"0.5.0"}', "0.4.0")).toEqual({
       status: "warn",
-      bridgeVersion: "0.4.0",
-      serverVersion: "0.4.1",
+      bridgeVersion: "0.5.0",
+      serverVersion: "0.4.0",
       accessMode: null,
       privacySettings: null,
     });
   });
 
-  it("reports block with both versions and accessMode null attached on a major mismatch", () => {
+  it("reports block with both versions and accessMode null attached when the plugin is older", () => {
     expect(interpretVersionResponse('{"version":"1.0.0"}', "2.0.0")).toEqual({
       status: "block",
       bridgeVersion: "1.0.0",
@@ -95,11 +100,11 @@ describe("interpretVersionResponse", () => {
     });
 
     expect(
-      interpretVersionResponse('{"version":"0.4.0","accessMode":"read-only"}', "0.4.1"),
+      interpretVersionResponse('{"version":"0.5.0","accessMode":"read-only"}', "0.4.0"),
     ).toEqual({
       status: "warn",
-      bridgeVersion: "0.4.0",
-      serverVersion: "0.4.1",
+      bridgeVersion: "0.5.0",
+      serverVersion: "0.4.0",
       accessMode: "read-only",
       privacySettings: null,
     });
@@ -163,19 +168,19 @@ describe("checkBridgeVersion", () => {
     });
   });
 
-  it("returns a note (but does not block) and reports bridgeState on a minor/patch mismatch", async () => {
+  it("returns a note (but does not block) and reports bridgeState when the plugin is newer than the server", async () => {
     const result = await checkBridgeVersion(
-      async () => '{"version":"0.4.0"}',
-      "0.4.1",
+      async () => '{"version":"0.5.0"}',
+      "0.4.0",
     );
 
     expect(result.block).toBeNull();
     if (result.block !== null) throw new Error("unreachable");
+    expect(result.note).toContain("0.5.0");
     expect(result.note).toContain("0.4.0");
-    expect(result.note).toContain("0.4.1");
     expect(result.bridgeState).toMatchObject({
-      bridgeVersion: "0.4.0",
-      serverVersion: "0.4.1",
+      bridgeVersion: "0.5.0",
+      serverVersion: "0.4.0",
       versionStatus: "warn",
       accessMode: null,
       privacySettings: null,
@@ -184,8 +189,7 @@ describe("checkBridgeVersion", () => {
 
   it.each([
     { reply: '{"version":"0.4.0"}', serverVersion: "0.4.0" },
-    { reply: '{"version":"0.4.0"}', serverVersion: "0.4.1" },
-    { reply: '{"error": "expected STOP or LUA <n>"}', serverVersion: "0.4.0" },
+    { reply: '{"version":"0.5.0"}', serverVersion: "0.4.0" },
     { reply: "garbage", serverVersion: "0.4.0" },
   ])("reports the server's install path in bridgeState ($reply vs $serverVersion)", async ({ reply, serverVersion }) => {
     const result = await checkBridgeVersion(async () => reply, serverVersion, "/opt/fh/server");
@@ -193,19 +197,19 @@ describe("checkBridgeVersion", () => {
     expect(result.bridgeState.serverPath).toBe("/opt/fh/server");
   });
 
-  it("names the server's install path in the minor/patch mismatch note", async () => {
-    const result = await checkBridgeVersion(async () => '{"version":"0.4.0"}', "0.4.1", "/opt/fh/server");
+  it("names the server's install path in the newer-plugin note", async () => {
+    const result = await checkBridgeVersion(async () => '{"version":"0.5.0"}', "0.4.0", "/opt/fh/server");
     if (result.block !== null) throw new Error("unreachable");
     expect(result.note).toContain("/opt/fh/server");
   });
 
-  it("names the server's install path in the major-mismatch block, since no bridgeState is returned then", async () => {
+  it("names the server's install path in the outdated-plugin block, since no bridgeState is returned then", async () => {
     const result = await checkBridgeVersion(async () => '{"version":"1.0.0"}', "2.0.0", "/opt/fh/server");
     if (result.block === null) throw new Error("unreachable");
     expect((result.block.content[0] as { text: string }).text).toContain("/opt/fh/server");
   });
 
-  it("blocks with an error result on a major mismatch, naming both versions, tagged as a version-mismatch reason", async () => {
+  it("blocks with an actionable error when the plugin is older, naming both versions, tagged as a version-mismatch reason", async () => {
     const result = await checkBridgeVersion(
       async () => '{"version":"1.0.0"}',
       "2.0.0",
@@ -218,18 +222,48 @@ describe("checkBridgeVersion", () => {
     const text = (result.block.content[0] as { text: string }).text;
     expect(text).toContain("1.0.0");
     expect(text).toContain("2.0.0");
-    expect(text.toLowerCase()).toContain("major");
+    expect(text).toContain("older than the server");
+    expect(text).toContain("https://www.family-historian.co.uk/ai-connector");
+    expect(text).toContain("AI Connector*.fh_lua");
   });
 
-  it("returns a note (but does not block) and reports bridgeState with a null bridgeVersion/accessMode when the Bridge doesn't support version reporting", async () => {
+  it("blocks a plugin too old to report its version", async () => {
+    const result = await checkBridgeVersion(async () => '{"error": "expected STOP or LUA <n>"}', "0.4.0");
+
+    expect(result.block).not.toBeNull();
+    if (result.block === null) throw new Error("unreachable");
+    expect(result.reason).toBe("version-mismatch");
+    expect((result.block.content[0] as { text: string }).text).toContain("too old to report its version");
+  });
+
+  it("ignores a patch-only difference: no block, no note", async () => {
+    const result = await checkBridgeVersion(async () => '{"version":"0.4.0"}', "0.4.1");
+    expect(result).toMatchObject({ block: null, note: null });
+  });
+
+  it("runDespiteOutdated lets an older plugin through with a WARNING note and versionStatus block", async () => {
+    const result = await checkBridgeVersion(async () => '{"version":"0.3.0"}', "0.4.0", undefined, undefined, {
+      runDespiteOutdated: true,
+    });
+
+    expect(result.block).toBeNull();
+    if (result.block !== null) throw new Error("unreachable");
+    expect(result.note).toContain("WARNING");
+    expect(result.bridgeState).toMatchObject({ bridgeVersion: "0.3.0", versionStatus: "block" });
+  });
+
+  it("runDespiteOutdated reports an unsupported plugin with a null bridgeVersion", async () => {
     const result = await checkBridgeVersion(
       async () => '{"error": "expected STOP or LUA <n>"}',
       "0.4.0",
+      undefined,
+      undefined,
+      { runDespiteOutdated: true },
     );
 
     expect(result.block).toBeNull();
     if (result.block !== null) throw new Error("unreachable");
-    expect(result.note).toMatch(/doesn't support version reporting/);
+    expect(result.note).toContain("too old to report its version");
     expect(result.bridgeState).toMatchObject({
       bridgeVersion: null,
       serverVersion: "0.4.0",
@@ -307,13 +341,13 @@ describe("runVersionCheckedScript", () => {
     expect(result.content).toEqual([{ type: "text", text: '{"ok":true}' }]);
   });
 
-  it("runs the script and appends a note on a minor/patch mismatch", async () => {
+  it("runs the script and appends a note when the plugin is newer than the server", async () => {
     const result = await runVersionCheckedScript(
       {
         runLuaOnBridge: async () => '{"ok":true}',
-        queryBridgeVersion: async () => '{"version":"0.4.0"}',
+        queryBridgeVersion: async () => '{"version":"0.5.0"}',
       },
-      "0.4.1",
+      "0.4.0",
       "return {ok=true}",
     );
 
@@ -323,7 +357,7 @@ describe("runVersionCheckedScript", () => {
     expect(text.toLowerCase()).toContain("note");
   });
 
-  it("never runs the script on a major-version mismatch, returning the block result instead", async () => {
+  it("never runs the script when the plugin is older than the server, returning the block result instead", async () => {
     let scriptRan = false;
     const result = await runVersionCheckedScript(
       {
@@ -331,7 +365,7 @@ describe("runVersionCheckedScript", () => {
           scriptRan = true;
           return '{"ok":true}';
         },
-        queryBridgeVersion: async () => '{"version":"999.0.0"}',
+        queryBridgeVersion: async () => '{"version":"0.3.0"}',
       },
       "0.4.0",
       "return {ok=true}",
@@ -339,7 +373,7 @@ describe("runVersionCheckedScript", () => {
 
     expect(scriptRan).toBe(false);
     expect(result.isError).toBe(true);
-    expect((result.content[0] as { text: string }).text).toContain("999.0.0");
+    expect((result.content[0] as { text: string }).text).toContain("0.3.0");
   });
 
   it("surfaces the script's own connection error unchanged when the version check itself succeeded", async () => {

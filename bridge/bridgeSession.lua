@@ -476,7 +476,9 @@ function timPoll:action_cb()
             currentVersionWarning = nil
         else
             currentVersionWarning = "\nVersion mismatch: Bridge " .. BRIDGE_VERSION .. " vs server " ..
-                request.serverVersion .. (severity == "block" and " (major version differs)" or "")
+                request.serverVersion ..
+                (severity == "block" and
+                    ". This plugin is older than the server and Claude's requests are refused. Download the new AI Connector.fh_lua from https://www.family-historian.co.uk/ai-connector, install it, and delete any older AI Connector*.fh_lua from the Plugins folder." or "")
         end
         return
     end

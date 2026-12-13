@@ -290,27 +290,26 @@ describe("DESCRIBE_PROJECT_SCRIPT sourceTemplateFieldDefinitions logic (issue #7
 });
 
 describe("handleDescribeProject version check (issue #45)", () => {
-  it("never runs the script and returns an error when the Bridge's major version differs from the server's", async () => {
-    let scriptRan = false;
+  it("still runs the script against a plugin older than the server, and appends the outdated-plugin warning", async () => {
     const result = await handleDescribeProject({
-      runLuaOnBridge: async () => {
-        scriptRan = true;
-        return "{}";
-      },
-      queryBridgeVersion: async () => JSON.stringify({ version: "999.0.0" }),
+      runLuaOnBridge: async () => '{"recordCounts":{}}',
+      queryBridgeVersion: async () => JSON.stringify({ version: "0.0.0" }),
     });
 
-    expect(scriptRan).toBe(false);
-    expect(result.isError).toBe(true);
+    expect(result.isError).toBeFalsy();
     const text = (result.content[0] as { text: string }).text;
-    expect(text).toContain("999.0.0");
-    expect(text.toLowerCase()).toContain("major");
+    expect(text).toContain("WARNING");
+    expect(text).toContain("older than the server");
+    expect(text).toContain("AI Connector*.fh_lua");
+    const parsed = JSON.parse(text.slice(0, text.indexOf("\n\nWARNING")));
+    expect(parsed.bridgeState.versionStatus).toBe("block");
+    expect(parsed.bridgeState.bridgeVersion).toBe("0.0.0");
   });
 
   it("still runs the script on a minor/patch version mismatch, without appending a text note — reflected in bridgeState.versionStatus instead (issue #109)", async () => {
     const result = await handleDescribeProject({
       runLuaOnBridge: async () => '{"recordCounts":{}}',
-      queryBridgeVersion: async () => JSON.stringify({ version: `${SERVER_VERSION}-does-not-match` }),
+      queryBridgeVersion: async () => JSON.stringify({ version: "999.0.0" }),
     });
 
     expect(result.isError).toBeFalsy();
@@ -320,7 +319,7 @@ describe("handleDescribeProject version check (issue #45)", () => {
     const parsed = JSON.parse(text);
     expect(parsed.recordCounts).toEqual({});
     expect(parsed.bridgeState).toEqual({
-      bridgeVersion: `${SERVER_VERSION}-does-not-match`,
+      bridgeVersion: "999.0.0",
       serverVersion: SERVER_VERSION,
       versionStatus: "warn",
       accessMode: null,
@@ -336,7 +335,9 @@ describe("handleDescribeProject version check (issue #45)", () => {
     });
 
     expect(result.isError).toBeFalsy();
-    const parsed = JSON.parse((result.content[0] as { text: string }).text);
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).toContain("WARNING");
+    const parsed = JSON.parse(text.slice(0, text.indexOf("\n\nWARNING")));
     expect(parsed.bridgeState).toEqual({
       bridgeVersion: null,
       serverVersion: SERVER_VERSION,

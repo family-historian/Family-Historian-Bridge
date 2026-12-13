@@ -16,11 +16,12 @@ local function check(condition, label)
 end
 
 check(versionCompare.compare("0.4.0", "0.4.0") == "match", 'identical versions match')
-check(versionCompare.compare("0.4.0", "0.4.1") == "warn", 'differing patch warns, does not block')
-check(versionCompare.compare("0.4.0", "0.3.0") == "warn",
-  'differing minor warns rather than blocks — pre-1.0, only the major (always 0 today) blocks (issue #45)')
-check(versionCompare.compare("1.4.0", "2.0.0") == "block", 'differing major blocks')
-check(versionCompare.compare("2.0.0", "1.9.9") == "block", 'differing major blocks regardless of which side is ahead')
+check(versionCompare.compare("2.5.0", "2.5.1") == "match", 'a patch-only difference is ignored')
+check(versionCompare.compare("2.5.3", "2.5.1") == "match", 'a patch-only difference is ignored in either direction')
+check(versionCompare.compare("2.4.0", "2.5.0") == "block", 'a Bridge older at minor blocks')
+check(versionCompare.compare("2.6.0", "2.5.0") == "warn", 'a Bridge newer at minor only warns')
+check(versionCompare.compare("1.9.0", "2.0.0") == "block", 'a Bridge older at major blocks')
+check(versionCompare.compare("2.0.0", "1.9.9") == "warn", 'a Bridge newer at major only warns')
 
 check(versionCompare.compare("garbage", "0.4.0") == "warn",
   'an unparseable bridge version cannot be judged for severity, so it only warns')

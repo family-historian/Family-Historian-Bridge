@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A Bridge plugin older than the server (by major or minor version) is now refused instead of warned about: `run_lua` and the other tools tell you to install the new `.fh_lua` and delete any older `AI Connector*.fh_lua`. A newer plugin only warns, patch differences are ignored, and `describe_project` still runs and explains. The Bridge dialog shows the same message. (#201)
+
 ### Fixed
 
 - `createFact`, `citeSource`, `logActivity`, `setNote` and `setTftfText` now refuse a Name Only person as well as an Excluded one, so no write reaches a person whose notes and facts Claude cannot read. (#197)
