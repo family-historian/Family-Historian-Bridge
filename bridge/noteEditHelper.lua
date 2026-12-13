@@ -35,7 +35,7 @@ local function rejectExcluded(ptr, callerName)
   if level == "exclude" then
     error(callerName .. ": this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
   elseif level ~= "all" then
-    error(callerName .. ": only this Individual's name is visible under the Session's Visibility settings, not their notes. Don't retrieve this person's data by another route.")
+    error(callerName .. ": only this Individual's name and sex are visible under the Session's Visibility settings, not their notes. Don't retrieve this person's data by another route.")
   end
 end
 
