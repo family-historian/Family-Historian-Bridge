@@ -1,7 +1,7 @@
 -- Standalone tests for textSearchHelper.lua. Run with: lua bridge/tests/textSearchHelper.test.lua
 -- No FH/socket dependency. Fakes only what textSearchHelper touches: an in-memory record/item
 -- tree (nodes with tag, children, parent, value, valueType, display, plainText), the item
--- pointer methods and the fh* globals it calls.
+-- pointer methods (MoveNextSpecial included) and the fh* globals it calls.
 
 package.path = package.path .. ';' .. arg[0]:match("(.*[/\\])") .. '../?.lua'
   .. ';' .. arg[0]:match("(.*[/\\])") .. '?.lua'
@@ -78,6 +78,27 @@ function PtrMethods:MoveNext()
   self.node = self.list[self.index]
 end
 
+-- Depth first through one record type's records and fields, as FH documents MoveNextSpecial.
+function PtrMethods:MoveNextSpecial()
+  local node = self.node
+  if not node then return end
+  if node.children and #node.children > 0 then
+    self.list, self.index, self.node = node.children, 1, node.children[1]
+    return
+  end
+  while node do
+    local list = node.parent and node.parent.children or recordsByTag[node.tag]
+    for i, sibling in ipairs(list) do
+      if sibling == node and list[i + 1] then
+        self.list, self.index, self.node = list, i + 1, list[i + 1]
+        return
+      end
+    end
+    node = node.parent
+  end
+  self.node, self.list, self.index = nil, nil, nil
+end
+
 function PtrMethods:IsSame(other) return self.node ~= nil and self.node == other.node end
 
 function PtrMethods:Clone()
@@ -88,6 +109,7 @@ end
 
 fhNewItemPtr = newPtr
 fhGetTag = function(ptr) return ptr.node and ptr.node.tag end
+fhHasParentItem = function(ptr) return ptr.node ~= nil and ptr.node.parent ~= nil end
 fhGetRecordId = function(ptr) return ptr.node and ptr.node.id end
 fhGetQualifiedRecordId = function(ptr)
   local node = ptr.node
@@ -105,8 +127,10 @@ fhGetDisplayText = function(ptr)
   if node.display then return node.display end
   return type(node.value) == "string" and node.value or ""
 end
+-- A rich text node's raw text keeps its [[private]] spans, as FH's does.
 fhGetValueAsText = function(ptr)
   local node = ptr.node
+  if node and node.valueType == "richtext" then return node.plainText or "" end
   return (node and type(node.value) == "string" and node.value) or ""
 end
 fhGetItemText = function(ptr, dataReference)
@@ -441,6 +465,24 @@ do
   local ok, err = pcall(textSearchHelper.findText, "parish register", { limt = 3 })
   check(not ok and contains(tostring(err), "unknown option 'limt'") and contains(tostring(err), "limit, offset, fields"),
     "findText: an unknown option key errors, naming it and listing the valid ones")
+end
+
+do
+  resetTree()
+  setVisibility("all", "all")
+  local host = newIndi("Wilma WITNESS-HOST")
+  local guest = newIndi("Gus HIDDEN-GUEST")
+  addFlag(guest, "__PRIVATE")
+  local census = addFact(host, "CENS", "Census 1881", "1881")
+  local share = addLink(census, "_SHAR", guest)
+  addRich(share, "NOTE2", "Boarder noted as visiting.")
+  addRich(census, "NOTE2", "Boarder count: two.")
+  check(textSearchHelper.findText("boarder").totalMatches == 2, 'a note under a witness link is searched when the witness is visible')
+  setVisibility("exclude", "all")
+  local result = textSearchHelper.findText("boarder")
+  check(result.totalMatches == 1 and contains(result.matches[1].excerpt, "count"),
+    'a note under a witness link to a hidden person is skipped; its fact keeps its own note')
+  setVisibility("all", "all")
 end
 
 t.report()

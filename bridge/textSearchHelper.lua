@@ -38,26 +38,20 @@ local function excerptOf(text, from, to)
   return (first > 1 and "..." or "") .. text:sub(first, last) .. (last < #text and "..." or "")
 end
 
--- Calls visit(item) for every descendant of ptr, depth first. When visit returns false the
--- item's own children are skipped.
-local function eachItem(ptr, visit)
-  local child = fhNewItemPtr()
-  child:MoveToFirstChildItem(ptr)
-  while child:IsNotNull() do
-    if visit(child) ~= false then eachItem(child, visit) end
-    child:MoveNext()
-  end
-end
-
--- The ancestor of item that is a direct child of record (a fact), or nil when item hangs
--- straight off the record.
-local function factOf(item, record)
-  local current = item:Clone()
+-- Climbs from item to record. Returns the ancestor that is a direct child of record (a fact),
+-- or nil when item hangs straight off the record; and whether item sits under a witness link
+-- (_SHAR) to a hidden person, whose notes and citations describe that person.
+local function placeOf(item, record)
+  local current, underHiddenWitness = item:Clone(), false
   while true do
+    if fhGetTag(current) == "_SHAR" then
+      local person = fhGetValueAsLink(current)
+      if person and person:IsNotNull() and not familyHelper.recordVisible(person) then underHiddenWitness = true end
+    end
     local parent = fhNewItemPtr()
     parent:MoveToParentItem(current)
     if parent:IsNull() or parent:IsSame(record) then
-      return current:IsSame(item) and nil or current
+      return (not current:IsSame(item)) and current or nil, underHiddenWitness
     end
     current = parent
   end
@@ -81,7 +75,11 @@ local function linkedOwners(record)
 end
 
 -- Plain text of a rich text field; text in [[private]] spans only while Private visibility is "all".
+-- Raw text with no markup ("<", "&") and no private span ("[[") already is the plain text, so
+-- only the rest pays for a rich text object.
 local function richText(ptr)
+  local raw = fhGetValueAsText(ptr) or ""
+  if not (raw:find("<", 1, true) or raw:find("&", 1, true) or raw:find("[[", 1, true)) then return raw end
   local includePrivate = familyHelper.getPrivacySettings().privateVisibility == "all"
   return fhGetValueAsRichText(ptr):GetPlainText(includePrivate, true)
 end
@@ -95,35 +93,55 @@ local function eachRecord(tag, visit)
   end
 end
 
--- Calls found(field, getText, record, fact, linkedFrom) for every searchable text of a wanted
+-- Calls found(field, getText, record, fact, owners) for every searchable text of a wanted
 -- field on a visible record, in record-type, record then tree order. getText is a function,
--- so an unwanted field is never read. A shared Note or Research Note linked only from hidden
--- records is skipped; linkedFrom lists its visible linked records.
+-- so an unwanted field is never read. owners, given only for a shared Note or Research Note,
+-- is a function returning its visible linked records and whether any record links to it;
+-- found calls it only on a match.
+--
+-- Items are walked with MoveNextSpecial (records and fields of one type, depth first); a
+-- hidden record is skipped whole by MoveNext, which steps to the next record.
 local function eachText(wanted, found)
-  for _, recordTag in ipairs(ITEM_RECORD_TAGS) do
-    eachRecord(recordTag, function(record)
-      if not familyHelper.recordVisible(record) then return end
-      if recordTag == "SOUR" and wanted.sourceTitle then
+  if wanted.note or wanted.transcription then
+    for _, recordTag in ipairs(ITEM_RECORD_TAGS) do
+      local item, record = fhNewItemPtr(), nil
+      item:MoveToFirstRecord(recordTag)
+      while item:IsNotNull() do
+        if not fhHasParentItem(item) then
+          record = item:Clone()
+          if familyHelper.recordVisible(record) then
+            if recordTag == "SOUR" and wanted.sourceTitle then
+              found("sourceTitle", function() return fhGetItemText(record, "~.TITL") end, record)
+            end
+            item:MoveNextSpecial()
+          else
+            item:MoveNext()
+          end
+        else
+          local tag = fhGetTag(item)
+          local text
+          if tag == "NOTE2" and wanted.note then
+            text = item
+          elseif tag == "SOUR" and wanted.transcription then
+            text = fhNewItemPtr()
+            text:MoveTo(item, "~.DATA.TEXT")
+            if text:IsNull() then text = nil end
+          end
+          if text then
+            local fact, hidden = placeOf(item, record)
+            if not hidden then
+              found(tag == "NOTE2" and "note" or "transcription", function() return richText(text) end, record, fact)
+            end
+          end
+          item:MoveNextSpecial()
+        end
+      end
+    end
+  elseif wanted.sourceTitle then
+    eachRecord("SOUR", function(record)
+      if familyHelper.recordVisible(record) then
         found("sourceTitle", function() return fhGetItemText(record, "~.TITL") end, record)
       end
-      if not (wanted.note or wanted.transcription) then return end
-      eachItem(record, function(item)
-        local tag = fhGetTag(item)
-        if tag == "_SHAR" then
-          -- A witness link: what hangs off it describes the linked person.
-          local person = fhGetValueAsLink(item)
-          if person and person:IsNotNull() and not familyHelper.recordVisible(person) then return false end
-        end
-        if tag == "NOTE2" and wanted.note then
-          found("note", function() return richText(item) end, record, factOf(item, record))
-        elseif tag == "SOUR" and wanted.transcription then
-          local transcription = fhNewItemPtr()
-          transcription:MoveTo(item, "~.DATA.TEXT")
-          if transcription:IsNotNull() then
-            found("transcription", function() return richText(transcription) end, record, factOf(item, record))
-          end
-        end
-      end)
     end)
   end
 
@@ -133,10 +151,7 @@ local function eachText(wanted, found)
         local text = fhNewItemPtr()
         text:MoveTo(record, "~.TEXT")
         if text:IsNotNull() then
-          local owners, linked = linkedOwners(record)
-          if #owners > 0 or not linked then
-            found(spec[2], function() return richText(text) end, record, nil, owners)
-          end
+          found(spec[2], function() return richText(text) end, record, nil, function() return linkedOwners(record) end)
         end
       end)
     end
@@ -213,15 +228,23 @@ function M.findText(query, options)
 
   local hits = {}
   for i = 1, #needles do hits[i] = {} end
-  eachText(wanted, function(field, getText, record, fact, linkedFrom)
+  eachText(wanted, function(field, getText, record, fact, owners)
     local text = getText()
     local folded = utf8Fold.lower(text)
     -- Folding can change a text's byte length (e.g. a capital I with dot), which would shift
     -- the hit's position; the excerpt then comes from the folded text.
     local shown = #folded == #text and text or folded
+    local linkedFrom, resolved
     for i, needle in ipairs(needles) do
       local from, to = folded:find(needle, 1, true)
       if from then
+        if owners and not resolved then
+          local linked
+          linkedFrom, linked = owners()
+          resolved = true
+          -- A shared note linked only from hidden records is not searched.
+          if #linkedFrom == 0 and linked then return end
+        end
         local match = { record = recordDescriptor(record), field = field, excerpt = excerptOf(shown, from, to) }
         if fact then match.locator = personEventsHelper.locatorFor(fact, record) end
         if linkedFrom and #linkedFrom > 0 then match.linkedFrom = linkedFrom end
