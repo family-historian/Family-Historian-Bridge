@@ -42,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/update-graph.sh serena\"",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/update-graph.sh\" serena",
             "timeout": 60
           }
         ]
