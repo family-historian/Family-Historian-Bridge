@@ -149,6 +149,45 @@ local _, helperMsg = pcall(watchdog.callWithOwnLimit, function() while true do e
 watchdog.INSTRUCTION_LIMIT = savedLimit
 check(tostring(helperMsg):find('infinite loop', 1, true) == nil, 'the helper abort message does not suggest an infinite loop')
 
+-- Wall-clock time limit (issue #193): a fake clock that advances with every call, so the
+-- hook's deadline check trips without the test waiting.
+do
+  local realNow = watchdog.now
+  local fake = 1000
+  watchdog.now = function() fake = fake + 1; return fake end
+  watchdog.TIME_LIMIT_SECONDS = 5
+  watchdog.start()
+  local okTime, errTime = pcall(function() while true do end end)
+  watchdog.stop()
+  check(okTime == false and tostring(errTime):find('took too long', 1, true) ~= nil,
+    'a script running past the time limit is aborted with a took-too-long message')
+  check(tostring(errTime):find('script aborted', 1, true) ~= nil, 'the script-level time abort says the script was aborted')
+  check(watchdog.secondsLeft() == nil, 'secondsLeft is nil outside start()/stop()')
+
+  fake = 1000
+  watchdog.TIME_LIMIT_SECONDS = 1000000
+  watchdog.start()
+  check(watchdog.secondsLeft() ~= nil and watchdog.secondsLeft() > 0, 'secondsLeft is positive inside a run')
+  local okHelperTime, errHelperTime = pcall(watchdog.callWithOwnLimit, function() watchdog.TIME_LIMIT_SECONDS = 0 end)
+  watchdog.stop()
+  check(okHelperTime, 'a helper under the time limit completes')
+
+  -- A helper runaway past the deadline stops with the helper message and the script can carry on
+  -- only up to the same deadline.
+  fake = 1000
+  watchdog.TIME_LIMIT_SECONDS = 5
+  watchdog.start()
+  local okHelper, errHelper = pcall(watchdog.callWithOwnLimit, function() while true do end end)
+  local okAfterDeadline = pcall(function() local n = 0; for _ = 1, 100000 do n = n + 1 end end)
+  watchdog.stop()
+  check(okHelper == false and tostring(errHelper):find('took too long', 1, true) ~= nil,
+    'a helper still running at the deadline is aborted with the took-too-long message')
+  check(okAfterDeadline == false, 'once the deadline has passed the script itself is stopped at its next hook tick')
+  check(debug.gethook() == nil, 'stop() after a time-limit abort leaves no hook behind')
+  watchdog.now = realNow
+  watchdog.TIME_LIMIT_SECONDS = 25
+end
+
 if failures > 0 then
   print(string.format('\n%d assertion(s) failed', failures))
   os.exit(1)

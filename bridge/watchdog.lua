@@ -19,10 +19,35 @@ local HELPER_OVERRUN_MESSAGE = 'exceeded the instruction limit for one helper ca
   .. 'for this query)'
 local scriptInstructions -- counter of the running script's own hook, nil outside start()/stop()
 
+-- Wall-clock limit for one script, kept under the server's 30 s client timeout so a runaway
+-- call ends (and frees FH's thread) before the client gives up. The instruction count alone
+-- does not bound time: most of a whole-project walk is spent inside FH API calls, which add
+-- few Lua instructions. The hook still fires between those calls, so the deadline is checked
+-- there; a single API call that itself runs longer than the limit cannot be interrupted.
+M.TIME_LIMIT_SECONDS = 25
+M.now = os.time -- replaceable by tests
+local scriptDeadline -- os.time value the running script must finish by, nil outside start()/stop()
+local TIME_OVERRUN_MESSAGE = 'took too long: stopped after the time limit so the Bridge stays responsive. Narrow '
+  .. 'the query, or split whole-project helper calls (findText, findExistingSources, ...) across several scripts'
+
+-- Raises message at `level` when the script's deadline has passed.
+local function checkDeadline(message, level)
+  if scriptDeadline and M.now() >= scriptDeadline then
+    error(message, level)
+  end
+end
+
+-- The seconds left before the script's deadline, or nil outside start()/stop(). Helpers that can
+-- stop early (findText's batches) use it to leave room to answer.
+function M.secondsLeft()
+  if not scriptDeadline then return nil end
+  return scriptDeadline - M.now()
+end
+
 -- Installs a count hook that raises message (at error level `level`) once more than limit VM
 -- instructions have run, and again every HOOK_GRANULARITY instructions after that. Returns a
 -- function giving the instructions counted so far, to the nearest HOOK_GRANULARITY.
-local function installCountingHook(limit, message, level)
+local function installCountingHook(limit, message, level, timeMessage)
   local hookCalls = 0
   local maxHookCalls = math.floor(limit / HOOK_GRANULARITY)
   debug.sethook(function()
@@ -30,6 +55,7 @@ local function installCountingHook(limit, message, level)
     if hookCalls > maxHookCalls then
       error(message, level)
     end
+    if timeMessage then checkDeadline(timeMessage, level) end
   end, '', HOOK_GRANULARITY)
   return function() return hookCalls * HOOK_GRANULARITY end
 end
@@ -39,11 +65,14 @@ end
 -- execution (success or failure) so the hook doesn't leak into unrelated code running on
 -- the same thread afterward.
 function M.start()
-  scriptInstructions = installCountingHook(M.INSTRUCTION_LIMIT, 'script aborted: ' .. SCRIPT_OVERRUN_MESSAGE, 1)
+  scriptDeadline = M.now() + M.TIME_LIMIT_SECONDS
+  scriptInstructions = installCountingHook(M.INSTRUCTION_LIMIT, 'script aborted: ' .. SCRIPT_OVERRUN_MESSAGE, 1,
+    'script aborted: ' .. TIME_OVERRUN_MESSAGE)
 end
 
 function M.stop()
   scriptInstructions = nil
+  scriptDeadline = nil
   debug.sethook()
 end
 
@@ -56,8 +85,10 @@ function M.callWithOwnLimit(fn, ...)
   if scriptInstructions and scriptInstructions() > M.INSTRUCTION_LIMIT then
     error('script aborted: ' .. SCRIPT_OVERRUN_MESSAGE, 0)
   end
+  checkDeadline('script aborted: ' .. TIME_OVERRUN_MESSAGE, 0)
   local hook, mask, count = debug.gethook()
-  installCountingHook(M.INSTRUCTION_LIMIT, 'aborted: ' .. HELPER_OVERRUN_MESSAGE, 0)
+  installCountingHook(M.INSTRUCTION_LIMIT, 'aborted: ' .. HELPER_OVERRUN_MESSAGE, 0,
+    'aborted: ' .. TIME_OVERRUN_MESSAGE)
   local results = table.pack(pcall(fn, ...))
   if hook then
     debug.sethook(hook, mask, count)
@@ -86,7 +117,8 @@ function M.pcallWithBudget(budget, fn, ...)
   local hook, mask, count = debug.gethook()
   -- Level 0: the position would be this file's, which in the bundled plugin is a long path
   -- into the .fh_lua and tells the user nothing about their module.
-  local used = installCountingHook(math.min(budget.remaining, budget.cap), 'aborted: ' .. OVERRUN_MESSAGE, 0)
+  local used = installCountingHook(math.min(budget.remaining, budget.cap), 'aborted: ' .. OVERRUN_MESSAGE, 0,
+    'aborted: ' .. TIME_OVERRUN_MESSAGE)
   local results = table.pack(pcall(fn, ...))
   if hook then
     debug.sethook(hook, mask, count)
