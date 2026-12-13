@@ -30,7 +30,7 @@ local function defaults()
   return {
     accessMode = "read-only", idleTimeoutMinutes = 15, debugLogging = false,
     -- Visibility levels for Private/Living Record Flags: "exclude" (not
-    -- returned at all), "nameOnly" (name, sex and relations, no Facts), "all" (unfiltered, today's
+    -- returned at all), "nameOnly" (name and sex only, no Facts or relations), "all" (unfiltered, today's
     -- behavior). Default "all" so an existing/fresh install's behavior is unchanged until
     -- a user opts into filtering via the Settings dialog.
     privateVisibility = "all", livingVisibility = "all",

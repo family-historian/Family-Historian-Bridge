@@ -336,18 +336,17 @@ local pendingRethrow = nil
 -- run. Serials are monotonic: an undone commit's number is never reused.
 local commits = commitStack.new()
 
--- Handles one UNDO request: rolls back the newest n committed calls, resyncs the Session
--- note, and (when a note exists) appends and commits "undone commit N" entries, writing
--- again any earlier ones the rollback removed. Returns the response table.
 -- Handshake requests (docs/adr/0048): says READY once this request has reached the front of
 -- the queue, then waits for the client's go-ahead (the script body for LUA/LUA_RO, a "GO"
 -- line for UNDO). A client that already timed out has closed its socket, so the send or the
--- read fails and nothing runs. Returns the body (LUA: the script, UNDO: "GO") or nil.
+-- read fails and nothing runs. Returns the body (LUA: the script, UNDO: "GO"), or nil plus the
+-- socket error ("closed" when the client is gone).
 local function awaitClientAfterReady(client, request)
-    if not client:send("READY\n") then return nil end
+    if not client:send("READY\n") then return nil, "closed" end
     if request.kind == "undo" then
-        local line = client:receive("*l")
-        return line == "GO" and line or nil
+        local line, err = client:receive("*l")
+        if line ~= "GO" then return nil, err or "closed" end
+        return line
     end
     return client:receive(request.byteCount)
 end
@@ -360,6 +359,9 @@ local function noteSkippedRequest(kind)
         os.date("%H:%M:%S") .. ": its client had already given up." .. (currentVersionWarning or "")
 end
 
+-- Handles one UNDO request: rolls back the newest n committed calls, resyncs the Session
+-- note, and (when a note exists) appends and commits "undone commit N" entries, writing
+-- again any earlier ones the rollback removed. Returns the response table.
 local function handleUndo(count)
     if currentAccessMode() ~= "read-write" then
         return { error = "this Session is read-only, so there are no committed changes to undo" }
@@ -510,8 +512,14 @@ function timPoll:action_cb()
 
     local script
     if request.handshake then
-        script = awaitClientAfterReady(client, request)
+        local readError
+        script, readError = awaitClientAfterReady(client, request)
         if not script then
+            if readError ~= "closed" then
+                client:send(json.encode({ error = "expected " .. request.byteCount .. " script bytes but the read failed (timeout or connection closed early)" }) .. "\n")
+                client:close()
+                return
+            end
             client:close()
             return noteSkippedRequest("lua")
         end

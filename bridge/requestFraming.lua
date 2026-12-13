@@ -64,9 +64,9 @@ function M.parseOptions(rest, allowAssistant)
   local options = { handshake = false }
   for token in rest:gmatch("%S+") do
     local assistant = allowAssistant and token:match("^assistant=(%S*)$")
-    if token == "ready=1" then
+    if token == "ready=1" and not options.handshake then
       options.handshake = true
-    elseif assistant then
+    elseif assistant and not options.assistant then
       options.assistant = assistant
     else
       return nil

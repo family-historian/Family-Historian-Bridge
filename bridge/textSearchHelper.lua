@@ -301,7 +301,8 @@ end
 -- Returns one {matches, totalMatches, offset, hasMore, complete, nextCursor?, scope = {fields}}
 -- per query (the bare result for a string query, a list for a list). match = {record, field,
 -- excerpt, locator?, linkedFrom?}: locator is the fact's locator when the text sits on a fact;
--- linkedFrom lists the records a shared Note or Research Note is linked from.
+-- linkedFrom lists the records a shared Note or Research Note is linked from. While nextCursor
+-- is set, totalMatches counts only the batch searched so far and hasMore is true.
 function M.findText(query, options)
   options = options or {}
   if type(options) ~= "table" then
@@ -354,7 +355,7 @@ function M.findText(query, options)
       matches = page,
       totalMatches = #hits[i],
       offset = offset,
-      hasMore = last < #hits[i],
+      hasMore = last < #hits[i] or nextCursor ~= nil,
       complete = nextCursor == nil,
       nextCursor = nextCursor,
       scope = { fields = fieldList },
