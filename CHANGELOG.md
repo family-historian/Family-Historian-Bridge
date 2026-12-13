@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Documentation and the Visibility message now say Name Only shows a person's name and sex, not only the name; `sex` stays in the descriptor because it labels son/daughter lines in `getAncestors`/`getDescendants`. (#200)
 - A Read-only script calling `fhGetFlagTag` or `fhGetFactTag` is no longer rejected up front as write-capable; only the `bCreateIfNone = true` call is refused. (#199)
 
 ## 2.5.0

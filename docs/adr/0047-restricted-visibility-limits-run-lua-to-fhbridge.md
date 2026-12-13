@@ -23,7 +23,7 @@ Decisions:
    helper is now safe, and the env enforces what the pre-scan only approximated.
 4. **The helpers become the barrier, so they were audited.** `getTftfText` had no
    Visibility check; it, `getNote` and `editNote` now refuse an owner below "all" (Name
-   Only shows only the name; `editNote`'s find text could probe content). `findSources`
+   Only shows only the name and sex; `editNote`'s find text could probe content). `findSources`
    leaves hidden owners out of `citedBy` and its citation filters.
    `getFamilyGroup`/`getAncestors`/`getDescendants` refuse an Excluded starting person
    (they listed that person's relatives).

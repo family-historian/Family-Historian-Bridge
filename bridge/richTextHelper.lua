@@ -60,7 +60,7 @@ local function toSelfContainedTftf(sText, tblRecLinks)
   return converted
 end
 
--- Reads need the owner fully visible: a Name Only person shows only their name. Private
+-- Reads need the owner fully visible: a Name Only person shows only their name and sex. Private
 -- spans are refused outright while Private is restricted, as getNote does.
 local function rejectHiddenRead(ptr, sText, callerName)
   local owner = fhNewItemPtr()
