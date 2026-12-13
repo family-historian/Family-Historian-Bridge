@@ -18,6 +18,7 @@ local SCRIPT_OVERRUN_MESSAGE = 'exceeded the instruction limit for one script: a
 local HELPER_OVERRUN_MESSAGE = 'exceeded the instruction limit for one helper call (the project may be too large '
   .. 'for this query)'
 local scriptInstructions -- counter of the running script's own hook, nil outside start()/stop()
+local helperInstructions -- counter of the running callWithOwnLimit call's hook, nil outside one
 
 -- Wall-clock limit for one script, kept under the server's 30 s client timeout so a runaway
 -- call ends (and frees FH's thread) before the client gives up. The instruction count alone
@@ -35,6 +36,13 @@ local function checkDeadline(message, level)
   if scriptDeadline and M.now() >= scriptDeadline then
     error(message, level)
   end
+end
+
+-- The fraction (0..1+) of its own instruction limit the running helper call has used, or nil
+-- outside callWithOwnLimit. Lets a batching helper stop before the limit aborts it.
+function M.helperInstructionFraction()
+  if not helperInstructions then return nil end
+  return helperInstructions() / M.INSTRUCTION_LIMIT
 end
 
 -- The seconds left before the script's deadline, or nil outside start()/stop(). Helpers that can
@@ -87,9 +95,11 @@ function M.callWithOwnLimit(fn, ...)
   end
   checkDeadline('script aborted: ' .. TIME_OVERRUN_MESSAGE, 0)
   local hook, mask, count = debug.gethook()
-  installCountingHook(M.INSTRUCTION_LIMIT, 'aborted: ' .. HELPER_OVERRUN_MESSAGE, 0,
+  local outerHelperInstructions = helperInstructions
+  helperInstructions = installCountingHook(M.INSTRUCTION_LIMIT, 'aborted: ' .. HELPER_OVERRUN_MESSAGE, 0,
     'aborted: ' .. TIME_OVERRUN_MESSAGE)
   local results = table.pack(pcall(fn, ...))
+  helperInstructions = outerHelperInstructions
   if hook then
     debug.sethook(hook, mask, count)
   else

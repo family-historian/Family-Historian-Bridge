@@ -41,6 +41,13 @@ function PtrMethods:MoveToFirstRecord(tag)
   self.node = self.list[1]
 end
 
+function PtrMethods:MoveToRecordById(tag, id)
+  self.list, self.index, self.node = recordsByTag[tag] or {}, nil, nil
+  for i, record in ipairs(self.list) do
+    if record.id == id then self.index, self.node = i, record end
+  end
+end
+
 function PtrMethods:MoveTo(parentPtr, dataReference)
   local tag = dataReference:match("^~%.(.+)$")
   assert(tag, "fake MoveTo only supports '~.TAG' data references, got: " .. tostring(dataReference))
@@ -483,6 +490,64 @@ do
   check(result.totalMatches == 1 and contains(result.matches[1].excerpt, "count"),
     'a note under a witness link to a hidden person is skipped; its fact keeps its own note')
   setVisibility("all", "all")
+end
+
+-- Batching (issue #193): a fake clock that advances one second per reading makes a call stop
+-- after SEARCH_SECONDS records; nextCursor resumes where it stopped.
+do
+  local watchdog = require('watchdog')
+  local realNow = watchdog.now
+  local clock = 0
+  watchdog.now = function() clock = clock + 1; return clock end
+  resetTree()
+  setVisibility("all", "all")
+  local expected = {}
+  for n = 1, 40 do
+    local indi = newIndi("Person " .. n)
+    addRich(indi, "NOTE2", "Batchneedle number " .. n)
+    expected[#expected + 1] = indi.id
+  end
+  local filler = newIndi("Nothing here")
+  local seen, batches, last = {}, 0, nil
+  local options = { fields = { "note" }, limit = 100 }
+  repeat
+    batches = batches + 1
+    last = textSearchHelper.findText("batchneedle", options)
+    for _, match in ipairs(last.matches) do seen[#seen + 1] = match.record.id end
+    options = { fields = { "note" }, limit = 100, cursor = last.nextCursor }
+  until last.complete or batches > 20
+  check(batches > 1 and last.complete == true and last.nextCursor == nil, 'a large search finishes in several batches, the last one complete')
+  check(#seen == 40, 'every hit is found exactly once across the batches')
+  table.sort(seen)
+  local sameOrder = true
+  for i2, id in ipairs(expected) do if seen[i2] ~= id then sameOrder = false end end
+  check(sameOrder, 'no record is skipped or repeated at a batch boundary')
+
+  clock = 0
+  local first = textSearchHelper.findText("batchneedle", { fields = { "note" } })
+  check(first.complete == false and first.nextCursor and first.nextCursor.tag == "INDI" and type(first.nextCursor.id) == "number",
+    'an interrupted search reports complete = false and a {tag, id} nextCursor')
+  check(first.totalMatches < 40, 'totalMatches counts only the hits found in that call')
+
+  -- A record deleted between two batches does not break the resume.
+  local cursorId = first.nextCursor.id
+  for i2, record in ipairs(recordsByTag.INDI) do
+    if record.id == cursorId then table.remove(recordsByTag.INDI, i2) break end
+  end
+  local resumed = textSearchHelper.findText("batchneedle", { fields = { "note" }, cursor = first.nextCursor })
+  check(#resumed.matches > 0 and resumed.matches[1].record.id > cursorId, 'resuming at a deleted record continues from the next one')
+
+  check(not pcall(textSearchHelper.findText, "batchneedle", { cursor = "x" }), 'a non-table cursor is rejected')
+  local okBadTag, errBadTag = pcall(textSearchHelper.findText, "batchneedle", { cursor = { tag = "_RNOT", id = 1 }, fields = { "note" } })
+  check(not okBadTag and contains(errBadTag, "cursor"), 'a cursor for a record type that is not searched is rejected, naming the option')
+
+  -- An uninterrupted search is complete, with no cursor.
+  watchdog.now = function() return 1 end
+  resetTree()
+  newIndi("Solo")
+  local done = textSearchHelper.findText("anything")
+  check(done.complete == true and done.nextCursor == nil, 'a search that finishes in time is complete with no nextCursor')
+  watchdog.now = realNow
 end
 
 t.report()

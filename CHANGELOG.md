@@ -4,6 +4,7 @@
 
 ### Changed
 
+- `findText` searches large projects in batches: a call stops after about 12 seconds and returns `complete = false` with a `nextCursor`; pass it back as `options.cursor` to continue. `totalMatches` then counts that call's hits only. (#193)
 - A Bridge plugin older than the server (by major or minor version) is now refused instead of warned about: `run_lua` and the other tools tell you to install the new `.fh_lua` and delete any older `AI Connector*.fh_lua`. A newer plugin only warns, patch differences are ignored, and `describe_project` still runs and explains. The Bridge dialog shows the same message. (#201)
 
 ### Fixed

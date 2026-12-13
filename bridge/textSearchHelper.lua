@@ -5,6 +5,7 @@ local utf8Fold = require('utf8Fold')
 local familyHelper = require('familyHelper')
 local discoveryUtil = require('discoveryUtil')
 local personEventsHelper = require('personEventsHelper')
+local watchdog = require('watchdog')
 
 local M = {}
 
@@ -12,6 +13,12 @@ local EXCERPT_CONTEXT = 80
 local MIN_QUERY_LENGTH = 3
 local DEFAULT_LIMIT = 30
 local MAX_LIMIT = 100
+-- One findText call searches for at most this long, and stops sooner when the script's own
+-- time limit or the helper's instruction limit is near, so a large project is searched in
+-- batches the caller resumes with the returned cursor.
+local SEARCH_SECONDS = 12
+local RESERVE_SECONDS = 5
+local INSTRUCTION_FRACTION = 0.6
 
 -- The searchable fields, in the order scope.fields reports them.
 local FIELD_NAMES = { "note", "researchNote", "transcription", "sourceTitle" }
@@ -84,13 +91,33 @@ local function richText(ptr)
   return fhGetValueAsRichText(ptr):GetPlainText(includePrivate, true)
 end
 
-local function eachRecord(tag, visit)
-  local record = fhNewItemPtr()
-  record:MoveToFirstRecord(tag)
-  while record:IsNotNull() do
-    visit(record)
-    record:MoveNext()
+-- The record types searched, in order, for the wanted fields: one segment per record type.
+-- A resume cursor names a segment by its record tag and a record id inside it, so the order
+-- must stay fixed for a given field set.
+local function searchSegments(wanted)
+  local segments = {}
+  if wanted.note or wanted.transcription then
+    for _, tag in ipairs(ITEM_RECORD_TAGS) do segments[#segments + 1] = { tag = tag, kind = "items" } end
+  elseif wanted.sourceTitle then
+    segments[#segments + 1] = { tag = "SOUR", kind = "titles" }
   end
+  for _, spec in ipairs({ { "NOTE", "note" }, { "_RNOT", "researchNote" } }) do
+    if wanted[spec[2]] then segments[#segments + 1] = { tag = spec[1], kind = "text", field = spec[2] } end
+  end
+  return segments
+end
+
+-- A pointer at the first record of tag with an id of at least id (the first record when id is
+-- nil): a record deleted between two batches does not break the resume.
+local function firstRecordFrom(tag, id)
+  local record = fhNewItemPtr()
+  if id then
+    record:MoveToRecordById(tag, id)
+    if record:IsNotNull() then return record end
+  end
+  record:MoveToFirstRecord(tag)
+  while id and record:IsNotNull() and fhGetRecordId(record) < id do record:MoveNext() end
+  return record
 end
 
 -- Calls found(field, getText, record, fact, owners) for every searchable text of a wanted
@@ -101,13 +128,40 @@ end
 --
 -- Items are walked with MoveNextSpecial (records and fields of one type, depth first); a
 -- hidden record is skipped whole by MoveNext, which steps to the next record.
-local function eachText(wanted, found)
-  if wanted.note or wanted.transcription then
-    for _, recordTag in ipairs(ITEM_RECORD_TAGS) do
-      local item, record = fhNewItemPtr(), nil
-      item:MoveToFirstRecord(recordTag)
+--
+-- Batching: resume = { cursor = {tag, id} | nil, shouldStop = function | nil }. The walk starts
+-- at the cursor's record, and stops before a record once shouldStop() is true (never before
+-- the first record, so every call makes progress). Returns the cursor of the first record not
+-- searched, or nil when the walk finished.
+local function eachText(wanted, found, resume)
+  resume = resume or {}
+  local segments = searchSegments(wanted)
+  local startAt = 1
+  if resume.cursor then
+    for i, segment in ipairs(segments) do
+      if segment.tag == resume.cursor.tag then startAt = i end
+    end
+  end
+  local searched = 0
+  -- True when the walk must stop before the record the caller is about to start.
+  local function stopBefore(record, tag)
+    if searched > 0 and resume.shouldStop and resume.shouldStop() then
+      return { tag = tag, id = fhGetRecordId(record) }
+    end
+    searched = searched + 1
+  end
+
+  for index = startAt, #segments do
+    local segment = segments[index]
+    local recordTag = segment.tag
+    local fromId = (index == startAt and resume.cursor) and resume.cursor.id or nil
+    local item = firstRecordFrom(recordTag, fromId)
+    if segment.kind == "items" then
+      local record
       while item:IsNotNull() do
         if not fhHasParentItem(item) then
+          local stopped = stopBefore(item, recordTag)
+          if stopped then return stopped end
           record = item:Clone()
           if familyHelper.recordVisible(record) then
             if recordTag == "SOUR" and wanted.sourceTitle then
@@ -136,26 +190,28 @@ local function eachText(wanted, found)
           item:MoveNextSpecial()
         end
       end
-    end
-  elseif wanted.sourceTitle then
-    eachRecord("SOUR", function(record)
-      if familyHelper.recordVisible(record) then
-        found("sourceTitle", function() return fhGetItemText(record, "~.TITL") end, record)
-      end
-    end)
-  end
-
-  for _, spec in ipairs({ { "NOTE", "note" }, { "_RNOT", "researchNote" } }) do
-    if wanted[spec[2]] then
-      eachRecord(spec[1], function(record)
-        local text = fhNewItemPtr()
-        text:MoveTo(record, "~.TEXT")
-        if text:IsNotNull() then
-          found(spec[2], function() return richText(text) end, record, nil, function() return linkedOwners(record) end)
+    else
+      while item:IsNotNull() do
+        local stopped = stopBefore(item, recordTag)
+        if stopped then return stopped end
+        if segment.kind == "titles" then
+          if familyHelper.recordVisible(item) then
+            local record = item:Clone()
+            found("sourceTitle", function() return fhGetItemText(record, "~.TITL") end, record)
+          end
+        else
+          local text = fhNewItemPtr()
+          text:MoveTo(item, "~.TEXT")
+          if text:IsNotNull() then
+            local record = item:Clone()
+            found(segment.field, function() return richText(text) end, record, nil, function() return linkedOwners(record) end)
+          end
         end
-      end)
+        item:MoveNext()
+      end
     end
   end
+  return nil
 end
 
 local function validatedQuery(query)
@@ -202,21 +258,56 @@ local function validatedFields(options)
   return ordered, requested
 end
 
+-- Validates options.cursor ({tag, id} as returned in nextCursor) against the searched record types.
+local function validatedCursor(options, wanted)
+  local cursor = options.cursor
+  if cursor == nil then return nil end
+  local valid = type(cursor) == "table" and type(cursor.id) == "number" and cursor.id == math.floor(cursor.id)
+  if valid then
+    valid = false
+    for _, segment in ipairs(searchSegments(wanted)) do
+      if segment.tag == cursor.tag then valid = true end
+    end
+  end
+  if not valid then
+    error("findText: options.cursor must be the nextCursor of an earlier findText call with the same fields")
+  end
+  return { tag = cursor.tag, id = cursor.id }
+end
+
+-- True once this call has searched long enough: its own time budget is spent, the script's
+-- time limit is near, or the helper has used most of its instruction limit.
+local function newShouldStop()
+  local started = watchdog.now()
+  return function()
+    if watchdog.now() - started >= SEARCH_SECONDS then return true end
+    local left = watchdog.secondsLeft()
+    if left and left < RESERVE_SECONDS then return true end
+    local used = watchdog.helperInstructionFraction()
+    return used ~= nil and used > INSTRUCTION_FRACTION
+  end
+end
+
 -- findText(query, options): query is a string, or a list of strings answered in one walk of
 -- the project. options: {limit = 30 (1..100), offset = 0, fields = a subset of note,
--- researchNote, transcription, sourceTitle}. Each query is one literal phrase, matched
--- case-insensitively against plain text.
+-- researchNote, transcription, sourceTitle, cursor = a nextCursor from an earlier call}. Each
+-- query is one literal phrase, matched case-insensitively against plain text.
 --
--- Returns one {matches, totalMatches, offset, hasMore, scope = {fields}} per query (the bare
--- result for a string query, a list for a list). match = {record, field, excerpt, locator?,
--- linkedFrom?}: locator is the fact's locator when the text sits on a fact; linkedFrom lists
--- the records a shared Note or Research Note is linked from.
+-- A large project is searched in batches: one call stops after about SEARCH_SECONDS and reports
+-- complete = false with a nextCursor ({tag, id}, the first record not yet searched). Call again
+-- with options.cursor = nextCursor (same query and fields) to continue. offset/limit page the
+-- hits found in that one call; totalMatches counts only those, a lower bound for the project.
+--
+-- Returns one {matches, totalMatches, offset, hasMore, complete, nextCursor?, scope = {fields}}
+-- per query (the bare result for a string query, a list for a list). match = {record, field,
+-- excerpt, locator?, linkedFrom?}: locator is the fact's locator when the text sits on a fact;
+-- linkedFrom lists the records a shared Note or Research Note is linked from.
 function M.findText(query, options)
   options = options or {}
   if type(options) ~= "table" then
     error("findText: options must be a table like {limit = 30, offset = 0, fields = {\"note\"}}")
   end
-  discoveryUtil.requireKnownOptions("findText", options, { "limit", "offset", "fields" })
+  discoveryUtil.requireKnownOptions("findText", options, { "limit", "offset", "fields", "cursor" })
   local queries, isList = query, true
   if type(query) ~= "table" then queries, isList = { query }, false end
   if #queries == 0 then error("findText: query must be a string or a list of strings") end
@@ -225,10 +316,11 @@ function M.findText(query, options)
   local limit = integerOption(options, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT)
   local offset = integerOption(options, "offset", 0, 0)
   local fieldList, wanted = validatedFields(options)
+  local cursor = validatedCursor(options, wanted)
 
   local hits = {}
   for i = 1, #needles do hits[i] = {} end
-  eachText(wanted, function(field, getText, record, fact, owners)
+  local nextCursor = eachText(wanted, function(field, getText, record, fact, owners)
     local text = getText()
     local folded = utf8Fold.lower(text)
     -- Folding can change a text's byte length (e.g. a capital I with dot), which would shift
@@ -251,7 +343,7 @@ function M.findText(query, options)
         table.insert(hits[i], match)
       end
     end
-  end)
+  end, { cursor = cursor, shouldStop = newShouldStop() })
 
   local results = {}
   for i = 1, #needles do
@@ -263,6 +355,8 @@ function M.findText(query, options)
       totalMatches = #hits[i],
       offset = offset,
       hasMore = last < #hits[i],
+      complete = nextCursor == nil,
+      nextCursor = nextCursor,
       scope = { fields = fieldList },
     }
   end

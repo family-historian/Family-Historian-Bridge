@@ -188,6 +188,19 @@ do
   watchdog.TIME_LIMIT_SECONDS = 25
 end
 
+-- helperInstructionFraction (issue #193): nil outside a helper call, rising inside one.
+do
+  check(watchdog.helperInstructionFraction() == nil, 'helperInstructionFraction is nil outside a helper call')
+  local early, late
+  watchdog.callWithOwnLimit(function()
+    early = watchdog.helperInstructionFraction()
+    for _ = 1, 2000000 do end
+    late = watchdog.helperInstructionFraction()
+  end)
+  check(early ~= nil and late ~= nil and late > early and late < 1, 'helperInstructionFraction grows with the helper\'s own work')
+  check(watchdog.helperInstructionFraction() == nil, 'helperInstructionFraction is nil again after the helper returns')
+end
+
 if failures > 0 then
   print(string.format('\n%d assertion(s) failed', failures))
   os.exit(1)
