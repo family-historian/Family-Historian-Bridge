@@ -409,4 +409,16 @@ do
   end)
 end
 
+do
+  local indi, node = makeRecord("INDI")
+  addFlag(node, "__LIVING")
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "nameOnly" })
+  local ok, err = pcall(factHelper.validateCreateFact, indi, "OCCU")
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
+  local okAll = pcall(factHelper.validateCreateFact, indi, "OCCU")
+  familyHelper.setPrivacySettings(nil)
+  check(not ok and contains(err, 'name and sex'), 'validateCreateFact refuses a Name Only Individual, naming the reason')
+  check(okAll, 'validateCreateFact still allows the same Individual at Visibility "all"')
+end
+
 t.report()

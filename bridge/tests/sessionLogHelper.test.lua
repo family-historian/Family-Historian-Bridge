@@ -1000,4 +1000,13 @@ do
   check(#(recordsByTag["_RNOT"] or {}) == rnotBefore + 1, 'a later logActivity continues the recreated note')
 end
 
+do
+  local indi = fhCreateItem("INDI")
+  addFlag(indi, "__LIVING")
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "nameOnly" })
+  local ok, err = pcall(sessionLogHelper.validateLogActivity, indi, "created")
+  familyHelper.setPrivacySettings(nil)
+  check(not ok and contains(err, 'name and sex'), 'validateLogActivity refuses a Name Only Individual')
+end
+
 t.report()

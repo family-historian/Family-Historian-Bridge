@@ -543,4 +543,21 @@ do
   familyHelper.setPrivacySettings(nil)
 end
 
+do
+  local fieldOnNameOnly = newPtr('field-on-name-only')
+  fieldOnNameOnly.owner = {
+    name = 'INDI',
+    children = { { tag = '_FLGS', children = { { tag = '__LIVING', children = {} } } } },
+  }
+  fixturesByFieldPtr[fieldOnNameOnly] = { sText = 'old content', bRich = false }
+  familyHelper.setPrivacySettings({ privateVisibility = 'all', livingVisibility = 'nameOnly' })
+  local before = #setTextCalls
+  local okSet, errSet = pcall(richTextHelper.setTftfText, fieldOnNameOnly, 'replacement')
+  local okNote, errNote = pcall(richTextHelper.setNote, fieldOnNameOnly, 'replacement')
+  familyHelper.setPrivacySettings(nil)
+  check(not okSet and contains(errSet, 'name and sex'), 'setTftfText refuses a field owned by a Name Only Individual')
+  check(not okNote and contains(errNote, 'name and sex'), 'setNote refuses a field owned by a Name Only Individual')
+  check(#setTextCalls == before, 'a refused write never calls SetText')
+end
+
 t.report()

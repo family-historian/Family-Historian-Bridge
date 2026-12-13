@@ -466,13 +466,8 @@ function M.validateCiteSource(ptrTarget, sourceNameOrId, fields)
   if problem then
     error("citeSource: ptrTarget must point to the record or Fact item to attach the citation to" .. problem)
   end
-  -- ptrTarget may be the record itself or a Fact item on it -- climb onto a separate
-  -- pointer so either case is checked against the owning Individual's flags.
-  local owner = fhNewItemPtr()
-  owner:MoveToRecordItem(ptrTarget)
-  if familyHelper.recordVisibility(owner) == "exclude" then
-    error("citeSource: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
-  end
+  -- ptrTarget may be the record itself or a Fact item on it; the gate checks the owning record.
+  familyHelper.rejectHiddenOwner(ptrTarget, "citeSource")
   local source = resolveSource(sourceNameOrId)
   fields = fields or {}
 

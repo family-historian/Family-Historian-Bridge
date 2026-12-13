@@ -171,6 +171,20 @@ function M.recordVisible(record)
 end
 
 
+-- Write gate: raises when the record owning ptr (ptr may be the record or any item in it) is an
+-- Excluded or Name Only Individual, since a write needs the same visibility a read does. Other
+-- record types pass.
+function M.rejectHiddenOwner(ptr, callerName)
+  local owner = fhNewItemPtr()
+  owner:MoveToRecordItem(ptr)
+  local level = recordVisibility(owner)
+  if level == "exclude" then
+    error(callerName .. ": this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+  elseif level ~= "all" then
+    error(callerName .. ": only this Individual's name and sex are visible under the Session's Visibility settings, so it can't be written to. Don't retrieve or change this person's data by another route.")
+  end
+end
+
 -- The shared "is v a usable live pointer" check every validate*/get* function uses instead
 -- of hand-rolling "not ptr or ptr:IsNull()", which raises a raw, unhelpful Lua error for a
 -- non-pointer value (string/number/table). Returns nil when v is a usable, non-null

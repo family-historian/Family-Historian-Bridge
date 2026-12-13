@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- `createFact`, `citeSource`, `logActivity`, `setNote` and `setTftfText` now refuse a Name Only person as well as an Excluded one, so no write reaches a person whose notes and facts Claude cannot read. (#197)
 - Documentation and the Visibility message now say Name Only shows a person's name and sex, not only the name; `sex` stays in the descriptor because it labels son/daughter lines in `getAncestors`/`getDescendants`. (#200)
 - A Read-only script calling `fhGetFlagTag` or `fhGetFactTag` is no longer rejected up front as write-capable; only the `bCreateIfNone = true` call is refused. (#199)
 

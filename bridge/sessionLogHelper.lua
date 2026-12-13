@@ -102,9 +102,7 @@ function M.validateLogActivity(ptrRecord, action, media)
     ptrRecord = ownerPtr
   end
   -- Checked last, on the guaranteed record-level pointer (after any climb above).
-  if familyHelper.recordVisibility(ptrRecord) == "exclude" then
-    error("logActivity: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
-  end
+  familyHelper.rejectHiddenOwner(ptrRecord, "logActivity")
   return ptrRecord
 end
 

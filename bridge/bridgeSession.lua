@@ -135,7 +135,7 @@ local VISIBILITY_EXPERIMENTAL_MESSAGE =
     "Connector's own helper functions, which hide or shorten the people you've chosen. " ..
     "Family Historian's raw Lua functions are switched off for Claude's scripts.\n\n" ..
     "Exclude hides a person completely. Name Only shows just their name and sex, " ..
-    "and nothing else about them.\n\n" ..
+    "and nothing else about them. Claude can't write to or change either kind of person.\n\n" ..
     "Some questions can't be answered while a setting is restricted. Record counts in " ..
     "the project overview still include hidden people.\n\n" ..
     "While these settings are experimental, treat them as a strong safeguard rather than " ..

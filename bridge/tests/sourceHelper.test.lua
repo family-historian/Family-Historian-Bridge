@@ -1507,4 +1507,17 @@ do
     'an unknown code with no case-insensitive match gets no suggestion')
 end
 
+do
+  local familyHelper = require('familyHelper')
+  local indi = fhCreateItem("INDI")
+  local flgs = fhCreateItem("_FLGS", indi)
+  fhCreateItem("__LIVING", flgs)
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "nameOnly" })
+  local ok, err = pcall(sourceHelper.validateCiteSource, indi, certSourceId)
+  local okFact, errFact = pcall(sourceHelper.validateCiteSource, fhCreateItem("BIRT", indi), certSourceId)
+  familyHelper.setPrivacySettings(nil)
+  check(not ok and contains(err, 'name and sex'), 'validateCiteSource refuses a Name Only Individual')
+  check(not okFact and contains(errFact, 'name and sex'), 'a Fact item on a Name Only Individual is refused too')
+end
+
 t.report()

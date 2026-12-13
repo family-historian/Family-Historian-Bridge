@@ -107,15 +107,6 @@ function M.getTftfText(ptr)
   return { text = toSelfContainedTftf(sText, tblRecLinks), editable = true }
 end
 
--- ptr is a field or item inside a record, never the record itself, so recordVisibility needs the
--- owning record -- climbed onto a separate pointer, since ptr must stay where the caller put it.
-local function rejectExcluded(ptr, callerName)
-  local owner = fhNewItemPtr()
-  owner:MoveToRecordItem(ptr)
-  if familyHelper.recordVisibility(owner) == "exclude" then
-    error(callerName .. ": this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
-  end
-end
 
 -- The validation half of setTftfText, checked up front, untracked, so sandbox.lua's write
 -- tracker never arms for a call rejected here. Re-checks for citations at write time (not
@@ -126,7 +117,7 @@ function M.validateSetTftfText(ptr, text)
   if problem then
     error("setTftfText: ptr must point to the rich-text field to write" .. problem)
   end
-  rejectExcluded(ptr, "setTftfText")
+  familyHelper.rejectHiddenOwner(ptr, "setTftfText")
   if type(text) ~= "string" then
     error("setTftfText: text must be a string in tFTF syntax")
   end
@@ -174,7 +165,7 @@ function M.validateSetNote(ptr, text)
   if problem then
     error("setNote: ptr must point to the record, fact or citation to set the note on" .. problem)
   end
-  rejectExcluded(ptr, "setNote")
+  familyHelper.rejectHiddenOwner(ptr, "setNote")
   if type(text) ~= "string" then
     error("setNote: text must be a string in tFTF syntax")
   end
