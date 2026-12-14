@@ -37,9 +37,10 @@ moment you click Stop.
    - Pick **Read-only** (Claude can only look things up) or **Read-write** (Claude can
      also create, edit, and delete records). This choice holds for the whole Session;
      Stop and Start again to change it.
-   - Set **Minutes:** to how long the Session should stay open with no activity before it
-     auto-Stops (see step 4 below). Defaults to 5; change it before clicking Start, it's
-     locked for the rest of the Session.
+   - In Settings..., set **Idle timeout** ("Stop the session after N minutes of inactivity")
+     to how long the Session should stay open with no activity before it auto-Stops (see
+     step 4 below). Defaults to 15; change it before clicking Start, it's locked for the
+     rest of the Session.
    - Optionally tick **Logging** in the **Debug** frame of Settings... (off by default) to have every `run_lua` script and
      its result written to a plain-text log file for this Session, useful if you need to
      see exactly what Claude ran (see [Troubleshooting](#troubleshooting)).
@@ -63,7 +64,7 @@ moment you click Stop.
 3. If your question is genuinely ambiguous (an unclear place-name spelling, an unspecified
    number of generations), Claude will ask you to clarify rather than guess.
 4. **Click Stop** when you're done to get FH back. If you forget, the Session
-   auto-Stops after the **Minutes:** timeout (15 by default, 5-120) of no activity, and the dialog
+   auto-Stops after the **Idle timeout** (15 minutes by default, 5-120) of no activity, and the dialog
    returns to "Not listening." automatically.
 
 ## What it can do right now
@@ -177,7 +178,7 @@ If you're offline the check fails silently and tries again the next day.
 
 If the AI Connector plugin in Family Historian is older than the server (by major or minor
 version; patch differences are ignored), Claude refuses to use it, because an old plugin may
-not enforce your Visibility settings. `describe_project` still runs and explains why. Download
+not enforce your Privacy settings. `describe_project` still runs and explains why. Download
 the new `.fh_lua` from the [AI Connector page](https://www.family-historian.co.uk/ai-connector),
 install it, and delete any older `AI Connector*.fh_lua` still in the Plugins folder: an old
 and a new copy side by side both load.
@@ -193,8 +194,8 @@ server (the Claude Desktop extension, and any Claude Code copy) to the matching 
 **"No FH Bridge Session is running"**: click Start in the AI Connector dialog. Claude can't
 start a Session itself; there's no way around clicking Start yourself.
 
-**Session ended on its own**: either you clicked Stop, or the **Minutes:** idle timeout
-(15 by default) passed with no question sent. Just click Start again.
+**Session ended on its own**: either you clicked Stop, or the **Idle timeout**
+(15 minutes by default) passed with no question sent. Just click Start again.
 
 **Bridge won't Start / "Failed to bind port 8734"**: something else already has port 8734
 open, most likely an earlier copy of the plugin still running in FH's Plugin Editor. Close
@@ -225,3 +226,6 @@ you're doing wrong.
   This is an accepted trade-off for a single-user local tool, not an oversight.
 - Scripts run in a restricted sandbox. Even a buggy or unexpected script can only read
   FH data, never touch your filesystem, network, or anything outside FH's own read API.
+- **Privacy** in Settings... limits what Claude can see about people flagged Private or
+  Living: **Full access** (the default), **Name and sex only**, or **Hidden completely**. These
+  settings are experimental. See [AI Connector: Settings Dialog](https://www.family-historian.co.uk/help/fh8/aiconnector-settings.html).

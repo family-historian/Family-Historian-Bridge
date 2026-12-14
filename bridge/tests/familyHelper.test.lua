@@ -785,16 +785,16 @@ do
   addFlag(excluded, "__PRIVATE")
 
   local okDetails, errDetails = pcall(familyHelper.getAllDetails, ptrFor(excluded))
-  check(not okDetails and contains(errDetails, "Excluded"), 'getAllDetails on an Excluded Individual raises, naming Excluded')
+  check(not okDetails and contains(errDetails, "hidden completely"), 'getAllDetails on an Excluded Individual raises, naming Hidden completely')
 
   local okFacts, errFacts = pcall(familyHelper.getFactsByTag, ptrFor(excluded), { "NAME" })
-  check(not okFacts and contains(errFacts, "Excluded"), 'getFactsByTag on an Excluded Individual raises, naming Excluded')
+  check(not okFacts and contains(errFacts, "hidden completely"), 'getFactsByTag on an Excluded Individual raises, naming Hidden completely')
 
   -- Starting a walk from an Excluded person would reveal their parentage/children.
   for _, name in ipairs({ "getFamilyGroup", "getAncestors", "getDescendants" }) do
     local okWalk, errWalk = pcall(familyHelper[name], ptrFor(excluded))
-    check(not okWalk and contains(errWalk, "Excluded") and contains(errWalk, name),
-      name .. ' from an Excluded Individual raises, naming Excluded')
+    check(not okWalk and contains(errWalk, "hidden completely") and contains(errWalk, name),
+      name .. ' from an Excluded Individual raises, naming Hidden completely')
   end
 
   -- A non-Individual record (e.g. a FAM) has no Record Flags of its own -- always "all".
@@ -827,10 +827,10 @@ do
   local nameChild = excluded.children[1]
 
   local okDetails, errDetails = pcall(familyHelper.getAllDetails, ptrFor(nameChild))
-  check(not okDetails and contains(errDetails, "Excluded"), 'getAllDetails on a field under an Excluded Individual raises, naming Excluded')
+  check(not okDetails and contains(errDetails, "hidden completely"), 'getAllDetails on a field under an Excluded Individual raises, naming Hidden completely')
 
   local okFacts, errFacts = pcall(familyHelper.getFactsByTag, ptrFor(nameChild), { "NAME" })
-  check(not okFacts and contains(errFacts, "Excluded"), 'getFactsByTag on a field under an Excluded Individual raises, naming Excluded')
+  check(not okFacts and contains(errFacts, "hidden completely"), 'getFactsByTag on a field under an Excluded Individual raises, naming Hidden completely')
 
   local visible = newIndi("Visible Child Plugin", "Male")
   local visibleDetails = familyHelper.getAllDetails(ptrFor(visible.children[1]))
@@ -871,7 +871,7 @@ do
   addFlag(both, "__LIVING")
 
   local ok, err = pcall(familyHelper.getAllDetails, ptrFor(both))
-  check(not ok and contains(err, "Excluded"), 'Exclude (from __LIVING here) outranks Name Only (from __PRIVATE) when both flags are set')
+  check(not ok and contains(err, "hidden completely"), 'Exclude (from __LIVING here) outranks Name Only (from __PRIVATE) when both flags are set')
 
   familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
 end
@@ -1799,7 +1799,7 @@ do
   familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "exclude" })
   addFlag(person, "__LIVING")
   local okExcluded, errExcluded = pcall(familyHelper.findFact, ptrFor(person), "CENS", { year = 1911 })
-  check(not okExcluded and contains(errExcluded, "Excluded"), 'findFact on an Excluded Individual raises, naming Excluded')
+  check(not okExcluded and contains(errExcluded, "hidden completely"), 'findFact on an Excluded Individual raises, naming Hidden completely')
 
   familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "nameOnly" })
   local okNameOnly, errNameOnly = pcall(familyHelper.findFact, ptrFor(person), "CENS", { year = 1911 })

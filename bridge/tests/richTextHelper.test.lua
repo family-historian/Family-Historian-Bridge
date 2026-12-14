@@ -441,19 +441,19 @@ familyHelper.setPrivacySettings({ privateVisibility = 'exclude', livingVisibilit
 local setTextCallCountBeforeExcluded = #setTextCalls
 local okExcludedWrite, errExcludedWrite = pcall(richTextHelper.setTftfText, fieldOnExcluded, 'replacement text')
 check(okExcludedWrite == false, 'setTftfText raises when the field\'s owning Individual is Excluded')
-check(contains(errExcludedWrite, 'Excluded'), 'the error names the Excluded reason')
+check(contains(errExcludedWrite, 'hidden completely'), 'the error names the Hidden completely reason')
 check(#setTextCalls == setTextCallCountBeforeExcluded, 'a rejected setTftfText call never calls SetText')
 
 local okValidateExcluded = pcall(richTextHelper.validateSetTftfText, fieldOnExcluded, 'some text')
 check(okValidateExcluded == false, 'validateSetTftfText rejects the same Excluded field, same as setTftfText')
 
 local okReadExcluded, errReadExcluded = pcall(richTextHelper.getTftfText, fieldOnExcluded)
-check(okReadExcluded == false and contains(errReadExcluded, 'Visibility'),
+check(okReadExcluded == false and contains(errReadExcluded, 'Privacy settings'),
   'getTftfText refuses a field whose owning Individual is Excluded')
 
 familyHelper.setPrivacySettings({ privateVisibility = 'nameOnly', livingVisibility = 'all' })
 local okReadNameOnly, errReadNameOnly = pcall(richTextHelper.getTftfText, fieldOnExcluded)
-check(okReadNameOnly == false and contains(errReadNameOnly, 'Visibility'),
+check(okReadNameOnly == false and contains(errReadNameOnly, 'Privacy settings'),
   'getTftfText refuses a Name Only owner too: only the name is visible, not notes')
 
 familyHelper.setPrivacySettings(nil)
@@ -539,7 +539,7 @@ do
   excludedFact.owner = { name = 'INDI', children = { { tag = '_FLGS', children = { { tag = '__PRIVATE', children = {} } } } } }
   familyHelper.setPrivacySettings({ privateVisibility = 'exclude', livingVisibility = 'all' })
   local okExcludedNote, errExcludedNote = pcall(richTextHelper.setNote, excludedFact, 'text')
-  check(okExcludedNote == false and contains(errExcludedNote, 'Excluded'), 'setNote raises when the owning Individual is Excluded')
+  check(okExcludedNote == false and contains(errExcludedNote, 'hidden completely'), 'setNote raises when the owning Individual is Excluded')
   familyHelper.setPrivacySettings(nil)
 end
 

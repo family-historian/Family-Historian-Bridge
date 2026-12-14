@@ -252,7 +252,7 @@ export async function checkBridgeVersion(
         block: null,
         note: newerPlugin
           ? `WARNING: ${newerPluginMessage(outcome.bridgeVersion, serverVersion, serverPath)}`
-          : `Note: could not compare the Bridge plugin's version (${outcome.bridgeVersion}) with the server's (${serverVersion}, running from ${serverPath}) — continuing anyway. If the plugin is older than the server it may not enforce Visibility settings; install the AI Connector.fh_lua that matches the server.`,
+          : `Note: could not compare the Bridge plugin's version (${outcome.bridgeVersion}) with the server's (${serverVersion}, running from ${serverPath}) — continuing anyway. If the plugin is older than the server it may not enforce Privacy settings; install the AI Connector.fh_lua that matches the server.`,
         bridgeState,
         handshake,
       };
@@ -283,7 +283,7 @@ export function outdatedPluginMessage(
   const which = bridgeVersion
     ? `The Bridge plugin (v${bridgeVersion}) is older than the server (v${serverVersion}, running from ${serverPath})`
     : `The Bridge plugin is too old to report its version, so it is older than the server (v${serverVersion}, running from ${serverPath})`;
-  return `${which}. An old plugin may not enforce Visibility settings or other protections, so requests are refused. Tell the user to download the new AI Connector.fh_lua from https://www.family-historian.co.uk/ai-connector, install it, and delete any older "AI Connector*.fh_lua" still in the Family Historian Plugins folder (an old and a new copy side by side both load).`;
+  return `${which}. An old plugin may not enforce Privacy settings or other protections, so requests are refused. Tell the user to download the new AI Connector.fh_lua from https://www.family-historian.co.uk/ai-connector, install it, and delete any older "AI Connector*.fh_lua" still in the Family Historian Plugins folder (an old and a new copy side by side both load).`;
 }
 
 /** The refusal/warning text for a Bridge plugin newer than the server at major.minor. */

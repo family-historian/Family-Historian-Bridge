@@ -934,12 +934,12 @@ do
 
   local okExcluded, errExcluded = pcall(sourceHelper.validateCiteSource, excludedIndi, certSourceId)
   check(not okExcluded, 'validateCiteSource raises for an Excluded Individual\'s own record')
-  check(contains(errExcluded, 'Excluded'), 'the error names the Excluded reason')
+  check(contains(errExcluded, 'hidden completely'), 'the error names the Hidden completely reason')
 
   local factItem = fhCreateItem("BIRT", excludedIndi)
   local okFact, errFact = pcall(sourceHelper.validateCiteSource, factItem, certSourceId)
   check(not okFact, 'a Fact item on the same Excluded Individual is also blocked -- climbs to the owning record (issue #141)')
-  check(contains(errFact, 'Excluded'), 'the climbed-Fact-item error also names the Excluded reason')
+  check(contains(errFact, 'hidden completely'), 'the climbed-Fact-item error also names the Hidden completely reason')
 
   familyHelper.setPrivacySettings(nil)
 end

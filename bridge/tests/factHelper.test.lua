@@ -235,7 +235,7 @@ do
   local ok, err = pcall(factHelper.validateCreateFact, indi, "BIRT")
   familyHelper.setPrivacySettings(nil)
   check(not ok, 'validateCreateFact raises for an Excluded Individual')
-  check(contains(err, 'Excluded'), 'the error names the Excluded reason')
+  check(contains(err, 'hidden completely'), 'the error names the Hidden completely reason')
 end
 
 do

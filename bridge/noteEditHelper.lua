@@ -33,9 +33,9 @@ local function rejectExcluded(ptr, callerName)
   owner:MoveToRecordItem(ptr)
   local level = familyHelper.recordVisibility(owner)
   if level == "exclude" then
-    error(callerName .. ": this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+    error(callerName .. ": this Individual is hidden completely by the Session's Privacy settings. Don't retrieve this person's data by another route.")
   elseif level ~= "all" then
-    error(callerName .. ": only this Individual's name and sex are visible under the Session's Visibility settings, not their notes. Don't retrieve this person's data by another route.")
+    error(callerName .. ": only this Individual's name and sex are visible under the Session's Privacy settings, not their notes. Don't retrieve this person's data by another route.")
   end
 end
 
@@ -43,7 +43,7 @@ end
 -- reading the raw text would expose them: either way the note is refused.
 local function rejectPrivateSpans(snap, callerName)
   if familyHelper.getPrivacySettings().privateVisibility ~= "all" and snap.raw:find("[[", 1, true) then
-    error(callerName .. ": this note contains [[private]] text and Private visibility is restricted for this Session, so it cannot be read or edited here.")
+    error(callerName .. ": this note contains [[private]] text and this Session's Privacy settings restrict people flagged Private, so it cannot be read or edited here.")
   end
 end
 
@@ -241,7 +241,7 @@ local function toStorage(editText, snap)
         local ok, resolved = pcall(familyHelper.resolvePointer, id)
         if not ok then error("editNote: <rec=" .. id .. ",...>: " .. tostring(resolved), 0) end
         if familyHelper.recordVisibility(resolved) ~= "all" then
-          error("editNote: <rec=" .. id .. ",...>: that person is hidden by the Session's Visibility settings, so it cannot be linked from here.", 0)
+          error("editNote: <rec=" .. id .. ",...>: that person is hidden by the Session's Privacy settings, so it cannot be linked from here.", 0)
         end
         target = resolved
         addedLinks[#addedLinks + 1] = id

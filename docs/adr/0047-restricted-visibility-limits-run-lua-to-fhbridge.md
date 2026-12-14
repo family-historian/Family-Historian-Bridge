@@ -37,3 +37,7 @@ Decisions:
 
 Cost, accepted: a restricted Session answers only what the helpers cover. The Settings
 dialog still labels the levels Experimental.
+
+Amended (issue #206): ADR 0038's auto-forced Debug logging while restricted is dropped. It was
+the fallback record for raw reads ADR 0038 left open; decision 1 closes them, so logging is
+the user's choice again. The levels are now called Privacy settings in UI and agent text.

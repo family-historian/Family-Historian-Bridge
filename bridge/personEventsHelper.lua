@@ -307,7 +307,7 @@ function M.getPersonEvents(ptrIndividual, opts)
 
   local level = familyHelper.recordVisibility(ptrIndividual)
   if level == "exclude" then
-    error("getPersonEvents: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+    error("getPersonEvents: this Individual is hidden completely by the Session's Privacy settings. Don't retrieve this person's data by another route.")
   elseif level == "nameOnly" then
     scope.subjectNameOnly = true
     return { entries = {}, scope = scope }
@@ -373,7 +373,7 @@ function M.getFactByLocator(locator)
   end
   for _, principal in ipairs(principalsOf(owner)) do
     if familyHelper.recordVisibility(principal) ~= "all" then
-      error("getFactByLocator: this fact's details are hidden by the Session's Visibility settings. Don't retrieve them by another route.")
+      error("getFactByLocator: this fact's details are hidden by the Session's Privacy settings. Don't retrieve them by another route.")
     end
   end
 
@@ -400,7 +400,7 @@ function M.getFactByLocator(locator)
   end
   local witness = fhGetValueAsLink(link)
   if witness and witness:IsNotNull() and familyHelper.recordVisibility(witness) ~= "all" then
-    error("getFactByLocator: this witness is hidden by the Session's Visibility settings. Don't retrieve their details by another route.")
+    error("getFactByLocator: this witness is hidden by the Session's Privacy settings. Don't retrieve their details by another route.")
   end
   return fact, link
 end

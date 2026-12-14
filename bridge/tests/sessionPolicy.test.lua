@@ -62,6 +62,37 @@ check(sessionPolicy.changesAppliedMarker(1) == '1 change applied this Session - 
 check(sessionPolicy.changesAppliedMarker(3) == '3 changes applied this Session - not saved to the project',
   'plural wording for several committed calls')
 
+-- Privacy levels (Settings dialog dropdowns)
+
+local levels = sessionPolicy.PRIVACY_LEVELS
+check(#levels == 3, 'three Privacy levels')
+check(levels[1].value == 'all' and levels[1].label == 'Full access', 'first option is Full access (all)')
+check(levels[2].value == 'nameOnly' and levels[2].label == 'Name and sex only', 'second option is Name and sex only (nameOnly)')
+check(levels[3].value == 'exclude' and levels[3].label == 'Hidden completely', 'third option is Hidden completely (exclude)')
+
+check(sessionPolicy.privacyLevelIndex('all') == 1, 'all is dropdown position 1')
+check(sessionPolicy.privacyLevelIndex('nameOnly') == 2, 'nameOnly is dropdown position 2')
+check(sessionPolicy.privacyLevelIndex('exclude') == 3, 'exclude is dropdown position 3')
+check(sessionPolicy.privacyLevelIndex(nil) == 1, 'a missing value shows Full access')
+check(sessionPolicy.privacyLevelIndex('bogus') == 1, 'an unknown value shows Full access')
+
+check(sessionPolicy.privacyLevelValue('1') == 'all', 'dropdown VALUE "1" reads as all')
+check(sessionPolicy.privacyLevelValue('2') == 'nameOnly', 'dropdown VALUE "2" reads as nameOnly')
+check(sessionPolicy.privacyLevelValue('3') == 'exclude', 'dropdown VALUE "3" reads as exclude')
+check(sessionPolicy.privacyLevelValue('0') == 'all', 'no selection (VALUE "0") reads as all')
+check(sessionPolicy.privacyLevelValue(nil) == 'all', 'a missing VALUE reads as all')
+
+check(sessionPolicy.privacyLevelDescription('all') ==
+  'The assistant can see everything about these people, and change them in a Read-write session.',
+  'Full access description')
+check(sessionPolicy.privacyLevelDescription('nameOnly') ==
+  "The assistant sees only their name and sex, and can't change them.",
+  'Name and sex only description')
+check(sessionPolicy.privacyLevelDescription('exclude') ==
+  "The assistant can't see these people at all, or change them.",
+  'Hidden completely description')
+check(sessionPolicy.privacyLevelDescription('bogus') == sessionPolicy.privacyLevelDescription('all'),
+  'an unknown value describes Full access, matching what the dropdown shows')
 
 if failures > 0 then
   print(string.format('\n%d assertion(s) failed', failures))

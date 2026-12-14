@@ -132,20 +132,20 @@ implements.
   `father` and `mother` criteria; each is `match`, `unknown` (no data) or `conflict`, and only a
   conflict eliminates. Place and dates scan every fact on the person and on Families they are a
   spouse in; matches return `matchedFacts`. Name matching is shared with `findByNames`
-  (`nameMatch.lua`). People below `all` Visibility are skipped when any non-name criterion is
+  (`nameMatch.lua`). People below `all` (Full access) are skipped when any non-name criterion is
   given; `options.requireMatch` drops people whose every criterion is `unknown`. Contract: the module header and the corpus entry.
 - `textSearchHelper.lua`: `fhBridge.findText(query, options)`, read-only and wired into both access
   modes. Free-text search of note text (inline and shared Note records), Research Notes, citation
   transcriptions and source titles; one literal case-insensitive phrase per query, a list of queries
-  answered in one walk, paged like `findByNames`. Hits on records hidden by Visibility are skipped and
+  answered in one walk, paged like `findByNames`. Hits on records hidden by the Privacy settings are skipped and
   not counted. Contract: the module header and the corpus entry.
 - `personEventsHelper.lua`: `fhBridge.getPersonEvents(ptrIndividual, opts)`, read-only and wired
   into both access modes. Wraps `fhIndGetFactList` and returns one chronological list of the
   person's own, family, witnessed (and, with `opts.timeline`, close relatives') facts, each as
   a plain descriptor with its owner, a `locator` (resolved by `fhBridge.getFactByLocator`),
   principals, notes, citations (with citation-specific template fields) and media, returned as
-  `{ entries, scope }` where `scope` echoes the options and counts of hidden entries. Visibility is
-  applied per entry; the full contract is in the module header and the corpus entry
+  `{ entries, scope }` where `scope` echoes the options and counts of hidden entries. Privacy settings
+  are applied per entry; the full contract is in the module header and the corpus entry
   `fhbridge-getpersonevents`.
 - `witnessRoleHelper.lua`: `fhBridge.getDefinedRoles`/`getUsedRoles` (read-only, both access modes) and
   `fhBridge.addWitnessChecked` (read-write only), wrapping `fhGetFactTypeInfo` and `fhu.addWitness`.
@@ -237,7 +237,7 @@ implements.
   `watchdog.pcallWithBudget` budgets (a tenth of the instruction limit per module, a fifth
   per call), to report what it exports. `bridgeSession.lua` asks
   `userModules.foldersFromFH()` for both folders on each call, and adds the Session's real
-  Visibility settings: modules compile against the script's env, so a restricted Session's
+  Privacy settings: modules compile against the script's env, so a restricted Session's
   env restriction (ADR 0047) covers them, and describe_project's unfiltered listing then
   lists them by name only. Module text gets runScript's unrecognized-`fh*` and leading-dot
   pre-scans, not the write-name one. See
@@ -299,8 +299,15 @@ It's tested manually, inside FH:
    full-width "Mode" frame holding the Read-only/Read-write selector (Read-only selected by
    default on a machine with no prior settings file, issue #80, see step 3a below for the
    persisted case), and a Start/Stop/Settings.../Exit button row pinned to the bottom edge.
-   Click Settings... and confirm the popup opens with an "Idle timeout" frame first (a
-   "Minutes:" spin-box, spinnable between 5 and 120, issue #34) above the Visibility frame.
+   Click Settings... and confirm the popup opens with an "Idle timeout" frame first ("Stop the session
+   after [N] minutes of inactivity", spinnable between 5 and 120, issue #34) above the "Privacy: what the AI assistant can see" frame.
+   In that frame, confirm each dropdown lists Full access / Name and sex only / Hidden
+   completely, the line under it changes as you pick each option, and the Experimental line
+   starts with a warning sign (not garbled characters: UTF8MODE is on), with dialogs in FH's
+   Property Box font. Confirm "More about
+   privacy settings" and the Help button both open the AI Connector Settings help page in
+   the browser. Set a level below Full access with Logging unticked, Start, and confirm no
+   session log is written and Logging is still unticked after Stop (issue #206).
    Confirm the selector and the spin-box are both clickable/editable, close the popup (OK),
    then click Start. Confirm the selector and Settings... button both grey out (inactive)
    once the Session is running, the status label shows the chosen mode, e.g. "Listening on

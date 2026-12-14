@@ -175,7 +175,7 @@ function M.isRestricted(privacySettings)
     and (privacySettings.privateVisibility ~= "all" or privacySettings.livingVisibility ~= "all")
 end
 
-local VISIBILITY_BLOCK_REASON = ' is unavailable while this Session\'s Private/Living Visibility is ' ..
+local VISIBILITY_BLOCK_REASON = ' is unavailable while this Session\'s Privacy settings are ' ..
   'restricted: only fhBridge.* helpers can read or change records. Don\'t retrieve hidden ' ..
   'people\'s data by another route.'
 

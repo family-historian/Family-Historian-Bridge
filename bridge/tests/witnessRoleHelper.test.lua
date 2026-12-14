@@ -370,9 +370,9 @@ do
   addFlag(s.bob, "__PRIVATE")
   familyHelper.setPrivacySettings({ privateVisibility = "exclude", livingVisibility = "all" })
   ok, err = pcall(witnessRoleHelper.addWitnessChecked, s.occuPtr, s.bobPtr, "Employer")
-  check(not ok and contains(err, "Visibility"), "an Excluded witness is refused")
+  check(not ok and contains(err, "Privacy settings"), "an Excluded witness is refused")
   ok, err = pcall(witnessRoleHelper.addWitnessChecked, ptrAt(s.bob, addFact(s.bob, "OCCU", "Occupation")), ptrFor(s.anna), "Employer")
-  check(not ok and contains(err, "Visibility"), "a fact of an Excluded owner is refused")
+  check(not ok and contains(err, "Privacy settings"), "a fact of an Excluded owner is refused")
   familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
 end
 

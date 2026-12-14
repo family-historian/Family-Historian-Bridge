@@ -1116,7 +1116,7 @@ do
   local function blockedByVisibility(fn)
     if type(fn) ~= 'function' then return false end
     local ok, err = pcall(fn)
-    return not ok and tostring(err):find('Visibility', 1, true) ~= nil
+    return not ok and tostring(err):find('Privacy settings', 1, true) ~= nil
   end
 
   for _, mode in ipairs({ 'read-only', 'read-write' }) do
@@ -1136,7 +1136,7 @@ do
         check(blockedByVisibility(env[name]), label .. ': raw write ' .. name .. ' raises a Visibility error')
       end
       local okFhu, errFhu = pcall(function() return env.fhu.allItems end)
-      check(not okFhu and tostring(errFhu):find('Visibility', 1, true) ~= nil,
+      check(not okFhu and tostring(errFhu):find('Privacy settings', 1, true) ~= nil,
         label .. ': any fhu member raises a Visibility error')
 
       for _, name in ipairs({ 'fhNewItemPtr', 'fhNewDate', 'fhNewRichText', 'fhGetContextInfo',

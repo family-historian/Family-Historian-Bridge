@@ -151,7 +151,7 @@ local function checkedLinkArguments(callerName, ptrTarget, mediaId)
     error(callerName .. ": ptrTarget must be, or sit inside, an Individual, Family or Source record", 0)
   end
   if not familyHelper.recordVisible(owner) then
-    error(callerName .. ": that record is hidden by the Session's Visibility settings.", 0)
+    error(callerName .. ": that record is hidden by the Session's Privacy settings.", 0)
   end
   local linkedTo, hidden = linksTo(media)
   if hidden > 0 and #linkedTo == 0 then error(callerName .. ": no media record " .. mediaId, 0) end

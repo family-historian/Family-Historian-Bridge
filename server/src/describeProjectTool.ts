@@ -90,8 +90,8 @@ Returns JSON shaped as:
     "versionStatus": "<\\"match\\" | \\"warn\\" | \\"block\\" | \\"unsupported\\" | \\"unparseable\\">",
     "accessMode": "<\\"read-only\\" | \\"read-write\\", the current Bridge Session's real Access mode, or null if the Bridge predates this field>",
     "privacySettings": {
-      "private": "<\\"exclude\\" | \\"nameOnly\\" | \\"all\\", the current Visibility level for the Private Record Flag, or null if the Bridge predates this field>",
-      "living": "<\\"exclude\\" | \\"nameOnly\\" | \\"all\\", the current Visibility level for the Living Record Flag, or null if the Bridge predates this field>"
+      "private": "<\\"exclude\\" | \\"nameOnly\\" | \\"all\\", the current Privacy level for the Private Record Flag, or null if the Bridge predates this field>",
+      "living": "<\\"exclude\\" | \\"nameOnly\\" | \\"all\\", the current Privacy level for the Living Record Flag, or null if the Bridge predates this field>"
     } | null
   }
 }
@@ -117,7 +117,7 @@ project modules.
 bridgeState describes the running Bridge plugin itself, not the FH project — accessMode is
 the Session's real read-only/read-write toggle, distinct from the Read-only sandbox this
 tool's own fixed script always executes under regardless of that toggle. privacySettings
-reports the Session's current Visibility levels for the Private/Living Record Flags — a level other than "all" means fhBridge.* helpers filter or redact matching
+reports the Session's current Privacy levels for the Private/Living Record Flags — a level other than "all" means fhBridge.* helpers filter or redact matching
 Individuals; this section's own flagCensus/dataQuality counts above are never filtered.`;
 
 // Fixed, built-in script (not Claude-authored — see CONTEXT.md "describe_project"). Runs

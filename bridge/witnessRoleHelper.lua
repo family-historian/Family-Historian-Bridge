@@ -218,7 +218,7 @@ local function resolveWitness(witness)
       (problem or ""))
   end
   if familyHelper.recordVisibility(ptr) ~= "all" then
-    error("addWitnessChecked: this witness is hidden by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+    error("addWitnessChecked: this witness is hidden by the Session's Privacy settings. Don't retrieve this person's data by another route.")
   end
   return ptr, nil
 end
@@ -244,7 +244,7 @@ function M.validateAddWitnessChecked(ptrFact, witness, role, options)
     error("addWitnessChecked: ptrFact must point to a Fact on an INDI or FAM record")
   end
   if not principalsVisible(owner) then
-    error("addWitnessChecked: this fact's owner is hidden by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+    error("addWitnessChecked: this fact's owner is hidden by the Session's Privacy settings. Don't retrieve this person's data by another route.")
   end
   if type(role) ~= "string" or role:match("^%s*$") then
     error("addWitnessChecked: role must be a non-blank string")

@@ -12,15 +12,21 @@
   write API (`fhSetLabelledText`, `fhSetValueAs*`, `fhCreateItem`, `fhDeleteItem`,
   `fhMoveItemAfter/Before`, `fhSrcEnableAutoTitle`, unguarded `fhGetFactTag/fhGetFlagTag`).
   Avoid "Permission level" / bare "mode".
-- **Visibility settings** (issue #141): two independent levels, one for the Private Record
+- **Privacy settings** (issue #141; renamed from "Visibility settings" in #206 — ADRs and
+  stored keys `privateVisibility`/`livingVisibility` keep the old name): two independent
+  **Privacy levels**, the **Private level** and the **Living level**, one per Record Flag,
+  each Full access (`"all"`) / Name and sex only (`"nameOnly"`) / Hidden completely
+  (`"exclude"`). "Restricted" = either level below Full access. Avoid "Visibility" in new
+  UI/docs. Was: two independent levels, one for the Private Record
   Flag and one for the Living Record Flag, each `"exclude"`/`"nameOnly"`/`"all"`, set once
   at Start in the same Settings popup as Debug logging (`bridgeSession.lua`'s
   `currentPrivacySettings()`, persisted via `sessionSettings.lua`). Filters every
   `fhBridge.*` helper (most-restrictive flag wins per record). While either level is
   restricted, `sandbox.build` blocks every raw `fh*` read/write and all of `fhu` (raise a
-  Visibility error), keeping only pointer construction and FH-definition lookups
+  Privacy settings error), keeping only pointer construction and FH-definition lookups
   (`RESTRICTED_FH_GLOBAL_NAMES`) — ADR 0047, superseding ADR 0038 and its
-  `bulkEnumerationViolation` pre-scan. A restricted level auto-forces Debug logging on.
+  `bulkEnumerationViolation` pre-scan. Debug logging stays the user's own choice while
+  restricted (the auto-force from #141 was dropped in #206: ADR 0047 enforces the restriction).
   `describe_project`/`install_fh_plugin`'s fixed internal scripts are exempt from all of
   this (`request.forceReadOnly`) — reviewed source, not user-supplied `run_lua` text.
 - **Sandbox**: `bridge/sandbox.lua`'s allowlisted `_ENV` — see `mem:conventions` for the

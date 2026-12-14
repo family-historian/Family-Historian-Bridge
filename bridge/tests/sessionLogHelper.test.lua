@@ -844,7 +844,7 @@ do
 
   local okExcluded, errExcluded = pcall(sessionLogHelper.validateLogActivity, excludedIndi, "created")
   check(not okExcluded, 'validateLogActivity raises for an Excluded Individual')
-  check(contains(errExcluded, 'Excluded'), 'the error names the Excluded reason')
+  check(contains(errExcluded, 'hidden completely'), 'the error names the Hidden completely reason')
 
   -- A Fact/sub-item on the Excluded Individual must climb to the owning record first
   -- (fhHasParentItem/MoveToRecordItem), and only then hit the Excluded check.
@@ -855,7 +855,7 @@ do
   birtPtr.index = 1
   local okFact, errFact = pcall(sessionLogHelper.validateLogActivity, birtPtr, "fact added Birth")
   check(not okFact, 'a Fact item climbed onto an Excluded Individual is also blocked, not just the record pointer itself')
-  check(contains(errFact, 'Excluded'), 'the climbed-Fact-item error also names the Excluded reason')
+  check(contains(errFact, 'hidden completely'), 'the climbed-Fact-item error also names the Hidden completely reason')
 
   familyHelper.setPrivacySettings(nil)
 end

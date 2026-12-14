@@ -66,10 +66,10 @@ local function rejectHiddenRead(ptr, sText, callerName)
   local owner = fhNewItemPtr()
   owner:MoveToRecordItem(ptr)
   if familyHelper.recordVisibility(owner) ~= "all" then
-    error(callerName .. ": this Individual is hidden by the Session's Visibility settings (only their name is shown, if anything). Don't retrieve this person's data by another route.")
+    error(callerName .. ": this Individual is hidden by the Session's Privacy settings (only their name is shown, if anything). Don't retrieve this person's data by another route.")
   end
   if familyHelper.getPrivacySettings().privateVisibility ~= "all" and sText:find("[[", 1, true) then
-    error(callerName .. ": this field contains [[private]] text and Private visibility is restricted for this Session, so it cannot be read here.")
+    error(callerName .. ": this field contains [[private]] text and this Session's Privacy settings restrict people flagged Private, so it cannot be read here.")
   end
 end
 

@@ -342,7 +342,7 @@ factListResult = listOf(birth, godparent)
 addFlag(anne, "__LIVING")
 setVisibility("all", "exclude")
 local okEx, errEx = pcall(personEventsHelper.getPersonEvents, ptrFor(anne))
-check(not okEx and contains(errEx, "Excluded"), 'an Excluded subject raises, naming Excluded')
+check(not okEx and contains(errEx, "hidden completely"), 'an Excluded subject raises, naming Hidden completely')
 
 setVisibility("all", "nameOnly")
 check(#personEventsHelper.getPersonEvents(ptrFor(anne)).entries == 0, 'a Name Only subject has no events, as getFactsByTag')

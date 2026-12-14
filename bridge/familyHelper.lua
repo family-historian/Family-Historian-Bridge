@@ -179,9 +179,9 @@ function M.rejectHiddenOwner(ptr, callerName)
   owner:MoveToRecordItem(ptr)
   local level = recordVisibility(owner)
   if level == "exclude" then
-    error(callerName .. ": this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+    error(callerName .. ": this Individual is hidden completely by the Session's Privacy settings. Don't retrieve this person's data by another route.")
   elseif level ~= "all" then
-    error(callerName .. ": only this Individual's name and sex are visible under the Session's Visibility settings, so it can't be written to. Don't retrieve or change this person's data by another route.")
+    error(callerName .. ": only this Individual's name and sex are visible under the Session's Privacy settings, so it can't be written to. Don't retrieve or change this person's data by another route.")
   end
 end
 
@@ -270,8 +270,8 @@ local function resolveDate(value, callerName)
 end
 M.resolveDate = resolveDate
 
--- Carried on every redacted placeholder: tells the agent not to route around the user's Visibility setting.
-local REDACTED_NOTE = "Excluded by the user's Visibility setting. Do not retrieve this person's data by another route."
+-- Carried on every redacted placeholder: tells the agent not to route around the user's Privacy settings.
+local REDACTED_NOTE = "Hidden completely by the user's Privacy settings. Do not retrieve this person's data by another route."
 
 -- Individual summary every getFamilyGroup/getAncestors/getDescendants/findByNames entry
 -- carries instead of a live pointer.
@@ -381,7 +381,7 @@ function M.getFamilyGroup(indiPtr, type)
     error("getFamilyGroup: indiPtr must point to an Individual record (got a '" .. tostring(fhGetTag(indiPtr)) .. "' record)")
   end
   if recordVisibility(indiPtr) == "exclude" then
-    error("getFamilyGroup: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+    error("getFamilyGroup: this Individual is hidden completely by the Session's Privacy settings. Don't retrieve this person's data by another route.")
   end
 
   local selfId = fhGetRecordId(indiPtr)
@@ -464,7 +464,7 @@ function M.getAncestors(indiPtr, maxGenerations, dnaLine)
     error("getAncestors: indiPtr must point to an Individual record (got a '" .. tostring(fhGetTag(indiPtr)) .. "' record)")
   end
   if recordVisibility(indiPtr) == "exclude" then
-    error("getAncestors: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+    error("getAncestors: this Individual is hidden completely by the Session's Privacy settings. Don't retrieve this person's data by another route.")
   end
   local dnaBuiltin = nil
   if dnaLine ~= nil then
@@ -541,7 +541,7 @@ function M.getDescendants(indiPtr, maxGenerations, dnaLine)
     error("getDescendants: indiPtr must point to an Individual record (got a '" .. tostring(fhGetTag(indiPtr)) .. "' record)")
   end
   if recordVisibility(indiPtr) == "exclude" then
-    error("getDescendants: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+    error("getDescendants: this Individual is hidden completely by the Session's Privacy settings. Don't retrieve this person's data by another route.")
   end
   local dnaBuiltin = nil
   if dnaLine ~= nil then
@@ -681,7 +681,7 @@ function M.getAllDetails(ptr)
 
   local level = recordVisibility(ptr)
   if level == "exclude" then
-    error("getAllDetails: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+    error("getAllDetails: this Individual is hidden completely by the Session's Privacy settings. Don't retrieve this person's data by another route.")
   elseif level == "nameOnly" then
     return { tag = fhGetTag(ptr), id = fhGetRecordId(ptr), qualifiedId = fhGetQualifiedRecordId(ptr), text = fhGetDisplayText(ptr) }
   end
@@ -784,7 +784,7 @@ function M.findFact(ptrRecord, tag, match)
 
   local level = recordVisibility(ptrRecord)
   if level == "exclude" then
-    error("findFact: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+    error("findFact: this Individual is hidden completely by the Session's Privacy settings. Don't retrieve this person's data by another route.")
   end
 
   local matches = {}
@@ -823,7 +823,7 @@ function M.getFactsByTag(ptr, tags)
 
   local level = recordVisibility(ptr)
   if level == "exclude" then
-    error("getFactsByTag: this Individual is Excluded by the Session's Visibility settings. Don't retrieve this person's data by another route.")
+    error("getFactsByTag: this Individual is hidden completely by the Session's Privacy settings. Don't retrieve this person's data by another route.")
   elseif level == "nameOnly" then
     -- Empty by design: the name is on getAllDetails; NAME facts carry more than the display name.
     return {}

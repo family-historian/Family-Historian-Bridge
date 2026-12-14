@@ -56,4 +56,36 @@ function M.changesAppliedMarker(commitCount)
   return commitCount .. " " .. noun .. " applied this Session - not saved to the project"
 end
 
+-- Privacy levels for the Settings dialog's Private/Living dropdowns, least restrictive
+-- first: position i is the dropdown's 1-based iup.list VALUE. `value` is what
+-- sessionSettings stores and familyHelper enforces.
+M.PRIVACY_LEVELS = {
+  { value = "all", label = "Full access",
+    description = "The assistant can see everything about these people, and change them in a Read-write session." },
+  { value = "nameOnly", label = "Name and sex only",
+    description = "The assistant sees only their name and sex, and can't change them." },
+  { value = "exclude", label = "Hidden completely",
+    description = "The assistant can't see these people at all, or change them." },
+}
+
+-- Dropdown position for a stored Privacy level value; anything unrecognised shows Full access.
+function M.privacyLevelIndex(value)
+  for i, level in ipairs(M.PRIVACY_LEVELS) do
+    if level.value == value then return i end
+  end
+  return 1
+end
+
+-- Stored Privacy level value for a dropdown VALUE (string or number); "0"/nil (nothing
+-- selected) or out of range reads as "all".
+function M.privacyLevelValue(listValue)
+  local level = M.PRIVACY_LEVELS[tonumber(listValue)]
+  return level and level.value or "all"
+end
+
+-- On-screen line under a Privacy level dropdown, for a stored value.
+function M.privacyLevelDescription(value)
+  return M.PRIVACY_LEVELS[M.privacyLevelIndex(value)].description
+end
+
 return M

@@ -546,7 +546,7 @@ do
   local viaFhu = runScript.run("for p in fhu.records('INDI') do end", 'read-only', restricted)
   check(contains(viaFhu, 'fhu.records is unavailable'), 'fhu under restricted Visibility fails with the Visibility error')
 
-  check(not contains(runScript.run("ptr:MoveToFirstRecord('INDI')", 'read-only', restricted), 'Visibility'),
+  check(not contains(runScript.run("ptr:MoveToFirstRecord('INDI')", 'read-only', restricted), 'Privacy settings'),
     'naming MoveToFirstRecord is not rejected: pointer navigation alone reads nothing')
 
   -- No fhBeginsWithVowel stub in this file, so it fails as a nil call -- but not as blocked.

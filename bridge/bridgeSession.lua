@@ -42,7 +42,10 @@
 
 local socket = require("socket")
 require("iuplua")
-iup.SetGlobal("CUSTOMQUITMESSAGE", "YES") -- avoids known FH/IUP interaction issue on quit
+-- FH's own IUP setup: CUSTOMQUITMESSAGE (avoids a known FH/IUP issue on quit), the
+-- Property Box font, and UTF8MODE -- without it IUP reads label text as ANSI on Windows,
+-- garbling non-ASCII (the Settings dialog's warning sign, accented names in status text).
+require("fhUtils").setIupDefaults()
 
 local runScript = require("runScript")
 local json = require("jsonEncode")
@@ -114,44 +117,43 @@ local radAccessMode = iup.radio{iup.hbox{togReadOnly, togReadWrite, gap="8"}}
 -- whether the popup is currently open.
 local togDebugLogging = iup.toggle{title="Logging", value=lastSettings.debugLogging and "ON" or "OFF"}
 
--- Visibility levels for the Private/Living Record Flags: Exclude < Name Only <
--- All, index-mapped 1/2/3 to match iup.list's 1-based VALUE. Two dropdowns, same shape,
--- built via newVisibilityList below.
-local VISIBILITY_LABELS = {"Exclude", "Name Only", "All"}
-local VISIBILITY_VALUES = {"exclude", "nameOnly", "all"}
-
-local function visibilityListIndex(value)
-    for i, v in ipairs(VISIBILITY_VALUES) do
-        if v == value then return i end
+-- Privacy level dropdowns (Private/Living Record Flags), least restrictive first; order,
+-- labels and descriptions come from sessionPolicy.PRIVACY_LEVELS. Each has a description
+-- label underneath that follows the selection.
+local function newPrivacyLevelList(initialValue)
+    local list = iup.list{dropdown="YES", visiblecolumns=18}
+    for i, level in ipairs(sessionPolicy.PRIVACY_LEVELS) do
+        list[tostring(i)] = level.label
     end
-    return 3 -- "all"
-end
-
-local function newVisibilityList(initialValue)
-    local list = iup.list{dropdown="YES", visiblecolumns=10}
-    for i, label in ipairs(VISIBILITY_LABELS) do
-        list[tostring(i)] = label
-    end
-    list.value = tostring(visibilityListIndex(initialValue))
+    list.value = tostring(sessionPolicy.privacyLevelIndex(initialValue))
     return list
 end
 
-local lstPrivateVisibility = newVisibilityList(lastSettings.privateVisibility)
-local lstLivingVisibility = newVisibilityList(lastSettings.livingVisibility)
--- "Experimental" link above the Visibility dropdowns: opens a message explaining what a
--- restricted level does (ADR 0047). url is never opened: ACTION returns IGNORE, which skips IupHelp.
-local VISIBILITY_EXPERIMENTAL_MESSAGE =
-    "The Private and Living settings are experimental.\n\n" ..
-    "While either is set below All, Claude can reach your records only through the AI " ..
-    "Connector's own helper functions, which hide or shorten the people you've chosen. " ..
-    "Family Historian's raw Lua functions are switched off for Claude's scripts.\n\n" ..
-    "Exclude hides a person completely. Name Only shows just their name and sex, " ..
-    "and nothing else about them. Claude can't write to or change either kind of person.\n\n" ..
-    "Some questions can't be answered while a setting is restricted. Record counts in " ..
-    "the project overview still include hidden people.\n\n" ..
-    "While these settings are experimental, treat them as a strong safeguard rather than " ..
-    "a guarantee."
-local lnkVisibilityExperimental = iup.link{title="Experimental: what this means", url=""}
+-- Fixed two-line size (IUP SIZE units: 1/4 char x 1/8 line) with wordwrap: a label is sized
+-- once at map time, so a size taken from the initial text would clip a longer description later.
+local function newPrivacyLevelDescription(initialValue)
+    return iup.label{
+        title=sessionPolicy.privacyLevelDescription(initialValue),
+        wordwrap="YES", size="220x16"
+    }
+end
+
+local lstPrivateVisibility = newPrivacyLevelList(lastSettings.privateVisibility)
+local lstLivingVisibility = newPrivacyLevelList(lastSettings.livingVisibility)
+local lblPrivateDescription = newPrivacyLevelDescription(lastSettings.privateVisibility)
+local lblLivingDescription = newPrivacyLevelDescription(lastSettings.livingVisibility)
+
+local function bindDescription(list, label)
+    function list:valuechanged_cb()
+        label.title = sessionPolicy.privacyLevelDescription(sessionPolicy.privacyLevelValue(list.value))
+    end
+end
+bindDescription(lstPrivateVisibility, lblPrivateDescription)
+bindDescription(lstLivingVisibility, lblLivingDescription)
+
+local SETTINGS_HELP_URL = "https://www.family-historian.co.uk/help/fh8/aiconnector-settings.html"
+-- iup.link's default ACTION opens url in the browser (IupHelp).
+local lnkPrivacyHelp = iup.link{title="More about privacy settings", url=SETTINGS_HELP_URL}
 local btnSettings = iup.button{title="Settings...", padding="4x4"}
 local btnSettingsOk = iup.button{title="OK", padding="4x4"}
 -- Idle-timeout control: minutes, 5-120, editable only while the Session is stopped.
@@ -225,43 +227,57 @@ dlg:map()
 dlg.minsize = dlg.rastersize
 lblStatus.title = "Not listening."
 
--- Settings popup: the Idle-timeout spin-box, the two Visibility
--- dropdowns and the relocated Debug-logging toggle. Built once, shown modally via :popup() each time btnSettings is clicked (rather
--- than build/destroy per click) so currentPrivacySettings/currentDebugLogging can always
--- read the live widget values even while the popup itself is closed. No Cancel button --
+-- Settings popup: Idle timeout, Privacy (two Privacy level dropdowns with descriptions)
+-- and Debug logging. Built once, shown modally via :popup() each time btnSettings is clicked
+-- (rather than build/destroy per click) so currentPrivacySettings/currentDebugLogging can
+-- always read the live widget values even while the popup itself is closed. No Cancel button --
 -- whatever's selected when the popup closes (OK or the window's own X) is already live in
 -- the widgets; there's nothing to revert.
+local btnSettingsHelp = iup.button{title="Help", padding="4x4"}
 local dlgSettings = iup.dialog{
     iup.vbox{
         -- The frames sit in their own vbox with normalizesize so all three take the widest
-        -- one's width (expand="HORIZONTAL" alone didn't stretch them); OK stays outside it
-        -- so it keeps its natural size.
+        -- one's width (expand="HORIZONTAL" alone didn't stretch them); the buttons stay
+        -- outside it so they keep their natural size.
         iup.vbox{
             iup.frame{
-                iup.hbox{iup.label{title="Minutes:"}, txtIdleTimeout, gap="8", alignment="ACENTER"},
+                iup.hbox{
+                    iup.label{title="Stop the session after"}, txtIdleTimeout,
+                    iup.label{title="minutes of inactivity."},
+                    gap="8", alignment="ACENTER"
+                },
                 title="Idle timeout", padding="8x8"
             },
-            -- gridbox (not two hboxes) so the labels and dropdowns line up as two columns.
             iup.frame{
                 iup.vbox{
-                    lnkVisibilityExperimental,
-                    iup.gridbox{
-                        iup.label{title="Private:"}, lstPrivateVisibility,
-                        iup.label{title="Living:"}, lstLivingVisibility,
-                        numdiv=2, orientation="HORIZONTAL", gapcol=8, gaplin=8, alignmentlin="ACENTER"
+                    iup.label{
+                        title="You can limit what the AI assistant sees about people whose " ..
+                            "Private or Living flag is set. Other people are not affected.",
+                        wordwrap="YES", size="220x24"
                     },
-                    gap="8"
+                    iup.label{title="People flagged Private:"},
+                    lstPrivateVisibility,
+                    lblPrivateDescription,
+                    iup.label{title="People flagged Living:"},
+                    lstLivingVisibility,
+                    lblLivingDescription,
+                    iup.label{
+                        title="⚠ Experimental. While access is limited, some questions can't be answered.",
+                        wordwrap="YES", size="220x16"
+                    },
+                    lnkPrivacyHelp,
+                    gap="6"
                 },
-                title="Visibility", padding="8x8"
+                title="Privacy: what the AI assistant can see", padding="8x8"
             },
             -- The inner vbox's margin gives the toggle breathing room -- the frame's own
             -- padding leaves it tight against the bottom border, and (x) indents it to
-            -- line up with the Private/Living/Minutes labels, which IUP insets from the
-            -- frame edge more than a bare toggle.
+            -- line up with the labels, which IUP insets from the frame edge more than a
+            -- bare toggle.
             iup.frame{iup.vbox{togDebugLogging, margin="16x4"}, title="Debug", padding="8x8"},
             gap="10", normalizesize="HORIZONTAL"
         },
-        btnSettingsOk,
+        iup.hbox{iup.fill{}, btnSettingsOk, btnSettingsHelp, gap="10"},
         margin="10x10", gap="10"
     },
     title="Settings"
@@ -274,15 +290,8 @@ function btnSettingsOk:action()
     return iup.CLOSE
 end
 
-function lnkVisibilityExperimental:action()
-    local msg = iup.messagedlg{
-        dialogtype="INFORMATION", title="Visibility is experimental",
-        value=VISIBILITY_EXPERIMENTAL_MESSAGE
-    }
-    msg.parentdialog = dlgSettings
-    msg:popup(iup.CENTER, iup.CENTER)
-    msg:destroy()
-    return iup.IGNORE
+function btnSettingsHelp:action()
+    iup.Help(SETTINGS_HELP_URL)
 end
 
 function btnSettings:action()
@@ -294,14 +303,13 @@ local function currentAccessMode()
 end
 
 -- Read live from the Settings popup's two dropdowns, same "live widget, not snapshotted"
--- pattern as currentAccessMode() above. `or "all"` guards iup.list's VALUE=="0" (nothing
--- selected) case -- without it this would return {privateVisibility=nil, ...}, a non-nil
--- table that skips runScript.lua's own default-to-"all" fallback while still failing every
--- =='all' check, so every script would run restricted, not none.
+-- pattern as currentAccessMode() above. privacyLevelValue maps iup.list's VALUE=="0" (nothing
+-- selected) to "all": a nil level would skip runScript.lua's own default-to-"all" fallback
+-- while still failing every =='all' check, so every script would run restricted.
 local function currentPrivacySettings()
     return {
-        privateVisibility = VISIBILITY_VALUES[tonumber(lstPrivateVisibility.value)] or "all",
-        livingVisibility = VISIBILITY_VALUES[tonumber(lstLivingVisibility.value)] or "all",
+        privateVisibility = sessionPolicy.privacyLevelValue(lstPrivateVisibility.value),
+        livingVisibility = sessionPolicy.privacyLevelValue(lstLivingVisibility.value),
     }
 end
 
@@ -651,27 +659,13 @@ function btnStart:action()
     -- (not currentIdleTimeoutSeconds(), which is seconds for the idle-Session clock). A
     -- write failure inside save() is swallowed silently and never blocks Start.
     local privacySettings = currentPrivacySettings()
-    -- Persist the user's own choice, not the auto-forced value below -- the force is a
-    -- session-scoped safety net for *this* Session's restricted Visibility, not a standing
-    -- preference change; persisting the forced value would leave logging silently stuck on
-    -- next time, after Visibility's back to "all", with no toggle the user ever touched.
-    local userDebugLogging = currentDebugLogging()
     sessionSettings.save({
         accessMode = currentAccessMode(),
         idleTimeoutMinutes = timeoutDisplay.clampMinutes(txtIdleTimeout.value),
-        debugLogging = userDebugLogging,
+        debugLogging = currentDebugLogging(),
         privateVisibility = privacySettings.privateVisibility,
         livingVisibility = privacySettings.livingVisibility,
     })
-    -- Auto-force Debug logging ON for this Session whenever a Visibility level is
-    -- restricted (deferred from slice 5 to here, where the toggle now lives): a restricted
-    -- level silently narrows what run_lua sees, so the Session's own log should always
-    -- capture what actually happened while that's true. Applied after the save above (and
-    -- before debugLog.start below, so it actually takes effect for the Session about to
-    -- start) -- enforced live, can't be bypassed by leaving it off in the Settings popup.
-    if privacySettings.privateVisibility ~= "all" or privacySettings.livingVisibility ~= "all" then
-        togDebugLogging.value = "ON"
-    end
     -- CI_PROJECT_PUBLIC_FOLDER queried once here, not re-queried per script.
     -- debugLog.start is itself a no-op (a disabled session) when Debug logging is off.
     debugLogSession = debugLog.start(currentDebugLogging(), fhGetContextInfo("CI_PROJECT_PUBLIC_FOLDER"), currentAccessMode())
