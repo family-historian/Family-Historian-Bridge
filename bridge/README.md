@@ -302,7 +302,7 @@ It's tested manually, inside FH:
    Click Settings... and confirm the popup opens with an "Idle timeout" frame first ("Stop the session
    after [N] minutes of inactivity", spinnable between 5 and 120, issue #34) above the "Privacy: what the AI assistant can see" frame.
    In that frame, confirm each dropdown lists Full access / Name and sex only / Hidden
-   completely, the line under it changes as you pick each option, and the Experimental line
+   completely, and the Experimental line
    starts with a warning sign (not garbled characters: UTF8MODE is on), with dialogs in FH's
    Property Box font. Confirm "More about
    privacy settings" and the Help button both open the AI Connector Settings help page in

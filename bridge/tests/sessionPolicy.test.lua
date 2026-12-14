@@ -82,17 +82,7 @@ check(sessionPolicy.privacyLevelValue('3') == 'exclude', 'dropdown VALUE "3" rea
 check(sessionPolicy.privacyLevelValue('0') == 'all', 'no selection (VALUE "0") reads as all')
 check(sessionPolicy.privacyLevelValue(nil) == 'all', 'a missing VALUE reads as all')
 
-check(sessionPolicy.privacyLevelDescription('all') ==
-  'The assistant can see everything about these people, and change them in a Read-write session.',
-  'Full access description')
-check(sessionPolicy.privacyLevelDescription('nameOnly') ==
-  "The assistant sees only their name and sex, and can't change them.",
-  'Name and sex only description')
-check(sessionPolicy.privacyLevelDescription('exclude') ==
-  "The assistant can't see these people at all, or change them.",
-  'Hidden completely description')
-check(sessionPolicy.privacyLevelDescription('bogus') == sessionPolicy.privacyLevelDescription('all'),
-  'an unknown value describes Full access, matching what the dropdown shows')
+
 
 if failures > 0 then
   print(string.format('\n%d assertion(s) failed', failures))

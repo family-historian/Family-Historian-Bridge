@@ -118,8 +118,7 @@ local radAccessMode = iup.radio{iup.hbox{togReadOnly, togReadWrite, gap="8"}}
 local togDebugLogging = iup.toggle{title="Logging", value=lastSettings.debugLogging and "ON" or "OFF"}
 
 -- Privacy level dropdowns (Private/Living Record Flags), least restrictive first; order,
--- labels and descriptions come from sessionPolicy.PRIVACY_LEVELS. Each has a description
--- label underneath that follows the selection.
+-- labels come from sessionPolicy.PRIVACY_LEVELS.
 local function newPrivacyLevelList(initialValue)
     local list = iup.list{dropdown="YES", visiblecolumns=18}
     for i, level in ipairs(sessionPolicy.PRIVACY_LEVELS) do
@@ -129,27 +128,9 @@ local function newPrivacyLevelList(initialValue)
     return list
 end
 
--- Fixed two-line size (IUP SIZE units: 1/4 char x 1/8 line) with wordwrap: a label is sized
--- once at map time, so a size taken from the initial text would clip a longer description later.
-local function newPrivacyLevelDescription(initialValue)
-    return iup.label{
-        title=sessionPolicy.privacyLevelDescription(initialValue),
-        wordwrap="YES", size="220x16"
-    }
-end
 
 local lstPrivateVisibility = newPrivacyLevelList(lastSettings.privateVisibility)
 local lstLivingVisibility = newPrivacyLevelList(lastSettings.livingVisibility)
-local lblPrivateDescription = newPrivacyLevelDescription(lastSettings.privateVisibility)
-local lblLivingDescription = newPrivacyLevelDescription(lastSettings.livingVisibility)
-
-local function bindDescription(list, label)
-    function list:valuechanged_cb()
-        label.title = sessionPolicy.privacyLevelDescription(sessionPolicy.privacyLevelValue(list.value))
-    end
-end
-bindDescription(lstPrivateVisibility, lblPrivateDescription)
-bindDescription(lstLivingVisibility, lblLivingDescription)
 
 local SETTINGS_HELP_URL = "https://www.family-historian.co.uk/help/fh8/aiconnector-settings.html"
 -- iup.link's default ACTION opens url in the browser (IupHelp).
@@ -227,7 +208,7 @@ dlg:map()
 dlg.minsize = dlg.rastersize
 lblStatus.title = "Not listening."
 
--- Settings popup: Idle timeout, Privacy (two Privacy level dropdowns with descriptions)
+-- Settings popup: Idle timeout, Privacy (two Privacy level dropdowns)
 -- and Debug logging. Built once, shown modally via :popup() each time btnSettings is clicked
 -- (rather than build/destroy per click) so currentPrivacySettings/currentDebugLogging can
 -- always read the live widget values even while the popup itself is closed. No Cancel button --
@@ -250,21 +231,13 @@ local dlgSettings = iup.dialog{
             },
             iup.frame{
                 iup.vbox{
-                    iup.label{
-                        title="You can limit what the AI assistant sees about people whose " ..
-                            "Private or Living flag is set. Other people are not affected.",
-                        wordwrap="YES", size="220x24"
-                    },
+                    iup.label{title="You can limit what the AI assistant sees about people whose\n" ..
+                        "Private or Living flag is set. Other people are not affected."},
                     iup.label{title="People flagged Private:"},
-                    lstPrivateVisibility,
-                    lblPrivateDescription,
+                    iup.hbox{lstPrivateVisibility, margin="8x0"},
                     iup.label{title="People flagged Living:"},
-                    lstLivingVisibility,
-                    lblLivingDescription,
-                    iup.label{
-                        title="⚠ Experimental. While access is limited, some questions can't be answered.",
-                        wordwrap="YES", size="220x16"
-                    },
+                    iup.hbox{lstLivingVisibility, margin="8x0"},
+                    iup.label{title="⚠ Experimental. While access is limited,\nsome questions can't be answered."},
                     lnkPrivacyHelp,
                     gap="6"
                 },

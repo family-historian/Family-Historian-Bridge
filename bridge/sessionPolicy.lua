@@ -60,12 +60,9 @@ end
 -- first: position i is the dropdown's 1-based iup.list VALUE. `value` is what
 -- sessionSettings stores and familyHelper enforces.
 M.PRIVACY_LEVELS = {
-  { value = "all", label = "Full access",
-    description = "The assistant can see everything about these people, and change them in a Read-write session." },
-  { value = "nameOnly", label = "Name and sex only",
-    description = "The assistant sees only their name and sex, and can't change them." },
-  { value = "exclude", label = "Hidden completely",
-    description = "The assistant can't see these people at all, or change them." },
+  { value = "all", label = "Full access" },
+  { value = "nameOnly", label = "Name and sex only" },
+  { value = "exclude", label = "Hidden completely" },
 }
 
 -- Dropdown position for a stored Privacy level value; anything unrecognised shows Full access.
@@ -83,9 +80,5 @@ function M.privacyLevelValue(listValue)
   return level and level.value or "all"
 end
 
--- On-screen line under a Privacy level dropdown, for a stored value.
-function M.privacyLevelDescription(value)
-  return M.PRIVACY_LEVELS[M.privacyLevelIndex(value)].description
-end
 
 return M
