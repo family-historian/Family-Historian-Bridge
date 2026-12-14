@@ -29,6 +29,11 @@
   restricted (the auto-force from #141 was dropped in #206: ADR 0047 enforces the restriction).
   `describe_project`/`install_fh_plugin`'s fixed internal scripts are exempt from all of
   this (`request.forceReadOnly`) — reviewed source, not user-supplied `run_lua` text.
+- **Private section** (#207): text in a rich-text field enclosed in `[[ ]]` (FH's own help says
+  "private text"). While the Private level is restricted, reads return the field with every
+  Private section removed (brackets included; an unclosed `[[` removes to the end) and flag
+  `privateTextRemoved`; writes to a field holding one are refused. Under Full access, nothing
+  changes. Avoid "private span" / "private note" in new text.
 - **Sandbox**: `bridge/sandbox.lua`'s allowlisted `_ENV` — see `mem:conventions` for the
   allowlist-not-denylist rule. `fhu` is a proxied `fhUtils`, not the raw module (the
   sandbox's `require` loads user project modules only, so `require("fhUtils")` errors). 8

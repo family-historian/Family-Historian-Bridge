@@ -9,6 +9,7 @@
 local utf8Fold = require('utf8Fold')
 local nameMatch = require('nameMatch')
 local discoveryUtil = require('discoveryUtil')
+local privateSection = require('privateSection')
 local splitWordsLower, isBlankQuery = nameMatch.splitWordsLower, nameMatch.isBlankQuery
 local betterMatch = nameMatch.betterMatch
 
@@ -616,6 +617,30 @@ local function linkDescriptor(ptr)
   }
 end
 
+-- True while the Session restricts the Private level (anything below Full access).
+function M.privateRestricted()
+  return currentPrivacySettings.privateVisibility ~= "all"
+end
+
+-- True when text holds a Private section the Session must not see: readers strip it, and
+-- writers refuse the field, since the stripped text would delete the section on save.
+function M.hidesPrivateSections(text)
+  return M.privateRestricted() and privateSection.contains(text)
+end
+
+M.PRIVATE_SECTION_REASON = "this field has a Private section ([[ ]]) and this Session's Privacy " ..
+  "settings restrict people flagged Private, so it is shown without it and cannot be edited here"
+
+-- Plain text of a rich-text object as the Session may see it: Private sections removed while
+-- the Private level is restricted. Returns the text and whether anything was removed.
+-- GetPlainText() includes private text unless told otherwise, so it is asked for with
+-- brackets kept and stripped by privateSection.strip.
+function M.visiblePlainText(rt)
+  local text = rt:GetPlainText(true, false)
+  if not M.privateRestricted() then return text, false end
+  return privateSection.strip(text)
+end
+
 -- Recursively describes one item and its children as a plain tree: { tag, id/qualifiedId
 -- (record items only), value, link (link-classed items only), children }.
 --
@@ -638,7 +663,9 @@ local function describeItem(ptr)
   local valueType = fhGetValueType(ptr)
   if valueType ~= "" then
     if valueType == "richtext" then
-      node.value = fhGetValueAsRichText(ptr):GetPlainText()
+      local text, removed = M.visiblePlainText(fhGetValueAsRichText(ptr))
+      node.value = text
+      if removed then node.privateTextRemoved = true end
     elseif fhGetDataClass(ptr) == "longtext" then
       node.value = fhGetValueAsText(ptr)
     else

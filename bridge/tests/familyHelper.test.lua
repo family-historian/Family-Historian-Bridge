@@ -937,6 +937,27 @@ do
   check(noteNode ~= nil and noteNode.value == "Plain prose, no markup.", 'richtext field value comes from GetPlainText(), not raw fhGetDisplayText')
 end
 
+-- getAllDetails: a richtext value's Private sections are removed while the Private level is restricted.
+do
+  local indi = newIndi("Private Notes", "Female")
+  local note = { tag = "NOTE2", children = {}, valueType = "richtext", plainText = "Public. [[Rumour.]] End." }
+  table.insert(indi.children, note)
+  local function noteNodeOf(details)
+    for _, child in ipairs(details.children) do
+      if child.tag == "NOTE2" then return child end
+    end
+  end
+
+  familyHelper.setPrivacySettings({ privateVisibility = "nameOnly", livingVisibility = "all" })
+  local restricted = noteNodeOf(familyHelper.getAllDetails(ptrFor(indi)))
+  familyHelper.setPrivacySettings(nil)
+  check(restricted.value == "Public.  End." and restricted.privateTextRemoved == true,
+    'getAllDetails removes a Private section from a richtext value while Private is restricted, and flags it')
+  local full = noteNodeOf(familyHelper.getAllDetails(ptrFor(indi)))
+  check(full.value == "Public. [[Rumour.]] End." and full.privateTextRemoved == nil,
+    'under Full access getAllDetails returns the Private section, unflagged')
+end
+
 ------------------------------------------------------------------
 -- getAllDetails: longtext (a dataClass, not a valueType -- longtext's own valueType
 -- is plain "text", same as an ordinary single-line field) goes through

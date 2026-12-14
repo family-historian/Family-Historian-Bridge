@@ -65,7 +65,7 @@
   any spouse below `all`. Skipped silently and not counted in `totalMatches`, never an error (ADR 0042).
   Shared Note/Research Note records return one match with `linkedFrom` (visible linked owners only),
   skipped if linked owners exist but none are visible, visible if none are linked. A transcription is
-  returned once per citation. A note on a witness link (`_SHAR`) to a hidden person is skipped, like the person's own. Source titles are always visible. `[[private]]` spans are excluded
+  returned once per citation. A note on a witness link (`_SHAR`) to a hidden person is skipped, like the person's own. Source titles are always visible. Private sections (`[[ ]]`) are excluded
   while Private visibility is restricted.
 - **Existing-material discovery** (`bridge/sourceDiscoveryHelper.lua`, `bridge/mediaHelper.lua`, issue #162, ADR 0045): `findExistingSources` (phrase over source
   title, populated Text/URL template fields on source and citations, repository; normalised identifiers; `citedBy`; batched with `options.cursor`/`complete`/`nextCursor` via `discoveryUtil.eachRecord`+`newShouldStop`, ADR 0050, #203),

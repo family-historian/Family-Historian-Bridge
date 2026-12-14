@@ -106,7 +106,10 @@ implements.
 - `sourceDiscoveryHelper.lua`/`mediaHelper.lua`/`mediaFileSystem.lua`/`discoveryUtil.lua`: `fhBridge.findExistingSources`, `findMedia`, `linkMedia`, `auditMedia`, `hashMediaFiles`, `findMediaByContent`. Find existing sources and media (including missing files, unused files in the Media folder and identical-content duplicates) so they are reused, not duplicated. `findExistingSources` searches in time-bounded batches with a resumable cursor, like `findText`. `mediaFileSystem.lua` is the only code that touches the disk, read-only, at paths from media records or the project's Media folder; scripts have no filesystem access. The 20,000-file scan cap limits what is returned, not the work: FH lists the whole Media folder first.
 - `noteEditHelper.lua`: `fhBridge.getNote(ptr)`/`fhBridge.editNote(ptr, edits, opts)` edit part of a
   rich-text field (including ones with embedded citations) without losing links, citations,
-  tables or `[[private]]` spans; loss is refused unless named in `opts.allowLoss`.
+  tables or Private sections (`[[ ]]`); loss is refused unless named in `opts.allowLoss`.
+- `privateSection.lua`: pure `strip(text)`/`contains(text)` for Private sections (`[[ ]]`). While
+  the Private level is restricted, the rich-text readers strip them (flagging
+  `privateTextRemoved`) and the writers refuse a field holding one.
 - `richTextHelper.lua`: `fhBridge.getTftfText(ptr)`/`fhBridge.setTftfText(ptr, text)`
   (issue #107, docs/adr/0025-tftf-full-rewrite-for-mid-document-richtext-edit.md), a safe way
   to edit in the middle of an existing large RichText field (Notes, Source `TEXT`, citation

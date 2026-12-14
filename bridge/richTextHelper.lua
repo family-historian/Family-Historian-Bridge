@@ -28,6 +28,7 @@ local M = {}
 -- getTftfText/validateSetTftfText's own ptr checks below use instead of their own copy of
 -- the "not ptr or ptr:IsNull()" idiom.
 local familyHelper = require('familyHelper')
+local privateSection = require('privateSection')
 
 local function countTableEntries(t)
   if not t then
@@ -60,18 +61,15 @@ local function toSelfContainedTftf(sText, tblRecLinks)
   return converted
 end
 
--- Reads need the owner fully visible: a Name Only person shows only their name and sex. Private
--- spans are refused outright while Private is restricted, as getNote does.
-local function rejectHiddenRead(ptr, sText, callerName)
+-- Reads need the owner fully visible: a Name Only person shows only their name and sex.
+local function rejectHiddenRead(ptr, callerName)
   local owner = fhNewItemPtr()
   owner:MoveToRecordItem(ptr)
   if familyHelper.recordVisibility(owner) ~= "all" then
     error(callerName .. ": this Individual is hidden by the Session's Privacy settings (only their name is shown, if anything). Don't retrieve this person's data by another route.")
   end
-  if familyHelper.getPrivacySettings().privateVisibility ~= "all" and sText:find("[[", 1, true) then
-    error(callerName .. ": this field contains [[private]] text and this Session's Privacy settings restrict people flagged Private, so it cannot be read here.")
-  end
 end
+
 
 -- Pure read: fetches ptr's current rich-text content as a self-contained tFTF string,
 -- ready to splice/edit with plain Lua string operations and hand to setTftfText. Works
@@ -85,7 +83,12 @@ function M.getTftfText(ptr)
 
   local rt = fhGetValueAsRichText(ptr)
   local sText, bRich, tblRecLinks, tblCitations = rt:GetText()
-  rejectHiddenRead(ptr, sText or "", "getTftfText")
+  rejectHiddenRead(ptr, "getTftfText")
+  if familyHelper.hidesPrivateSections(sText) then
+    local text = bRich and toSelfContainedTftf(sText, tblRecLinks) or sText
+    return { text = (privateSection.strip(text)), editable = false, privateTextRemoved = true,
+      reason = familyHelper.PRIVATE_SECTION_REASON }
+  end
 
   local citationCount = countTableEntries(tblCitations)
   if citationCount > 0 then
@@ -123,7 +126,10 @@ function M.validateSetTftfText(ptr, text)
   end
 
   local existing = fhGetValueAsRichText(ptr)
-  local _, _, _, tblCitations = existing:GetText()
+  local existingText, _, _, tblCitations = existing:GetText()
+  if familyHelper.hidesPrivateSections(existingText) then
+    error("setTftfText: " .. familyHelper.PRIVATE_SECTION_REASON .. ".")
+  end
   local citationCount = countTableEntries(tblCitations)
   if citationCount > 0 then
     error("setTftfText: this field already has " .. citationCount .. " embedded source " ..

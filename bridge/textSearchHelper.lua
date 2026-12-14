@@ -73,14 +73,13 @@ local function linkedOwners(record)
   return owners, linked
 end
 
--- Plain text of a rich text field; text in [[private]] spans only while Private visibility is "all".
--- Raw text with no markup ("<", "&") and no private span ("[[") already is the plain text, so
+-- Plain text of a rich text field; Private sections ([[ ]]) only while the Private level is "all".
+-- Raw text with no markup ("<", "&") and no Private section ("[[") already is the plain text, so
 -- only the rest pays for a rich text object.
 local function richText(ptr)
   local raw = fhGetValueAsText(ptr) or ""
   if not (raw:find("<", 1, true) or raw:find("&", 1, true) or raw:find("[[", 1, true)) then return raw end
-  local includePrivate = familyHelper.getPrivacySettings().privateVisibility == "all"
-  return fhGetValueAsRichText(ptr):GetPlainText(includePrivate, true)
+  return fhGetValueAsRichText(ptr):GetPlainText(not familyHelper.privateRestricted(), true)
 end
 
 -- The record types searched, in order, for the wanted fields: one segment per record type.

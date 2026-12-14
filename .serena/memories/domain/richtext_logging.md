@@ -2,7 +2,7 @@
 
 - **FTF** (Family Historian Text Format): FH's internal rich-text markup for any
   multi-line field (Notes, Source TEXT, citation DATA/TEXT) — inline style commands,
-  tables, web/record/citation links, `[[private]]` spans. Distinct from eFTF (report-only
+  tables, web/record/citation links, Private sections (`[[ ]]`). Distinct from eFTF (report-only
   superset) and tFTF (the SetText API's text-only variant, basis for get/setTftfText).
   Avoid "Rich text" alone when FTF's specific grammar is meant.
 - **getTftfText / setTftfText** (`bridge/richTextHelper.lua`): mid-document RichText edit

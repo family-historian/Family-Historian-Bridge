@@ -268,6 +268,19 @@ check(#events[2].notes == 0 and #events[2].citations == 0 and #events[2].media =
 local byQualified = personEventsHelper.getPersonEvents("I" .. anne.id).entries
 check(#byQualified == 2, 'a qualified id string is accepted for the person')
 
+-- A note's Private sections are removed while the Private level is restricted.
+local occupation = addFact(anne, "OCCU", "Teacher", "", "")
+addChild(occupation, "NOTE2", { valueType = "richtext", plainText = "Taught [[until the scandal]] at Leeds." })
+factListResult = listOf(occupation)
+setVisibility("nameOnly", "all")
+local restrictedNote = personEventsHelper.getPersonEvents(ptrFor(anne)).entries[1].notes[1]
+setVisibility("all", "all")
+check(restrictedNote.text == "Taught  at Leeds." and restrictedNote.privateTextRemoved == true,
+  'a note\'s Private section is removed while Private is restricted, and flagged')
+local fullNote = personEventsHelper.getPersonEvents(ptrFor(anne)).entries[1].notes[1]
+check(fullNote.text == "Taught [[until the scandal]] at Leeds." and fullNote.privateTextRemoved == nil,
+  'under Full access the note keeps its Private section, unflagged')
+
 ------------------------------------------------------------------
 -- Witness entries
 ------------------------------------------------------------------

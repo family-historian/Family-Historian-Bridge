@@ -15,6 +15,7 @@
 local M = {}
 
 local familyHelper = require('familyHelper')
+local privateSection = require('privateSection')
 
 local function countEntries(t)
   local n = 0
@@ -39,13 +40,6 @@ local function rejectExcluded(ptr, callerName)
   end
 end
 
--- A restricted read hides [[private]] spans, so writing the text back would delete them, and
--- reading the raw text would expose them: either way the note is refused.
-local function rejectPrivateSpans(snap, callerName)
-  if familyHelper.getPrivacySettings().privateVisibility ~= "all" and snap.raw:find("[[", 1, true) then
-    error(callerName .. ": this note contains [[private]] text and this Session's Privacy settings restrict people flagged Private, so it cannot be read or edited here.")
-  end
-end
 
 -- Qualified id of the source a citation item points at, or nil when it resolves to nothing.
 local function sourceIdOf(citPtr)
@@ -123,6 +117,17 @@ local function toEditText(snap)
   return text
 end
 
+-- Number of times the literal string `anchor` occurs in `text` (overlaps counted).
+local function occurrences(text, anchor)
+  local count, pos = 0, 1
+  while true do
+    local at = text:find(anchor, pos, true)
+    if not at then return count end
+    count = count + 1
+    pos = at + 1
+  end
+end
+
 -- fhBridge.getNote(ptr)
 -- ptr: the rich-text field itself. Returns { text, editable, links, embeddedCitations,
 -- nonEmbeddedCitations, reason? }. Works under both access modes.
@@ -133,9 +138,23 @@ function M.getNote(ptr)
   end
   rejectExcluded(ptr, "getNote")
   local snap = snapshot(ptr)
-  rejectPrivateSpans(snap, "getNote")
+  local text = toEditText(snap)
+  if familyHelper.hidesPrivateSections(snap.raw) then
+    -- Counts and citation problems come from the text left visible, so nothing about the
+    -- removed section's links or citations shows through.
+    text = privateSection.strip(text)
+    return {
+      text = text,
+      editable = false,
+      links = occurrences(text, "<rec="),
+      embeddedCitations = occurrences(text, "<existingCit="),
+      nonEmbeddedCitations = snap.nonEmbedded,
+      privateTextRemoved = true,
+      reason = familyHelper.PRIVATE_SECTION_REASON,
+    }
+  end
   local result = {
-    text = toEditText(snap),
+    text = text,
     editable = snap.problem == nil,
     links = countEntries(snap.links),
     embeddedCitations = #snap.order,
@@ -149,16 +168,6 @@ end
 -- editNote
 ------------------------------------------------------------------
 
--- Number of times the literal string `anchor` occurs in `text` (overlaps counted).
-local function occurrences(text, anchor)
-  local count, pos = 0, 1
-  while true do
-    local at = text:find(anchor, pos, true)
-    if not at then return count end
-    count = count + 1
-    pos = at + 1
-  end
-end
 
 local function requireString(value, label, field)
   if type(value) ~= "string" or (field == "anchor" and value == "") then
@@ -369,7 +378,7 @@ local function planEdit(ptr, edits, opts)
   end
   rejectExcluded(ptr, "editNote")
   local snap = snapshot(ptr)
-  rejectPrivateSpans(snap, "editNote")
+  if familyHelper.hidesPrivateSections(snap.raw) then error("editNote: " .. familyHelper.PRIVATE_SECTION_REASON .. ".") end
   if snap.problem then error("editNote: " .. snap.problem) end
 
   local edited = applyEdits(toEditText(snap), edits)

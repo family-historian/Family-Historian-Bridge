@@ -560,4 +560,34 @@ do
   check(#setTextCalls == before, 'a refused write never calls SetText')
 end
 
+-- Private sections: while the Private level is restricted, reads strip them and writes are refused.
+do
+  local sourceText = newPtr('source-text-with-private')
+  sourceText.owner = { name = 'SOUR', children = {} }
+  fixturesByFieldPtr[sourceText] = { sText = 'Public <b>part</b>. [[Private <b>bit</b>.]] End.', bRich = true }
+  local inlineOwner = newPtr('fact-with-private-note')
+  inlineOwner.owner = { name = 'SOUR', children = {} }
+  local inlineNote = noteField('inline-note-with-private', { sText = 'Note [[secret]] text', bRich = false })
+  inlineNote.owner = inlineOwner.owner
+  inlineOwner.children = { { tag = 'NOTE2', children = {}, field = inlineNote } }
+
+  familyHelper.setPrivacySettings({ privateVisibility = 'nameOnly', livingVisibility = 'all' })
+  local okRead, read = pcall(richTextHelper.getTftfText, sourceText)
+  check(okRead and read.text == 'Public <b>part</b>.  End.', 'getTftfText returns the field with its Private section removed')
+  check(okRead and read.privateTextRemoved == true, 'getTftfText flags that Private text was removed')
+  check(okRead and read.editable == false and contains(read.reason, 'Private section'), 'getTftfText marks the field not editable, saying why')
+  local before = #setTextCalls
+  local okSet, errSet = pcall(richTextHelper.setTftfText, sourceText, 'Public part. End.')
+  check(not okSet and contains(errSet, 'Private section'), 'setTftfText refuses a field that holds a Private section')
+  local okNote, errNote = pcall(richTextHelper.setNote, inlineOwner, 'replacement')
+  check(not okNote and contains(errNote, 'Private section'), 'setNote refuses to replace an inline note that holds a Private section')
+  check(#setTextCalls == before, 'refused Private-section writes never call SetText')
+
+  familyHelper.setPrivacySettings(nil)
+  local okFull, full = pcall(richTextHelper.getTftfText, sourceText)
+  check(okFull and full.text == 'Public <b>part</b>. [[Private <b>bit</b>.]] End.' and full.privateTextRemoved == nil and full.editable == true,
+    'under Full access getTftfText returns the Private section, unflagged and editable')
+  check(pcall(richTextHelper.validateSetTftfText, sourceText, 'x') == true, 'under Full access the field can be written')
+end
+
 t.report()

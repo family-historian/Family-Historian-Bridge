@@ -376,10 +376,29 @@ familyHelper.setPrivacySettings(nil)
 familyHelper.setPrivacySettings({ privateVisibility = 'nameOnly', livingVisibility = 'all' })
 local privateNote = newNote({ text = 'Public. [[Private rumour.]] More.', bRich = true })
 local okPriv, errPriv = pcall(noteEditHelper.editNote, privateNote, { { op = 'append', text = ' x' } })
-check(okPriv == false and contains(errPriv, 'private'), 'editing a note with [[private]] text while Private visibility is restricted is refused')
-local okPrivRead, errPrivRead = pcall(noteEditHelper.getNote, privateNote)
-check(okPrivRead == false and contains(errPrivRead, 'private'), 'getNote refuses the same note rather than expose the private span')
+check(okPriv == false and contains(errPriv, 'Private section'), 'editing a note with a Private section while the Private level is restricted is refused')
+local privRead = noteEditHelper.getNote(privateNote)
+check(privRead.text == 'Public.  More.', 'getNote returns the note with its Private section removed')
+check(privRead.privateTextRemoved == true, 'getNote flags that Private text was removed')
+check(privRead.editable == false and contains(privRead.reason, 'Private section'), 'getNote marks the note not editable, saying why')
+local unclosedRead = noteEditHelper.getNote(newNote({ text = 'Open [[never closed', bRich = false }))
+check(unclosedRead.text == 'Open ' and unclosedRead.privateTextRemoved == true, 'an unclosed [[ in a plain note removes to the end')
+local cleanRead = noteEditHelper.getNote(freshNote())
+check(cleanRead.privateTextRemoved == nil, 'a note with no Private section carries no flag')
+local cP1, cP2 = citNode(s2), citNode(s7)
+local mixedRead = noteEditHelper.getNote(newNote({
+  text = 'See <rec=1,"Anthony MUNRO",auto>. Claim<cit=1>. [[Also <rec=2,"Julia FISH",auto><cit=2>]]',
+  bRich = true,
+  links = { [1] = i1, [2] = i2 },
+  cits = { [1] = newPtr(cP1), [2] = newPtr(cP2) },
+}, { cP1, cP2 }))
+check(not contains(mixedRead.text, 'Julia') and not contains(mixedRead.text, 'S7'), 'a link and citation inside a Private section are removed with it')
+check(mixedRead.links == 1 and mixedRead.embeddedCitations == 1 and #mixedRead.nonEmbeddedCitations == 0,
+  'link and citation counts leave out those inside a removed Private section')
 familyHelper.setPrivacySettings(nil)
+local fullRead = noteEditHelper.getNote(newNote({ text = 'Public. [[Private rumour.]] More.', bRich = true }))
+check(fullRead.text == 'Public. [[Private rumour.]] More.' and fullRead.privateTextRemoved == nil and fullRead.editable == true,
+  'under Full access getNote returns the Private section, unflagged and editable')
 local okPrivAll = pcall(noteEditHelper.editNote, newNote({ text = 'Public. [[Private rumour.]] More.', bRich = true }), { { op = 'append', text = ' x' } })
 check(okPrivAll == true, 'the same note is editable when Private visibility is unrestricted')
 

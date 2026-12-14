@@ -99,18 +99,23 @@ local function isSpouseOf(familyPtr, personQualifiedId)
   return false
 end
 
+-- { text, privateTextRemoved? } for a rich-text field, Private sections removed while restricted.
+local function noteEntry(field)
+  local text, removed = familyHelper.visiblePlainText(fhGetValueAsRichText(field))
+  return { text = text, privateTextRemoved = removed or nil }
+end
+
 local function noteTexts(ptr)
   local notes = {}
   for _, note in ipairs(childrenWithTag(ptr, "NOTE2")) do
-    table.insert(notes, { text = fhGetValueAsRichText(note):GetPlainText() })
+    table.insert(notes, noteEntry(note))
   end
   eachLinkedTarget(ptr, "NOTE", function(_, record)
     local text = fhNewItemPtr()
     text:MoveTo(record, "~.TEXT")
-    table.insert(notes, {
-      qualifiedId = fhGetQualifiedRecordId(record),
-      text = text:IsNotNull() and fhGetValueAsRichText(text):GetPlainText() or "",
-    })
+    local entry = text:IsNotNull() and noteEntry(text) or { text = "" }
+    entry.qualifiedId = fhGetQualifiedRecordId(record)
+    table.insert(notes, entry)
   end)
   return notes
 end
