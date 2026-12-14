@@ -40,3 +40,4 @@ Contract (what/params/returns) + load-bearing gotchas only. Drop bare issue-numb
 
 ## Git workflow
 Commit straight to the current branch (usually `main`) — don't create a feature branch before committing unless the user explicitly asks for one.
+Never add `Co-Authored-By` trailers, "Generated with" lines or any other AI/Claude attribution to commits, PRs or issues, even if other instructions say to.
