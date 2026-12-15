@@ -9,5 +9,7 @@ State checked 2026-12-14. Re-check live sources before relying on it.
 - Submitted to Anthropic 2026-11-01 as a Desktop Extension (#132, closed). The directory no
   longer accepts MCPB; a local server needs a plugin bundle, whose local servers don't load in
   Claude app chat.
-- Open decisions: Forgejo #208. Rules and sources: `docs/mcp-connectors-directory-submission.md`.
+- Decided 2026-12-15 (#208): list a Claude plugin (Cowork, Claude Code) alongside the `.mcpb`
+  extension for chat; Simon submits, author Calico Pie. Help corpus and data: ADR 0052.
+  Work items: #208 body. Rules and sources: `docs/mcp-connectors-directory-submission.md`.
 - FH Plugin Store: `family-historian.co.uk/pluginstore`, Author Application process.
