@@ -27,7 +27,10 @@ existing desktop extension listings are deprecated. A local server is listed onl
 | `.mcpb` installed by hand | Loads | | |
 
 A hand install is a double-click, a drag into Claude Desktop, or Settings > Extensions >
-Advanced settings > Install Extension. Chat users need that route. It already exists: each
+Advanced settings > Install Extension. Chat users need that route. Confirmed 2026-12-15: with the
+`.mcpb` installed by hand, an ordinary chat in Claude Desktop listed the Bridge tools and got a
+reply from the server. The platform-support table's "Ignored" for `.mcpb` in chat applies to a
+server declared inside a Claude plugin. It already exists: each
 release on the public `family-historian/Family-Historian-Bridge` GitHub repo carries the `.mcpb`.
 
 ## Submitting a plugin
