@@ -64,8 +64,5 @@ directly (topic `domain/*`), not re-grown in GLOSSARY.md.
 - Copied-value drift is this repo's recurring defect shape (bridge file lists, `.iss`
   version, the `.mcpb` tool list — issue #85). Generate or read from one source, and test
   that the source matches reality; don't add a new hand-synced copy.
-- FH8 hasn't publicly shipped yet — packaged (not committed) copies of README/user-guide
-  must have FH8-specific wording genericized before a public release; see
-  `docs/release.md` step 5.
 
 See `mem:tech_stack`, `mem:suggested_commands`, `mem:conventions`, `mem:task_completion`.

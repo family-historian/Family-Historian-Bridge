@@ -18,8 +18,11 @@ core value — editing that file — is silently worthless on those builds alrea
 Issue #56 ("Windows installer: `claude_desktop_config.json` gets wiped by new unified Claude
 app — needs .dxt packaging") was tracking exactly this gap. Issues #130/#132 track a further,
 future pivot — full listing in the Claude Connectors Directory + FH Plugin Store, so install
-becomes a directory click-through with no manual download at all — but that's blocked on FH8
-GA. This decision is the interim step ahead of that, not a substitute for it.
+becomes a directory click-through with no manual download at all. This decision was the interim
+step ahead of that.
+
+**Update 2026-12-14:** FH8 is public, so nothing waits on it. The directory no longer accepts
+MCPB, so manual `.mcpb` install is not interim for Claude app chat users. Open decisions: #208.
 
 ## Decision
 
@@ -59,7 +62,7 @@ Consequences of that, applied together:
 ## Out of scope
 
 This doesn't touch #130/#132's future Directory/Plugin Store listing — manual MCPB install
-is the step ahead of that, still blocked on FH8 GA, not a replacement for it. It also doesn't
+was the step ahead of that, not a replacement for it. It also doesn't
 add build/release automation: `docs/release.md`'s asset-upload step stays a manual checklist
 item, consistent with this project's existing deliberate no-CI stance (issue #90).
 
