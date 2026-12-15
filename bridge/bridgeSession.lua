@@ -771,9 +771,7 @@ function btnStart:action()
     updateTimeLeftLabel(currentIdleTimeoutSeconds())
     dlg.bgcolor = statusColorForMode(currentAccessMode())
     lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (" .. currentAccessMode() .. ")" ..
-        "\nWaiting for a connection..." ..
-        "\nNothing yet? Open " .. (currentAiClient() == "other" and "your AI client" or "Claude Desktop") ..
-        ", or Stop and click Check for updates."
+        "\nWaiting for a connection..."
 end
 
 -- Shared by btnStop, Exit and the window's X so the socket/timer teardown can't drift
