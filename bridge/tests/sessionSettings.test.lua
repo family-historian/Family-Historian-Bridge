@@ -165,6 +165,30 @@ withFakeFhu({
   check(ok, 'save() does not propagate a fhu.saveOptions error')
 end)
 
+-- 9. aiClient: defaults to claude, keeps "other", rejects anything else.
+withFakeFhu({ loadOptions = function(defaults) return defaults end }, function(sessionSettings)
+  check(sessionSettings.load().aiClient == 'claude', 'aiClient defaults to claude')
+end)
+withFakeFhu({ loadOptions = function() return { aiClient = 'other' } end }, function(sessionSettings)
+  check(sessionSettings.load().aiClient == 'other', 'a stored aiClient of other passes through')
+end)
+withFakeFhu({ loadOptions = function() return { aiClient = 'chatgpt' } end }, function(sessionSettings)
+  check(sessionSettings.load().aiClient == 'claude', 'an unknown aiClient falls back to claude')
+end)
+
+-- 10. saveAiClient keeps the other stored values and only changes aiClient.
+local saved
+withFakeFhu({
+  loadOptions = function() return { accessMode = 'read-write', idleTimeoutMinutes = 30, debugLogging = true,
+    privateVisibility = 'exclude', livingVisibility = 'nameOnly', aiClient = 'claude' } end,
+  saveOptions = function(settings) saved = settings end,
+}, function(sessionSettings)
+  sessionSettings.saveAiClient('other')
+end)
+check(saved and saved.aiClient == 'other' and saved.accessMode == 'read-write' and saved.idleTimeoutMinutes == 30
+  and saved.debugLogging == true and saved.privateVisibility == 'exclude' and saved.livingVisibility == 'nameOnly',
+  'saveAiClient changes only aiClient')
+
 if failures > 0 then
   print(string.format('\n%d assertion(s) failed', failures))
   os.exit(1)

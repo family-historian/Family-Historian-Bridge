@@ -253,7 +253,7 @@ export async function checkBridgeVersion(
         block: null,
         note: newerPlugin
           ? `WARNING: ${newerPluginMessage(outcome.bridgeVersion, serverVersion, serverPath)}`
-          : `Note: could not compare the Bridge plugin's version (${outcome.bridgeVersion}) with the server's (${serverVersion}, running from ${serverPath}) — continuing anyway. If the plugin is older than the server it may not enforce Privacy settings; install the AI Connector.fh_lua that matches the server.`,
+          : `Note: could not compare the AI Connector's version (${outcome.bridgeVersion}) with the Family Historian Bridge's (${serverVersion}, running from ${serverPath}) — continuing anyway. If the AI Connector is older than the Family Historian Bridge it may not enforce Privacy settings; install the AI Connector that matches the Family Historian Bridge.`,
         bridgeState,
         handshake,
       };
@@ -268,7 +268,7 @@ export async function checkBridgeVersion(
     case "unparseable":
       return {
         block: null,
-        note: "Note: could not determine the Bridge plugin's version (unexpected response to the version check) — continuing anyway.",
+        note: "Note: could not determine the AI Connector's version (unexpected response to the version check) — continuing anyway.",
         bridgeState,
         handshake,
       };
@@ -282,14 +282,14 @@ export function outdatedPluginMessage(
   serverPath: string,
 ): string {
   const which = bridgeVersion
-    ? `The Bridge plugin (v${bridgeVersion}) is older than the server (v${serverVersion}, running from ${serverPath})`
-    : `The Bridge plugin is too old to report its version, so it is older than the server (v${serverVersion}, running from ${serverPath})`;
-  return `${which}. An old plugin may not enforce Privacy settings or other protections, so requests are refused. Tell the user: ${UPDATE_BUTTON_STEPS}. If that button isn't there, download the new AI Connector.fh_lua from https://www.family-historian.co.uk/ai-connector, install it, and delete any older "AI Connector*.fh_lua" still in the Family Historian Plugins folder (an old and a new copy side by side both load).`;
+    ? `The AI Connector (v${bridgeVersion}) is older than the Family Historian Bridge (v${serverVersion}, running from ${serverPath})`
+    : `The AI Connector is too old to report its version, so it is older than the Family Historian Bridge (v${serverVersion}, running from ${serverPath})`;
+  return `${which}. An old AI Connector may not enforce Privacy settings or other protections, so requests are refused. Tell the user: ${UPDATE_BUTTON_STEPS}. If that button isn't there, download the new AI Connector.fh_lua from https://www.family-historian.co.uk/ai-connector, install it, and delete any older "AI Connector*.fh_lua" still in the Family Historian Plugins folder (an old and a new copy side by side both load).`;
 }
 
 /** The refusal/warning text for a Bridge plugin newer than the server at major.minor. */
 export function newerPluginMessage(bridgeVersion: string, serverVersion: string, serverPath: string): string {
-  return `The Bridge plugin (v${bridgeVersion}) is newer than the server (v${serverVersion}, running from ${serverPath}). The plugin refuses requests from a server that does not match it, so requests are refused. Tell the user: ${UPDATE_BUTTON_STEPS}, which installs the matching server. Otherwise update the FH MCP Bridge server to v${bridgeVersion.replace(/\.\d+$/, ".x")} or later, then restart Claude.`;
+  return `The AI Connector (v${bridgeVersion}) is newer than the Family Historian Bridge (v${serverVersion}, running from ${serverPath}). The AI Connector refuses requests from a Family Historian Bridge that does not match it, so requests are refused. Tell the user: ${UPDATE_BUTTON_STEPS}, which installs the matching Family Historian Bridge. Otherwise update the Family Historian Bridge to v${bridgeVersion.replace(/\.\d+$/, ".x")} or later, then restart Claude.`;
 }
 
 /** Appends a version-check note (if any) to a tool result's first text block. */

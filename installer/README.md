@@ -35,7 +35,8 @@ hint if it's missing.
 
 `node installer/build-dxt.mjs [--verify]` builds a `.mcpb` bundle for the server --
 `installer/output/fh-mcp-bridge-<version>.mcpb` -- installable via Claude Desktop's
-Settings -> Extensions (or double-click/drag-and-drop) instead of the platform installers
+Settings -> Extensions -> Advanced settings -> Install Extension, or by the AI Connector's
+Check for updates... button (#209), instead of the platform installers
 above. Originally issue #59's prototype, now wired as the last step of both
 `release-mac.sh` and `release-windows.ps1` (each running it with `--verify`); still
 runnable standalone if you only need the `.mcpb`. See
@@ -45,6 +46,10 @@ rather than hand-copied. `--verify` (or a separate `node installer/verify-dxt.mj
 <path>.mcpb`) extracts the built bundle and confirms its server actually starts and
 registers the expected tools -- headlessly; it does not drive Claude Desktop's own install
 UI, which still needs a hands-on check.
+
+**Update 2026-12-15:** on Windows 11 with the MSIX Claude Desktop (19.9903.1), install via
+Settings -> Extensions and via `claude-desktop.exe "<file>.mcpb"` (what the AI Connector's
+button runs) both work. Double-click does not: the package registers no `.mcpb` file type.
 
 **Known risk, not yet resolved (issue #60):** a hands-on install test found `.mcpb`
 install fails on Windows' MSIX-packaged Claude Desktop build via all three documented

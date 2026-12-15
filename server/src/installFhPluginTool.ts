@@ -66,7 +66,7 @@ async function resolvePluginsFolder(
       }
       return {
         errorResult: textResult(
-          "No FH Bridge Session is running, so the Plugins folder location can't be looked up live. Either ask the user to click Start in the FH Bridge dialog and retry, or ask them to confirm their Plugins folder path themselves (see docs/user-guide.md's \"Where FH's Plugins folder is\" — it differs by FH version) and pass it as the path parameter.",
+          "No FH Bridge Session is running, so the Plugins folder location can't be looked up live. Either ask the user to click Start in the AI Connector in Family Historian and retry, or ask them to confirm their Plugins folder path themselves (see docs/user-guide.md's \"Where FH's Plugins folder is\" — it differs by FH version) and pass it as the path parameter.",
           true,
         ),
       };

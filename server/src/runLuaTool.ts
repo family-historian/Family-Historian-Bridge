@@ -20,7 +20,7 @@ const defaultDeps: RunLuaDeps = {
 // question" entry and docs/adr/0001-arbitrary-sandboxed-lua-execution.md.
 export const RUN_LUA_DESCRIPTION = `Execute a Lua script inside the FH Bridge's sandboxed environment, running live inside the user's own open Family Historian process, and return the script's result as JSON. No filesystem/network access beyond FH's own read API.
 
-Requires an active Bridge Session (user clicks Start in the Bridge dialog). If no Session is running, tell the user to click Start — don't retry; you can't start one.
+Requires an active Bridge Session (user clicks Start in the AI Connector in Family Historian). If no Session is running, tell the user to click Start — don't retry; you can't start one.
 
 Never guess function or method names — search first, always, reads and writes alike. Reach for fhBridge's purpose-built helper before fhu, and fhu before hand-rolling MoveToFirstRecord/MoveNext or a raw fh* write — fhBridge.getFamilyGroup/getAncestors/getDescendants/getFactsByTag/getPersonEvents/getFactByLocator/findByNames/getAllDetails for family/detail queries, fhBridge.createFact/citeSource for writes (fhu is already a global here; require() loads user modules). fhBridge helpers apply the Session's Private/Living Privacy settings; while either is restricted, raw fh* calls and fhu (fhu.records etc.) are unavailable. Before ANY write-mode script, fetch the write-helper reference (createSourceFromTemplate, getTftfText/setTftfText, logActivity too) via search_gedcom_knowledge("run_lua guidance") if you haven't this task — an unlogged write gets rolled back.
 

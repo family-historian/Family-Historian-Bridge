@@ -92,7 +92,7 @@ Only call this when the user explicitly asks you to install the query you just a
 
 Pass filePath exactly as author_fh_query reported it. The file is checked (it must be a version 6 query with columns) and never overwrites: if a query of that name is already installed this one is added as "<Name> V2", then "V3", and the result reports the final name, so tell the user it.
 
-Requires an active Bridge Session (same as run_lua) to look up FH's Queries\\Custom folder live. If no Session is running, tell the user to click Start in the FH Bridge dialog and retry, or ask them to confirm their Queries\\Custom folder path themselves and pass it as path. Without the Bridge, you cannot install; the user can still double-click the file in Downloads.`;
+Requires an active Bridge Session (same as run_lua) to look up FH's Queries\\Custom folder live. If no Session is running, tell the user to click Start in the AI Connector in Family Historian and retry, or ask them to confirm their Queries\\Custom folder path themselves and pass it as path. Without the Bridge, you cannot install; the user can still double-click the file in Downloads.`;
 
 function makeDefaultInstallFhQueryDeps(): InstallFhQueryDeps {
   return {

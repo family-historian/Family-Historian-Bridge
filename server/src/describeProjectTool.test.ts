@@ -290,7 +290,7 @@ describe("DESCRIBE_PROJECT_SCRIPT sourceTemplateFieldDefinitions logic (issue #7
 });
 
 describe("handleDescribeProject version check (issue #45)", () => {
-  it("still runs the script against a plugin older than the server, and appends the outdated-plugin warning", async () => {
+  it("still runs the script against a plugin older than the Family Historian Bridge, and appends the outdated-plugin warning", async () => {
     const result = await handleDescribeProject({
       runLuaOnBridge: async () => '{"recordCounts":{}}',
       queryBridgeVersion: async () => JSON.stringify({ version: "0.0.0" }),
@@ -299,7 +299,7 @@ describe("handleDescribeProject version check (issue #45)", () => {
     expect(result.isError).toBeFalsy();
     const text = (result.content[0] as { text: string }).text;
     expect(text).toContain("WARNING");
-    expect(text).toContain("older than the server");
+    expect(text).toContain("older than the Family Historian Bridge");
     expect(text).toContain("AI Connector*.fh_lua");
     const parsed = JSON.parse(text.slice(0, text.indexOf("\n\nWARNING")));
     expect(parsed.bridgeState.versionStatus).toBe("block");

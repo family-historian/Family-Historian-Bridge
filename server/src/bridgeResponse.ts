@@ -54,7 +54,7 @@ export function describeBridgeConnectionError(err: unknown, tool?: string): Call
   if (err instanceof BridgeConnectionRefusedError) {
     logBridgeFailure("connection-failure", err, tool);
     return textResult(
-      "No FH Bridge Session is running — ask the user to click Start in the FH Bridge dialog before retrying.",
+      "No FH Bridge Session is running — ask the user to click Start in the AI Connector in Family Historian before retrying.",
       true,
     );
   }

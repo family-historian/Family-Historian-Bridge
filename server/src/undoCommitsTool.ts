@@ -8,6 +8,7 @@ import {
 import { describeBridgeConnectionError, textResult } from "./bridgeResponse.js";
 import { SERVER_VERSION } from "./serverVersion.js";
 import { appendVersionNote, checkBridgeVersion } from "./versionCheck.js";
+import { UPDATE_BUTTON_STEPS } from "./updateCheck.js";
 
 export interface UndoCommitsDeps {
   undoOnBridge: (count: number, options?: { handshake?: boolean }) => Promise<string>;
@@ -78,7 +79,7 @@ export async function handleUndoCommits(
   const obj = parsed as Record<string, unknown>;
   if (obj.error === OLD_BRIDGE_REJECTION_MESSAGE) {
     return textResult(
-      "The running Bridge plugin is too old to undo commits. Tell the user to update the Bridge plugin to match this server.",
+      "The running AI Connector is too old to undo commits. Tell the user: " + UPDATE_BUTTON_STEPS + ".",
       true,
     );
   }

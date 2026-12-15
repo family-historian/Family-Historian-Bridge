@@ -164,10 +164,10 @@ describe("handleRunLua version check (issue #45)", () => {
     expect(result.isError).toBe(true);
     const text = (result.content[0] as { text: string }).text;
     expect(text).toContain("0.0.0");
-    expect(text).toContain("older than the server");
+    expect(text).toContain("older than the Family Historian Bridge");
   });
 
-  it("refuses to run the script against a plugin newer than the server", async () => {
+  it("refuses to run the script against a plugin newer than the Family Historian Bridge", async () => {
     let ran = false;
     const result = await handleRunLua(
       { script: "return 1" },

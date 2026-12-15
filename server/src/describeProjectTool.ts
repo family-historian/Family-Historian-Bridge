@@ -38,7 +38,7 @@ const defaultDeps: DescribeProjectDeps = makeDescribeProjectDeps(
 // entry and docs/adr/0002-describe-project-no-server-cache.md for why it recomputes every time.
 export const DESCRIBE_PROJECT_DESCRIPTION = `Return a fixed census of the currently open FH project: record counts per record type, plus how often each distinct tag/field appears — so you know the project's actual shape (including any project-specific custom facts) before writing a run_lua script against it.
 
-Requires an active Bridge Session (the user clicks Start in the Bridge's dialog first), same as run_lua. If this tool reports that no Session is running, tell the user to click Start.
+Requires an active Bridge Session (the user clicks Start in the AI Connector in Family Historian first), same as run_lua. If this tool reports that no Session is running, tell the user to click Start.
 
 Recomputes fully on every call — there is no caching, so calling it repeatedly in one conversation just repeats the same work for no benefit. Call it once, near the start of a conversation about a project you haven't already surveyed.
 

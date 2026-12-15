@@ -30,7 +30,9 @@ That's everything.
    [latest release](https://github.com/family-historian/Family-Historian-Bridge/releases) (the
    `X.Y.Z` is a version number).
 2. In Claude Desktop, open **Settings → Extensions → Advanced Settings → Install Extension**,
-   and select the downloaded `.mcpb` file.
+   and select the downloaded `.mcpb` file. Double-clicking the `.mcpb` doesn't work on
+   Windows: Claude Desktop doesn't register the file type, so Windows doesn't know what to
+   open it with.
 3. If Claude Desktop was already open, restart it so it picks up the new extension. If you're
    opening it for the first time, nothing extra to do.
 
@@ -53,6 +55,23 @@ Either way, once it's loaded and running you'll see a small **"AI Connector"** d
 appear inside FH, with **Start**/**Stop** buttons and a **Read-only**/**Read-write** choice.
 Leave that dialog where it is — you'll use it every time you want to ask Claude about this
 project.
+
+## Updating
+
+On Windows, the AI Connector updates both parts itself. In its dialog, click **Stop** if a
+session is running, then **Check for updates...** under **Updates**. It downloads the
+published AI Connector and Claude Desktop connection from family-historian.co.uk, checks
+them, replaces the plugin and opens the connection in Claude Desktop: click **Install** or
+**Update** there, then reopen the AI Connector. If Claude Desktop isn't installed, the
+**Updates** section says so and links to its download.
+
+If you use the MCP server with an AI client other than Claude Desktop, set **Settings → AI
+client** to **Other**. **Check for updates...** then still updates the AI Connector, but
+saves the MCP server package (`.mcpb`) to your Downloads folder for you to install in your
+client, and skips the Claude Desktop checks.
+
+On a Mac (Family Historian under CrossOver) the button opens the AI Connector page
+instead: download both files and repeat Steps 1 and 2.
 
 ## Step 3 — Use it
 

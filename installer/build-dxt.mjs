@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Builds a .mcpb (MCPB/DXT) bundle for fh-mcp-bridge's server (part of the
-// wayfinder map; docs/research/claude-app-variant-and-dxt-install-trigger.md's
-// Q2 confirmed double-click/shellexec-opening a .mcpb is Claude Desktop's own documented
-// install trigger). Cross-platform (Node, not PowerShell/bash) since, unlike the Setup.exe
+// Builds a .mcpb (MCPB/DXT) bundle for fh-mcp-bridge's server. Claude Desktop installs it
+// from Settings -> Extensions, or when opened with `claude-desktop.exe "<file>"` on Windows
+// (the AI Connector's update button). Double-click doesn't work on Windows: the MSIX
+// package registers no .mcpb file type. Cross-platform (Node, not PowerShell/bash) since, unlike the Setup.exe
 // installer (installer/fh-mcp-bridge.iss, Windows-only), a .mcpb doesn't need a bundled
 // node.exe -- Claude Desktop supplies its own Node runtime for a "type": "node" server, so
 // there's nothing platform-specific about staging this bundle. See

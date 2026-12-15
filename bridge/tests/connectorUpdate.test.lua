@@ -42,6 +42,55 @@ check(cu.curlCommand("https://x/y?a=1&b=2", "C:\\d\\f.mcpb") == 'curl.exe -sSL -
 check(cu.curlCommand("https://x/%20y", "C:\\f") == nil, 'a % is refused (cmd.exe expands it inside quotes)')
 check(cu.curlCommand("https://x/y", 'C:\\"f') == nil, 'a quote is refused')
 
+-- installedConnection, connectionLabel
+local function fakeFs(files, folders, listings)
+  return {
+    listFolder = function(path) return listings[path] end,
+    folderExists = function(path) return folders[path] == true end,
+    fileExists = function(path) return files[path] ~= nil end,
+    readFile = function(path) return files[path] end,
+  }
+end
+local LAD, AD = "C:\\U\\AppData\\Local", "C:\\U\\AppData\\Roaming"
+local store = LAD .. "\\Claude-Data\\claude_pzs8sxrjxfjjc"
+local manifestPath = store .. "\\Claude Extensions\\" .. cu.EXTENSION_ID .. "\\manifest.json"
+local listing = { [LAD .. "\\Claude-Data"] = { store, LAD .. "\\Claude-Data\\other" } }
+check(cu.installedConnection({ localAppData = LAD, appData = AD },
+  fakeFs({ [manifestPath] = '{"version": "2.4.0"}' }, { [store .. "\\Claude Extensions"] = true }, listing)) == "2.4.0",
+  'installedConnection reads the Store install\'s manifest version')
+check(cu.installedConnection({ localAppData = LAD, appData = AD },
+  fakeFs({}, { [store .. "\\Claude Extensions"] = true }, listing)) == false,
+  'installedConnection: extensions folder without this extension is "not installed"')
+check(cu.installedConnection({ localAppData = LAD, appData = AD }, fakeFs({}, {}, {})) == nil,
+  'installedConnection: no Claude Desktop data at all is unknown')
+local legacy = AD .. "\\Claude\\Claude Extensions"
+check(cu.installedConnection({ localAppData = LAD, appData = AD },
+  fakeFs({ [legacy .. "\\" .. cu.EXTENSION_ID .. "\\manifest.json"] = '{"version": "2.6.0"}' }, { [legacy] = true }, {})) == "2.6.0",
+  'installedConnection also finds an older install under %APPDATA%\\Claude')
+check(cu.installedConnection({ localAppData = LAD, appData = AD },
+  fakeFs({ [manifestPath] = 'garbage' }, { [store .. "\\Claude Extensions"] = true }, listing)) == nil,
+  'installedConnection: an unreadable manifest is unknown')
+check(cu.connectionLabel("2.4.0") == "Family Historian Bridge 2.4.0 installed", 'label for an installed version')
+check(cu.connectionLabel(false) == "Family Historian Bridge not installed", 'label when not installed')
+check(cu.connectionLabel(nil) == "", 'no label when unknown')
+
+-- updatesRow
+local function never() error("installed() must not be called") end
+local row, found = cu.updatesRow("claude", false, never)
+check(row.hint == cu.CLAUDE_MISSING and row.hintLink == cu.CLAUDE_LINK_TITLE and row.status == "" and row.installLink == "" and found == false,
+  'updatesRow: Claude Desktop missing shows the hint and keeps found = false')
+row, found = cu.updatesRow("claude", true, function() return false end)
+check(row.installLink == cu.INSTALL_BRIDGE_LINK and row.status == "" and row.hint == "" and found == true,
+  'updatesRow: extension not installed shows the install link')
+row = cu.updatesRow("claude", true, function() return "2.4.0" end)
+check(row.status == "Family Historian Bridge 2.4.0 installed" and row.installLink == "", 'updatesRow: installed shows the version')
+row = cu.updatesRow("claude", true, function() return nil end)
+check(row.status == "" and row.installLink == "" and row.hint == "", 'updatesRow: unknown shows nothing')
+row, found = cu.updatesRow("claude", nil, never)
+check(row.status == "" and row.hint == "" and found == nil, 'updatesRow: Claude check unknown (Wine) shows nothing')
+row, found = cu.updatesRow("other", false, never)
+check(row.hint == "" and row.installLink == "" and found == nil, 'updatesRow: other client shows nothing and drops the Claude check')
+
 -- wrap
 check(cu.wrap("aaa bbb ccc", 7) == "aaa bbb\nccc", 'wraps at the width')
 check(cu.wrap("one two\n\nthree", 60) == "one two\n\nthree", 'keeps line breaks and blank lines')
@@ -69,6 +118,8 @@ local function fakeDeps(opts)
     ownVersion = opts.ownVersion or "2.6.0",
     pluginPath = "C:\\Plugins\\AI Connector.fh_lua",
     isWine = opts.isWine,
+    aiClient = opts.aiClient,
+    downloadsPath = function(name) return "D:\\Downloads\\" .. name end,
     claudeDesktopFound = opts.claudeDesktopFound,
     workPath = function(name) return "W:\\" .. name end,
     download = function(url, path)
@@ -157,6 +208,50 @@ check(not r.ok and contains(r.message, "checksum") and log.replaced == nil and l
 deps, log = fakeDeps({ failReplace = true })
 r = cu.run(deps)
 check(not r.ok and contains(r.message, "Permission denied") and log.opened == nil, 'replace failure does not open the .mcpb')
+
+-- installedBridge
+deps, log = fakeDeps({ ownVersion = "2.7.0" })
+deps.installedBridge = "2.7.0"
+r = cu.run(deps)
+check(r.ok and contains(r.message, "Everything is up to date") and log.question == nil and log.opened == nil,
+  'both current: says up to date without asking, downloading or opening Claude')
+check(log.files["W:\\fh-mcp-bridge-2.7.0.mcpb"] == nil and log.files["W:\\AI Connector.fh_lua.download"] == nil, 'both current: downloads nothing but the version check')
+
+deps, log = fakeDeps({})
+deps.installedBridge = "2.7.0"
+r = cu.run(deps)
+check(r.ok and r.bridgeReplaced and log.replaced and log.opened == nil, 'Bridge current, connector old: replaces only the plugin')
+check(contains(log.question, "already version 2.7.0") and contains(r.message, "the AI Connector closes"), 'Bridge current: says so and closes')
+check(log.files["W:\\fh-mcp-bridge-2.7.0.mcpb"] == nil and log.files["W:\\AI Connector.fh_lua.download"] == nil, 'Bridge current: the .mcpb is not downloaded')
+
+deps, log = fakeDeps({ ownVersion = "2.7.0" })
+deps.installedBridge = "2.4.0"
+r = cu.run(deps)
+check(r.ok and log.opened ~= nil, 'older Bridge installed: still opens the .mcpb')
+
+deps, log = fakeDeps({ ownVersion = "2.7.0", aiClient = "other" })
+deps.installedBridge = "2.7.0"
+r = cu.run(deps)
+check(r.mcpbPath ~= nil, 'other client ignores installedBridge')
+
+-- aiClient "other"
+deps, log = fakeDeps({ aiClient = "other", claudeDesktopFound = false })
+r = cu.run(deps)
+check(r.ok and r.bridgeReplaced, 'other client: ignores a missing Claude Desktop and updates the Bridge')
+check(contains(log.question, "Downloads folder") and contains(log.question, "AI client"), 'other client: asks about saving to Downloads')
+check(r.mcpbPath == "D:\\Downloads\\fh-mcp-bridge-2.7.0.mcpb" and log.files[r.mcpbPath] ~= nil, 'other client: saves the .mcpb in Downloads')
+check(log.opened == nil, 'other client: never opens Claude Desktop')
+check(log.replaced and log.replaced.dest == deps.pluginPath, 'other client: still replaces this plugin')
+check(contains(r.message, r.mcpbPath) and contains(r.message, "Install it in your AI client") and contains(r.message, "the AI Connector closes"), 'other client: names the file, asks to install it, says the plugin closes')
+
+deps, log = fakeDeps({ aiClient = "other", ownVersion = "2.7.0" })
+r = cu.run(deps)
+check(r.ok and not r.bridgeReplaced and log.replaced == nil, 'other client, same version: only downloads the .mcpb')
+check(contains(log.question, "up to date") and not contains(r.message, "closes"), 'other client, same version: says up to date and stays open')
+
+deps, log = fakeDeps({ aiClient = "other", mcpbBytes = "tampered" })
+r = cu.run(deps)
+check(not r.ok and log.files["D:\\Downloads\\fh-mcp-bridge-2.7.0.mcpb"] == nil, 'other client: a bad checksum leaves nothing in Downloads')
 
 deps, log = fakeDeps({ failOpen = true })
 r = cu.run(deps)

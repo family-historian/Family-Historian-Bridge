@@ -124,13 +124,13 @@ export function updateAvailableNote(
 
   const installed =
     bridgeVersion && bridgeVersion !== serverVersion
-      ? `MCP server ${serverVersion}, Bridge plugin ${bridgeVersion}`
+      ? `Family Historian Bridge ${serverVersion}, AI Connector ${bridgeVersion}`
       : `version ${serverVersion}`;
   return (
     `Update available: AI Connector ${latest} is on ${AI_CONNECTOR_PAGE} ` +
     `(installed: ${installed}). ${UPDATE_BUTTON_STEPS}: it installs both parts. ` +
     `If that button isn't there, take both downloads from that page: the AI Connector ` +
-    `plugin (.fh_lua) for Family Historian and the MCP server (.mcpb) for Claude Desktop. ` +
+    `(.fh_lua) for Family Historian and the Family Historian Bridge (.mcpb) for Claude Desktop. ` +
     `After installing both, restart Claude Desktop and reopen the AI Connector in Family Historian.`
   );
 }

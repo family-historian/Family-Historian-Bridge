@@ -75,6 +75,73 @@ function M.claudeAliasPath(localAppData)
 end
 
 M.CLAUDE_MISSING = "Claude Desktop not found."
+M.CLAUDE_LINK_TITLE = "Get Claude Desktop"
+
+-- Claude Desktop's id for this extension: "local.mcpb.<author>.<manifest name>".
+M.EXTENSION_ID = "local.mcpb.calico-pie-limited.fh-mcp-bridge"
+
+-- The installed Claude Desktop extension's version, read from Claude Desktop's own files:
+-- <data>\Claude Extensions\<EXTENSION_ID>\manifest.json, where <data> is each
+-- %LOCALAPPDATA%\Claude-Data\claude_* (Store/MSIX) and %APPDATA%\Claude (older installs).
+-- Undocumented layout, so only a hint. Returns the version string; false when Claude
+-- Desktop's extensions folder exists without this extension; nil when unknown.
+--   env: { localAppData, appData }   (either may be nil)
+--   fs:  { listFolder(path) -> {paths} | nil, folderExists(path), fileExists(path), readFile(path) }
+function M.installedConnection(env, fs)
+  local roots = {}
+  if env.localAppData then
+    for _, path in ipairs(fs.listFolder(env.localAppData .. "\\Claude-Data") or {}) do
+      if path:match("[\\/]claude_[^\\/]+$") then roots[#roots + 1] = path end
+    end
+  end
+  if env.appData then roots[#roots + 1] = env.appData .. "\\Claude" end
+
+  local sawExtensionsFolder = false
+  for _, root in ipairs(roots) do
+    local extensions = root .. "\\Claude Extensions"
+    if fs.folderExists(extensions) then
+      sawExtensionsFolder = true
+      local manifest = extensions .. "\\" .. M.EXTENSION_ID .. "\\manifest.json"
+      if fs.fileExists(manifest) then
+        local body = jsonDecode.decode(fs.readFile(manifest) or "")
+        return type(body) == "table" and type(body.version) == "string" and body.version or nil
+      end
+    end
+  end
+  if sawExtensionsFolder then return false end
+  return nil
+end
+
+-- Shown instead of connectionLabel(false), as a link that runs Check for updates...
+M.INSTALL_BRIDGE_LINK = "Family Historian Bridge not installed: click to install"
+
+-- The Updates frame's line for installedConnection's result, or "" when unknown.
+function M.connectionLabel(installed)
+  if installed == false then return "Family Historian Bridge not installed" end
+  if type(installed) == "string" then return "Family Historian Bridge " .. installed .. " installed" end
+  return ""
+end
+
+-- What the Updates frame's second row shows. claudeFound is claudeDesktopFound()'s
+-- true/false/nil; installed() is only called when Claude Desktop is there, and returns
+-- installedConnection()'s version/false/nil. Returns { hint, hintLink, status, installLink }
+-- titles ("" hides one) and found (the Claude Desktop check to hand to run(): nil for
+-- another AI client).
+function M.updatesRow(aiClient, claudeFound, installed)
+  local row = { hint = "", hintLink = "", status = "", installLink = "" }
+  if aiClient == "other" then return row, nil end
+  if claudeFound == false then
+    row.hint, row.hintLink = M.CLAUDE_MISSING, M.CLAUDE_LINK_TITLE
+  elseif claudeFound == true then
+    local version = installed()
+    if version == false then
+      row.installLink = M.INSTALL_BRIDGE_LINK
+    else
+      row.status = M.connectionLabel(version)
+    end
+  end
+  return row, claudeFound
+end
 
 -- The curl.exe command line that downloads url to outPath, or nil and a reason.
 function M.curlCommand(url, outPath)
@@ -148,7 +215,13 @@ local INSTEAD = " You can download it from the AI Connector page instead."
 --   ownVersion, pluginPath   this plugin's version and file
 --   workPath(name)           a path in the plugin's data folder
 --   isWine                   true under Wine/CrossOver: no automatic install there
---   claudeDesktopFound       false stops before any download; nil (unknown) carries on
+--   aiClient                 "claude" (default): open the .mcpb in Claude Desktop.
+--                            "other": save it to downloadsPath(name) for the user's own client
+--   downloadsPath(name)      a path in the user's Downloads folder (aiClient "other" only)
+--   claudeDesktopFound       false stops before any download; nil (unknown) carries on.
+--                            Ignored for aiClient "other"
+--   installedBridge          installedConnection()'s result (version/false/nil). A version at
+--                            least the published one skips the .mcpb. Ignored for "other"
 --   download(url, path)      true, or nil and a reason
 --   readFile(path)           text or nil
 --   confirm(message)         true to go ahead
@@ -156,7 +229,8 @@ local INSTEAD = " You can download it from the AI Connector page instead."
 --   status(text)             progress, shown in the dialog
 --   hashFile, replaceFile, removeFile   default to sha256.file, M.replaceFile, os.remove
 -- Returns { ok, message, openUrl (nil, or a page to open after showing message),
--- bridgeReplaced (the caller then closes the plugin: the running code is out of date) }.
+-- bridgeReplaced (the caller then closes the plugin: the running code is out of date),
+-- mcpbPath (aiClient "other": where the .mcpb was saved) }.
 function M.run(deps)
   local hashFile = deps.hashFile or sha256.file
   local replaceFile = deps.replaceFile or M.replaceFile
@@ -166,8 +240,9 @@ function M.run(deps)
     return fail("Automatic installation needs Family Historian running on Windows. Download both parts from the AI Connector page instead.", M.PAGE_URL)
   end
 
-  if deps.claudeDesktopFound == false then
-    return fail("Claude Desktop isn't installed, so the connection can't be installed. Install it from " .. M.CLAUDE_DOWNLOAD_URL .. ", then click this button again.", M.CLAUDE_DOWNLOAD_URL)
+  local otherClient = deps.aiClient == "other"
+  if not otherClient and deps.claudeDesktopFound == false then
+    return fail("Claude Desktop isn't installed, so the Family Historian Bridge can't be installed. Install it from " .. M.CLAUDE_DOWNLOAD_URL .. ", then click this button again.", M.CLAUDE_DOWNLOAD_URL)
   end
 
   deps.status("Checking for the latest version...")
@@ -188,19 +263,47 @@ function M.run(deps)
     return fail("This AI Connector (v" .. deps.ownVersion .. ") is newer than the published version (v" .. latest.version .. "), so there is nothing to install.")
   end
   local replaceBridge = order > 0
+  local installedOrder = (not otherClient) and type(deps.installedBridge) == "string"
+    and M.compareVersions(deps.installedBridge, latest.version) or nil
+  local needMcpb = not (installedOrder and installedOrder >= 0)
 
-  local question = replaceBridge
+  if not replaceBridge and not needMcpb then
+    return { ok = true, message = "Everything is up to date: the AI Connector and the Family Historian Bridge in Claude Desktop are both version " ..
+      latest.version .. ", the latest." }
+  end
+
+  local question
+  if not needMcpb then
+    question = "Update to AI Connector " .. latest.version .. "?\n\nThe Family Historian Bridge in Claude Desktop is already version " ..
+      deps.installedBridge .. ". This downloads the new AI Connector and replaces this one."
+  elseif otherClient then
+    question = replaceBridge
+      and ("Update to AI Connector " .. latest.version .. "?\n\nThis downloads version " .. latest.version ..
+        " of the AI Connector and of the Family Historian Bridge (.mcpb), replaces this AI Connector, and saves the Family Historian Bridge in your Downloads folder for you to install in your AI client.")
+      or ("Download the Family Historian Bridge (version " .. latest.version ..
+        ")?\n\nThis AI Connector is up to date. This saves the matching Family Historian Bridge (.mcpb) in your Downloads folder for you to install in your AI client.")
+  else
+    question = replaceBridge
     and ("Update to AI Connector " .. latest.version .. "?\n\nThis downloads version " .. latest.version ..
-      " of the AI Connector and of its Claude Desktop connection, replaces this plugin, and opens the connection in Claude Desktop, which asks you to confirm the install or update.\n\nAfterwards, close and reopen the AI Connector.")
-    or ("Install the Claude Desktop connection (version " .. latest.version ..
-      ")?\n\nThis AI Connector is up to date. This downloads the matching Claude Desktop connection and opens it in Claude Desktop, which asks you to confirm the install unless it's already installed.")
+      " of the AI Connector and of the Family Historian Bridge, replaces this AI Connector, and opens the Family Historian Bridge in Claude Desktop, which asks you to confirm the install or update.\n\nAfterwards, close and reopen the AI Connector.")
+    or ("Install the Family Historian Bridge in Claude Desktop (version " .. latest.version ..
+      ")?\n\nThis AI Connector is up to date. This downloads the matching Family Historian Bridge and opens it in Claude Desktop, which asks you to confirm the install unless it's already installed.")
+  end
   if not deps.confirm(question) then
     return { ok = false, message = nil }
   end
 
-  local wanted = { { key = "mcpb", path = deps.workPath("fh-mcp-bridge-" .. latest.version .. ".mcpb"), label = "Claude Desktop connection" } }
+  local mcpbName = "fh-mcp-bridge-" .. latest.version .. ".mcpb"
+  local wanted, mcpbItem, bridgeItem = {}, nil, nil
+  if needMcpb then
+    mcpbItem = otherClient
+      and { key = "mcpb", path = deps.downloadsPath(mcpbName), label = "Family Historian Bridge" }
+      or { key = "mcpb", path = deps.workPath(mcpbName), label = "Family Historian Bridge" }
+    wanted[#wanted + 1] = mcpbItem
+  end
   if replaceBridge then
-    wanted[2] = { key = "bridge", path = deps.workPath("AI Connector.fh_lua.download"), label = "AI Connector" }
+    bridgeItem = { key = "bridge", path = deps.workPath("AI Connector.fh_lua.download"), label = "AI Connector" }
+    wanted[#wanted + 1] = bridgeItem
   end
   local function cleanUp()
     for _, item in ipairs(wanted) do removeFile(item.path) end
@@ -222,16 +325,29 @@ function M.run(deps)
 
   if replaceBridge then
     deps.status("Replacing the AI Connector...")
-    ok, reason = replaceFile(wanted[2].path, deps.pluginPath)
-    removeFile(wanted[2].path)
+    ok, reason = replaceFile(bridgeItem.path, deps.pluginPath)
+    removeFile(bridgeItem.path)
     if not ok then
       cleanUp()
-      return fail("Couldn't replace the AI Connector plugin file: " .. tostring(reason) .. ". Nothing was installed." .. INSTEAD, M.PAGE_URL)
+      return fail("Couldn't replace the AI Connector file: " .. tostring(reason) .. ". Nothing was installed." .. INSTEAD, M.PAGE_URL)
     end
   end
 
+  local reopen = "\n\nWhen you click OK, the AI Connector closes. Reopen it from Tools > Plugins to start version " .. latest.version .. "."
+
+  if not needMcpb then
+    return { ok = true, bridgeReplaced = true, message = "The AI Connector was updated." .. reopen }
+  end
+
+  if otherClient then
+    local message = "The Family Historian Bridge is in your Downloads folder:\n" .. mcpbItem.path ..
+      "\n\nInstall it in your AI client to update the Family Historian Bridge."
+    if replaceBridge then message = message .. reopen end
+    return { ok = true, bridgeReplaced = replaceBridge, mcpbPath = mcpbItem.path, message = message }
+  end
+
   deps.status("Opening Claude Desktop...")
-  ok, reason = deps.openMcpb(wanted[1].path)
+  ok, reason = deps.openMcpb(mcpbItem.path)
   if not ok then
     local done = replaceBridge and "The AI Connector was updated, but Claude Desktop" or "Claude Desktop"
     local retry = replaceBridge and "reopen the AI Connector and click this button again. When you click OK, the AI Connector closes." or "click this button again."
@@ -240,12 +356,10 @@ function M.run(deps)
   end
 
   local message = replaceBridge
-    and "Claude Desktop is showing the new connection: click Install or Update."
-    or "Claude Desktop is showing the connection. If it offers Install, click it. If the connection is already installed, Claude Desktop just shows its page and there's nothing more to do."
-  if replaceBridge then
-    message = message .. "\n\nWhen you click OK, the AI Connector closes. Reopen it from Tools > Plugins to start version " .. latest.version .. "."
-  end
-  message = message .. "\n\nIf Claude doesn't pick up the new connection, restart Claude Desktop."
+    and "Claude Desktop is showing the new Family Historian Bridge: click Install or Update."
+    or "Claude Desktop is showing the Family Historian Bridge. If it offers Install, click it. If it's already installed, Claude Desktop just shows its page and there's nothing more to do."
+  if replaceBridge then message = message .. reopen end
+  message = message .. "\n\nIf Claude doesn't pick up the new Family Historian Bridge, restart Claude Desktop."
   return { ok = true, bridgeReplaced = replaceBridge, message = message }
 end
 

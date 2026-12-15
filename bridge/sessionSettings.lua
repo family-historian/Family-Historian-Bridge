@@ -34,6 +34,9 @@ local function defaults()
     -- behavior). Default "all" so an existing/fresh install's behavior is unchanged until
     -- a user opts into filtering via the Settings dialog.
     privateVisibility = "all", livingVisibility = "all",
+    -- Which MCP client runs the server: "claude" (Claude Desktop) or "other". Decides how
+    -- Check for updates... delivers the .mcpb (connectorUpdate.lua).
+    aiClient = "claude",
   }
 end
 
@@ -79,6 +82,7 @@ function M.load()
     debugLogging = loaded.debugLogging == true,
     privateVisibility = privateVisibility,
     livingVisibility = livingVisibility,
+    aiClient = loaded.aiClient == "other" and "other" or "claude",
   }
 end
 
@@ -90,6 +94,14 @@ end
 function M.save(settings)
   local fhu = require("fhUtils")
   pcall(fhu.saveOptions, settings, M.SCOPE)
+end
+
+-- Saves only aiClient, keeping every other stored value. Unlike save(), called when the
+-- Settings popup closes: the update button reads it without a Session ever starting.
+function M.saveAiClient(aiClient)
+  local settings = M.load()
+  settings.aiClient = aiClient == "other" and "other" or "claude"
+  M.save(settings)
 end
 
 return M

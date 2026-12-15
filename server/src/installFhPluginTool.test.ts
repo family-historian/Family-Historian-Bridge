@@ -380,7 +380,7 @@ describe("handleInstallFhPlugin version check (issue #45)", () => {
     expect(result.isError).toBe(true);
     const text = (result.content[0] as { text: string }).text;
     expect(text).toContain("0.0.0");
-    expect(text).toContain("older than the server");
+    expect(text).toContain("older than the Family Historian Bridge");
   });
 
   it("appends a version-mismatch note to the success message when the plugin's version can't be compared", async () => {

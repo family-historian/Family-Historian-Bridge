@@ -19,19 +19,19 @@ describe("compareVersions", () => {
     expect(compareVersions("0.4.3", "0.4.1")).toBe("match");
   });
 
-  it("blocks a plugin older than the server at minor", () => {
+  it("blocks a plugin older than the Family Historian Bridge at minor", () => {
     expect(compareVersions("0.3.0", "0.4.0")).toBe("block");
   });
 
-  it("only warns on a plugin newer than the server at minor", () => {
+  it("only warns on a plugin newer than the Family Historian Bridge at minor", () => {
     expect(compareVersions("0.5.0", "0.4.0")).toBe("warn");
   });
 
-  it("blocks a plugin older than the server at major", () => {
+  it("blocks a plugin older than the Family Historian Bridge at major", () => {
     expect(compareVersions("1.4.0", "2.0.0")).toBe("block");
   });
 
-  it("only warns on a plugin newer than the server at major", () => {
+  it("only warns on a plugin newer than the Family Historian Bridge at major", () => {
     expect(compareVersions("2.0.0", "1.9.9")).toBe("warn");
   });
 
@@ -169,14 +169,14 @@ describe("checkBridgeVersion", () => {
     });
   });
 
-  it("refuses a plugin newer than the server at major.minor, since the plugin refuses a mismatched server", async () => {
+  it("refuses a plugin newer than the Family Historian Bridge at major.minor, since the plugin refuses a mismatched server", async () => {
     const result = await checkBridgeVersion(async () => '{"version":"0.5.0"}', "0.4.0");
 
     expect(result.block).not.toBeNull();
     if (result.block === null) throw new Error("unreachable");
     expect(result.reason).toBe("version-mismatch");
     const text = (result.block.content[0] as { text: string }).text;
-    expect(text).toContain("newer than the server");
+    expect(text).toContain("newer than the Family Historian Bridge");
     expect(text).toContain("0.5.0");
     expect(text).toContain("0.4.0");
   });
@@ -209,7 +209,7 @@ describe("checkBridgeVersion", () => {
     expect(result.block).toBeNull();
     if (result.block !== null) throw new Error("unreachable");
     expect(result.note).toContain("could not compare");
-    expect(result.note).not.toContain("newer than the server");
+    expect(result.note).not.toContain("newer than the Family Historian Bridge");
     expect(result.bridgeState.versionStatus).toBe("warn");
   });
 
@@ -248,7 +248,7 @@ describe("checkBridgeVersion", () => {
     const text = (result.block.content[0] as { text: string }).text;
     expect(text).toContain("1.0.0");
     expect(text).toContain("2.0.0");
-    expect(text).toContain("older than the server");
+    expect(text).toContain("older than the Family Historian Bridge");
     expect(text).toContain("https://www.family-historian.co.uk/ai-connector");
     expect(text).toContain("AI Connector*.fh_lua");
     expect(text).toContain("Check for updates");
@@ -368,7 +368,7 @@ describe("runVersionCheckedScript", () => {
     expect(result.content).toEqual([{ type: "text", text: '{"ok":true}' }]);
   });
 
-  it("does not run the script when the plugin is newer than the server", async () => {
+  it("does not run the script when the plugin is newer than the Family Historian Bridge", async () => {
     let ran = false;
     const result = await runVersionCheckedScript(
       {
@@ -384,10 +384,10 @@ describe("runVersionCheckedScript", () => {
 
     expect(result.isError).toBe(true);
     expect(ran).toBe(false);
-    expect((result.content[0] as { text: string }).text).toContain("newer than the server");
+    expect((result.content[0] as { text: string }).text).toContain("newer than the Family Historian Bridge");
   });
 
-  it("never runs the script when the plugin is older than the server, returning the block result instead", async () => {
+  it("never runs the script when the plugin is older than the Family Historian Bridge, returning the block result instead", async () => {
     let scriptRan = false;
     const result = await runVersionCheckedScript(
       {

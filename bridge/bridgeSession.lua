@@ -133,6 +133,14 @@ end
 local lstPrivateVisibility = newPrivacyLevelList(lastSettings.privateVisibility)
 local lstLivingVisibility = newPrivacyLevelList(lastSettings.livingVisibility)
 
+-- Which MCP client runs the server (Settings popup). Saved when the popup closes, not at
+-- Start: Check for updates... reads it while stopped.
+local lstAiClient = iup.list{dropdown="YES", visiblecolumns=18, "Claude Desktop", "Other"}
+lstAiClient.value = lastSettings.aiClient == "other" and "2" or "1"
+local function currentAiClient()
+    return lstAiClient.value == "2" and "other" or "claude"
+end
+
 local SETTINGS_HELP_URL = "https://www.family-historian.co.uk/help/fh8/aiconnector-settings.html"
 -- iup.link's default ACTION opens url in the browser (IupHelp).
 local lnkPrivacyHelp = iup.link{title="More about privacy settings", url=SETTINGS_HELP_URL}
@@ -158,9 +166,13 @@ local btnExit   = iup.button{title="Exit", padding="4x4"}
 local btnUpdate = iup.button{title="Check for updates...", padding="4x4"}
 -- Under btnUpdate, filled only when Claude Desktop's alias is missing (see
 -- refreshClaudeDesktopHint). Start filled so the dialog's MINSIZE reserves their width.
-local CLAUDE_LINK_TITLE = "Get Claude Desktop"
 local lblClaudeMissing = iup.label{title=connectorUpdate.CLAUDE_MISSING}
-local lnkClaudeMissing = iup.link{title=CLAUDE_LINK_TITLE, url=connectorUpdate.CLAUDE_DOWNLOAD_URL}
+-- Right of the hint row: the installed Claude Desktop extension (connectorUpdate.connectionLabel).
+-- Seeded with the longest text so the width IUP fixes at map time fits it.
+local lblConnection = iup.label{title=connectorUpdate.connectionLabel("99.99.99"), alignment="ARIGHT"}
+-- Takes lblConnection's place when the extension isn't installed: runs Check for updates...
+local lnkInstallBridge = iup.link{title=connectorUpdate.INSTALL_BRIDGE_LINK, url=""}
+local lnkClaudeMissing = iup.link{title=connectorUpdate.CLAUDE_LINK_TITLE, url=connectorUpdate.CLAUDE_DOWNLOAD_URL}
 
 -- true/false on Windows; nil under Wine or when it can't be checked.
 local function claudeDesktopFound()
@@ -174,10 +186,52 @@ local function claudeDesktopFound()
     return exists == true
 end
 
+-- The installed Claude Desktop extension's version, false, or nil (connectorUpdate.installedConnection).
+local function installedConnection()
+    local ok, result = pcall(function()
+        local fhfu = require("fhFileUtils")
+        local fs = {
+            listFolder = function(path)
+                if not fhfu.folderExists(path) then return nil end
+                local paths = {}
+                for _, item in ipairs(fhfu.getFolderContents(path, false, false) or {}) do
+                    paths[#paths + 1] = item.path
+                end
+                return paths
+            end,
+            folderExists = function(path) return fhfu.folderExists(path) == true end,
+            fileExists = function(path) return fhfu.fileExists(path) == true end,
+            readFile = function(path)
+                local handle = io.open(path, "rb")
+                if not handle then return nil end
+                local text = handle:read("a")
+                handle:close()
+                return text
+            end,
+        }
+        return connectorUpdate.installedConnection(
+            { localAppData = os.getenv("LOCALAPPDATA"), appData = os.getenv("APPDATA") }, fs)
+    end)
+    if ok then return result end
+    return nil
+end
+
+-- The Updates frame's second line: the Claude Desktop hint when it is missing, otherwise
+-- the installed connection's version. Returns claudeDesktopFound(), or nil for another AI
+-- client (nothing shown then).
 local function refreshClaudeDesktopHint()
-    local found = claudeDesktopFound()
-    lblClaudeMissing.title = (found == false) and connectorUpdate.CLAUDE_MISSING or ""
-    lnkClaudeMissing.title = (found == false) and CLAUDE_LINK_TITLE or ""
+    -- Not `aiClient == "claude" and claudeDesktopFound() or nil`: that turns false into nil.
+    local aiClient = currentAiClient()
+    local claudeFound = nil
+    if aiClient == "claude" then claudeFound = claudeDesktopFound() end
+    local row, found = connectorUpdate.updatesRow(aiClient, claudeFound, installedConnection)
+    lblClaudeMissing.title = row.hint
+    lnkClaudeMissing.title = row.hintLink
+    lblConnection.title = row.status
+    lnkInstallBridge.title = row.installLink
+    -- Labels keep the width from the last layout; an empty one is 0 wide and would clip
+    -- new text, so lay the dialog out again.
+    iup.Refresh(lblConnection)
     return found
 end
 
@@ -210,7 +264,7 @@ local dlg = iup.dialog{
         iup.frame{
             iup.vbox{
                 iup.hbox{btnUpdate, iup.fill{}, lblVersion, alignment="ACENTER", margin="0x0"},
-                iup.hbox{lblClaudeMissing, lnkClaudeMissing, gap="6", margin="0x0"},
+                iup.hbox{lblClaudeMissing, lnkClaudeMissing, iup.fill{}, lblConnection, lnkInstallBridge, gap="6", margin="0x0"},
                 gap="6", margin="0x0"
             },
             title="Updates", padding="8x8", expand="HORIZONTAL"
@@ -235,7 +289,7 @@ iup.SetAttribute(dlg, "NATIVEPARENT", fhGetContextInfo("CI_PARENT_HWND"))
 -- play), which is the deliberate trade-off here.
 lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (read-write)" ..
     "\nLast request handled at 00:00:00" ..
-    "\nVersion mismatch: Bridge 99.99.99 vs server 99.99.99 (major version differs)" ..
+    "\nVersion mismatch: AI Connector 99.99.99 vs Family Historian Bridge 99.99.99 (major version differs)" ..
     "\n" .. sessionPolicy.changesAppliedMarker(99)
 -- Map first so RASTERSIZE is populated, then use that as the floor for MINSIZE --
 -- otherwise a user could resize the dialog small enough to push the Start/Stop buttons
@@ -285,6 +339,14 @@ local dlgSettings = iup.dialog{
             -- padding leaves it tight against the bottom border, and (x) indents it to
             -- line up with the labels, which IUP insets from the frame edge more than a
             -- bare toggle.
+            iup.frame{
+                iup.vbox{
+                    iup.hbox{iup.label{title="The Family Historian Bridge runs in:"}, lstAiClient, gap="8", alignment="ACENTER"},
+                    iup.label{title="See help for more details."},
+                    gap="6"
+                },
+                title="AI client", padding="8x8"
+            },
             iup.frame{iup.vbox{togDebugLogging, margin="16x4"}, title="Debug", padding="8x8"},
             gap="10", normalizesize="HORIZONTAL"
         },
@@ -297,6 +359,21 @@ local dlgSettings = iup.dialog{
 -- NATIVEPARENT'd above FH, and a child also parented straight to FH could render behind dlg.
 dlgSettings.parentdialog = dlg
 
+-- A native message box owned by the main dialog, so it stays on top of it and centred over
+-- it (iup.Alarm/iup.Message take no parent). buttons is "OK" or "YESNO"; returns true for
+-- OK/Yes.
+local function messageBox(title, text, buttons)
+    local box = iup.messagedlg{
+        title=title, value=text, buttons=buttons or "OK",
+        dialogtype=(buttons == "YESNO") and "QUESTION" or "INFORMATION",
+    }
+    box.parentdialog = dlg
+    box:popup(iup.CENTERPARENT, iup.CENTERPARENT)
+    local response = box.buttonresponse
+    box:destroy()
+    return response == "1"
+end
+
 function btnSettingsOk:action()
     return iup.CLOSE
 end
@@ -306,7 +383,9 @@ function btnSettingsHelp:action()
 end
 
 function btnSettings:action()
-    dlgSettings:popup(iup.CENTER, iup.CENTER)
+    dlgSettings:popup(iup.CENTERPARENT, iup.CENTERPARENT)
+    sessionSettings.saveAiClient(currentAiClient())
+    refreshClaudeDesktopHint()
 end
 
 local function currentAccessMode()
@@ -543,12 +622,12 @@ function timPoll:action_cb()
             serverMismatchError = nil
         else
             local fix = severity == "block"
-                and "This plugin is older than the server. In the AI Connector, click Stop, then Check for updates."
-                or "The server is older than this plugin. In the AI Connector, click Stop, then Check for updates."
-            currentVersionWarning = "\nVersion mismatch: Bridge " .. BRIDGE_VERSION .. " vs server " ..
+                and "This AI Connector is older than the Family Historian Bridge. In the AI Connector, click Stop, then Check for updates."
+                or "The Family Historian Bridge is older than this AI Connector. In the AI Connector, click Stop, then Check for updates."
+            currentVersionWarning = "\nVersion mismatch: AI Connector " .. BRIDGE_VERSION .. " vs Family Historian Bridge " ..
                 request.serverVersion .. ". Claude's requests are refused. " .. fix
-            serverMismatchError = "The AI Connector plugin (v" .. BRIDGE_VERSION .. ") does not match the server (v" ..
-                request.serverVersion .. "), so the plugin refuses this request. " .. fix
+            serverMismatchError = "The AI Connector (v" .. BRIDGE_VERSION .. ") does not match the Family Historian Bridge (v" ..
+                request.serverVersion .. "), so the AI Connector refuses this request. " .. fix
         end
         return
     end
@@ -676,6 +755,7 @@ function btnStart:action()
         debugLogging = currentDebugLogging(),
         privateVisibility = privacySettings.privateVisibility,
         livingVisibility = privacySettings.livingVisibility,
+        aiClient = currentAiClient(),
     })
     -- CI_PROJECT_PUBLIC_FOLDER queried once here, not re-queried per script.
     -- debugLog.start is itself a no-op (a disabled session) when Debug logging is off.
@@ -692,7 +772,8 @@ function btnStart:action()
     dlg.bgcolor = statusColorForMode(currentAccessMode())
     lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (" .. currentAccessMode() .. ")" ..
         "\nWaiting for a connection..." ..
-        "\nNothing yet? Open Claude Desktop, or Stop and click Check for updates."
+        "\nNothing yet? Open " .. (currentAiClient() == "other" and "your AI client" or "Claude Desktop") ..
+        ", or Stop and click Check for updates."
 end
 
 -- Shared by btnStop, Exit and the window's X so the socket/timer teardown can't drift
@@ -728,11 +809,16 @@ end
 -- so the command is converted from the plugin's UTF-8.
 local function connectorUpdateDeps()
     local workFolder = fhGetPluginDataFileName("CURRENT_USER", true)
+    local userProfile = os.getenv("USERPROFILE")
+    local downloadsFolder = userProfile and (userProfile .. "\\Downloads") or workFolder
     return {
         ownVersion = BRIDGE_VERSION,
         pluginPath = connectorUpdate.ownPluginPath(fhGetContextInfo("CI_APP_DATA_FOLDER"), fhGetContextInfo("CI_PLUGIN_NAME")),
         isWine = require("fhUtils").isWine(),
         claudeDesktopFound = refreshClaudeDesktopHint(),
+        installedBridge = installedConnection(),
+        aiClient = currentAiClient(),
+        downloadsPath = function(name) return downloadsFolder .. "\\" .. name end,
         workPath = function(name) return workFolder .. "\\" .. name end,
         download = function(url, path)
             local command, reason = connectorUpdate.curlCommand(url, path)
@@ -750,7 +836,7 @@ local function connectorUpdateDeps()
             return text
         end,
         confirm = function(question)
-            return iup.Alarm("Update AI Connector", connectorUpdate.wrap(question), "Yes", "No") == 1
+            return messageBox("Update AI Connector", connectorUpdate.wrap(question), "YESNO")
         end,
         openMcpb = function(path)
             local ok, code, text = fhShellExecute("claude-desktop.exe", '"' .. path .. '"')
@@ -768,7 +854,8 @@ function btnUpdate:action()
     btnStart.active = "NO"
     btnSettings.active = "NO"
     btnUpdate.active = "NO"
-    local ok, result = pcall(connectorUpdate.run, connectorUpdateDeps())
+    -- Deps built inside the pcall too, so a failure there still re-enables the buttons.
+    local ok, result = pcall(function() return connectorUpdate.run(connectorUpdateDeps()) end)
     if not ok then
         result = { message = "The update stopped unexpectedly: " .. tostring(result), openUrl = connectorUpdate.PAGE_URL }
     end
@@ -776,10 +863,20 @@ function btnUpdate:action()
     btnSettings.active = "YES"
     btnUpdate.active = "YES"
     lblStatus.title = "Not listening."
-    if result.message then iup.Message("Update AI Connector", connectorUpdate.wrap(result.message)) end
+    if result.message then messageBox("Update AI Connector", connectorUpdate.wrap(result.message)) end
     if result.openUrl then iup.Help(result.openUrl) end
     -- This plugin's file now holds the new version; the code running here is the old one.
     if result.bridgeReplaced then return iup.CLOSE end
+    refreshClaudeDesktopHint()
+end
+
+-- A link's DEFAULT return opens its url, so anything but CLOSE is IGNORE.
+function lnkInstallBridge:action()
+    if btnUpdate.active == "NO" then
+        messageBox("Install the Family Historian Bridge", "Click Stop first, then click this link again.")
+        return iup.IGNORE
+    end
+    return (btnUpdate:action() == iup.CLOSE) and iup.CLOSE or iup.IGNORE
 end
 
 -- Exit and the window's X both funnel through here. Confirms only when a Session is
@@ -790,8 +887,7 @@ local function confirmAndStopSession()
     -- Freshness-confirm rule lives in sessionPolicy.lua so it's testable standalone.
     -- `server ~= nil` is this file's own "is a Session running" check.
     if sessionPolicy.shouldConfirmBeforeExit(server ~= nil, lastRequestHandledTime, os.time(), RECENT_ACTIVITY_CONFIRM_SECONDS) then
-        local pressed = iup.Alarm("Confirm Exit", "A request was just handled -- close anyway?", "Yes", "No")
-        if pressed ~= 1 then
+        if not messageBox("Confirm Exit", "A request was just handled -- close anyway?", "YESNO") then
             return false
         end
     end

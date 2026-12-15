@@ -155,6 +155,6 @@ describe("updateAvailableNote", () => {
 
   it("fires when only the Bridge is behind, naming both installed versions", () => {
     const note = updateAvailableNote("2.5.0", "2.5.0", "2.4.0");
-    expect(note).toContain("MCP server 2.5.0, Bridge plugin 2.4.0");
+    expect(note).toContain("Family Historian Bridge 2.5.0, AI Connector 2.4.0");
   });
 });

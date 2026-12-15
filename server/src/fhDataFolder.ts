@@ -58,7 +58,7 @@ export async function resolveFhDataFolder(
       }
       return {
         errorResult: textResult(
-          `No FH Bridge Session is running, so the ${folderLabel} folder location can't be looked up live. Either ask the user to click Start in the FH Bridge dialog and retry, or ask them to confirm their ${folderLabel} folder path themselves and pass it as the path parameter.`,
+          `No FH Bridge Session is running, so the ${folderLabel} folder location can't be looked up live. Either ask the user to click Start in the AI Connector in Family Historian and retry, or ask them to confirm their ${folderLabel} folder path themselves and pass it as the path parameter.`,
           true,
         ),
       };

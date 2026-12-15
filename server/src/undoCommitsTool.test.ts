@@ -99,7 +99,7 @@ describe("handleUndoCommits", () => {
   it("tells the user to update an older Bridge that does not know UNDO", async () => {
     const result = await handleUndoCommits({}, deps('{"error":"expected STOP or LUA <n>"}'));
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toMatch(/update the Bridge/i);
+    expect(textOf(result)).toMatch(/Check for updates/);
   });
 
   it("explains a missing Session", async () => {
