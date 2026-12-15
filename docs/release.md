@@ -125,8 +125,9 @@ git push origin vX.Y.Z
 The public GitHub mirror (`family-historian/Family-Historian-Bridge`, tracked at issue
 #132) syncs a separate `release` branch, cut only at release time — not `main` tracked
 commit-by-commit, so day-to-day dev churn stays off GitHub. The branch is the tag's tree
-minus internal-only files (LAN addresses in `docs/agents/issue-tracker.md`, this file,
-`.serena/memories/issue_tracker.md`); the list lives in `scripts/build-release-branch.sh`.
+minus internal-only files and folders (LAN addresses in `docs/agents/issue-tracker.md`, this
+file, and the dev-only `Teaching/`, `.claude/` and `.serena/`); the list lives in
+`scripts/build-release-branch.sh`.
 Forgejo's push mirror (Branch Filter: `release`) carries it over on its next sync:
 
 ```bash
