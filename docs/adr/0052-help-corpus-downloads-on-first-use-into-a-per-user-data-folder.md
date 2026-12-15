@@ -6,8 +6,13 @@ which would wipe files the help-update check writes into `server/data`. So the s
 its writable files in a per-user data folder shared by the Claude plugin and the `.mcpb`
 extension:
 
-- Windows: `%LOCALAPPDATA%\Family Historian Bridge\`
-- macOS: `~/Library/Application Support/Family Historian Bridge/`
+- Windows: `%LOCALAPPDATA%\Calico Pie\Family Historian Bridge\`
+- macOS: `~/Library/Application Support/Calico Pie/Family Historian Bridge/`
+
+The `Calico Pie` level matches FH8's own `C:\ProgramData\Calico Pie\Family Historian 8`. The
+folder is per-user, not in ProgramData, because there's no installer to grant write access
+there: files one Windows account creates in ProgramData can't be replaced by another account,
+so their help-update checks would fail. macOS's machine-wide equivalent needs admin rights.
 
 The help corpus, its `.meta.json` and `update-check.json` live there. The server reads the
 corpus from the data folder first, then from a bundled copy (the `.mcpb` keeps one; the
