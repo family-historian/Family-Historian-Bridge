@@ -171,7 +171,7 @@ the AI Connector plugin (`.fh_lua`) and the MCP server (`.mcpb`) from the
 restart Claude Desktop and reopen the AI Connector in Family Historian.
 
 The check sends only the version number, never anything from your project. To turn it off,
-untick **Check for updates** on the extension in Claude Desktop (Settings → Extensions).
+untick **Check for updates** on the extension in Claude Desktop (Settings → Desktop app → Extensions).
 If you're offline the check fails silently and tries again the next day.
 
 ### Plugin older than the server

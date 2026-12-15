@@ -58,7 +58,7 @@ moment they click Stop (or after 15 minutes idle by default).
 ## Install
 
 Download two files from the [latest release](https://github.com/family-historian/Family-Historian-Bridge/releases)
-— the `.mcpb` (install via Claude Desktop's own Settings → Extensions → Advanced Settings →
+— the `.mcpb` (install via Claude Desktop's own Settings → Desktop app → Extensions → Advanced Settings →
 Install Extension; double-clicking it doesn't work on Windows) and `AI_Connector.fh_lua`
 (load via FH's Tools → Plugins → New, or just double-click it). No building, no command
 line. Later updates: the AI Connector's **Check for updates...** button installs both.

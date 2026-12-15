@@ -24,7 +24,7 @@ carrying genealogy data or other personal information:
   server asks family-historian.co.uk which AI Connector version is current, so Claude can
   tell you when a newer one is available. The request sends only the server's version
   number; like any web request, the site sees your IP address. Turn it off with the
-  **Check for updates** setting on the extension in Claude Desktop (Settings → Extensions).
+  **Check for updates** setting on the extension in Claude Desktop (Settings → Desktop app → Extensions).
 
 **Data storage:** No genealogy data is written to disk by this software beyond FH's own
 project file, which you already control. `check_fh_help_updates` caches the downloaded

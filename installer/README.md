@@ -35,7 +35,7 @@ hint if it's missing.
 
 `node installer/build-dxt.mjs [--verify]` builds a `.mcpb` bundle for the server --
 `installer/output/fh-mcp-bridge-<version>.mcpb` -- installable via Claude Desktop's
-Settings -> Extensions -> Advanced settings -> Install Extension, or by the AI Connector's
+Settings -> Desktop app -> Extensions -> Advanced settings -> Install Extension, or by the AI Connector's
 Check for updates... button (#209), instead of the platform installers
 above. Originally issue #59's prototype, now wired as the last step of both
 `release-mac.sh` and `release-windows.ps1` (each running it with `--verify`); still

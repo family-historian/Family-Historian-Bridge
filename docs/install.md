@@ -29,7 +29,7 @@ That's everything.
 1. Download the `fh-mcp-bridge-X.Y.Z.mcpb` file from the
    [latest release](https://github.com/family-historian/Family-Historian-Bridge/releases) (the
    `X.Y.Z` is a version number).
-2. In Claude Desktop, open **Settings → Extensions → Advanced Settings → Install Extension**,
+2. In Claude Desktop, open **Settings → Desktop app → Extensions → Advanced Settings → Install Extension**,
    and select the downloaded `.mcpb` file. Double-clicking the `.mcpb` doesn't work on
    Windows: Claude Desktop doesn't register the file type, so Windows doesn't know what to
    open it with.

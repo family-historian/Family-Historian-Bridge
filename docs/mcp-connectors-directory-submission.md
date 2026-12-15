@@ -26,7 +26,7 @@ existing desktop extension listings are deprecated. A local server is listed onl
 | Plugin from the directory | Ignored | Loads | Loads |
 | `.mcpb` installed by hand | Loads | | |
 
-A hand install is Settings > Extensions > Advanced settings > Install Extension, or the AI
+A hand install is Settings > Desktop app > Extensions > Advanced settings > Install Extension, or the AI
 Connector's **Check for updates...** button (#209). Double-click doesn't work on Windows:
 Claude Desktop's MSIX package registers no `.mcpb` file type. Chat users need that route. Confirmed 2026-12-15: with the
 `.mcpb` installed by hand, an ordinary chat in Claude Desktop listed the Bridge tools and got a
