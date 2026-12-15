@@ -21,8 +21,8 @@ local M = {}
 -- requires sourceHelper.lua and sessionLogHelper.lua from inside a function body, not at
 -- module load time). Order here is arbitrary — see the note above.
 M.MODULE_NAMES = {
-  "approxMatch", "bridgeSession", "candidateHelper", "commitStack", "debugLog", "discoveryUtil", "factHelper", "familyHelper", "jsonEncode", "mediaFileSystem", "mediaHelper", "nameMatch", "noteEditHelper", "personEventsHelper", "privateSection", "requestFraming", "richTextHelper", "sourceDiscoveryHelper",
-  "runScript", "sandbox", "sessionLogHelper", "sessionPolicy", "sessionSettings",
+  "approxMatch", "bridgeSession", "candidateHelper", "commitStack", "connectorUpdate", "debugLog", "discoveryUtil", "factHelper", "familyHelper", "jsonDecode", "jsonEncode", "mediaFileSystem", "mediaHelper", "nameMatch", "noteEditHelper", "personEventsHelper", "privateSection", "requestFraming", "richTextHelper", "sourceDiscoveryHelper",
+  "runScript", "sandbox", "sessionLogHelper", "sessionPolicy", "sessionSettings", "sha256",
   "sourceHelper", "textSearchHelper", "timeoutDisplay", "userModules", "utf8Fold", "versionCompare", "versionLabel", "watchdog", "witnessRoleHelper",
 }
 

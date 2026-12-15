@@ -5,6 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildManifest, readToolCatalog } from "./manifest.mjs";
 
 // Every top-level key the MCPB v0.4 manifest schema
@@ -123,6 +124,13 @@ test("buildManifest gives every declared tool a non-empty description", () => {
     assert.equal(typeof tool.description, "string", `${tool.name} description must be a string`);
     assert.ok(tool.description.length > 0, `${tool.name} needs a non-empty description`);
   }
+});
+
+test("buildManifest names the bundled icon, which exists as a PNG", () => {
+  const { icon } = buildManifest({ version: "0.6.0" });
+  assert.equal(icon, "icon.png");
+  const bytes = readFileSync(new URL(`./${icon}`, import.meta.url));
+  assert.deepEqual([...bytes.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 });
 
 test("buildManifest's only user_config is check_for_updates, on by default", () => {

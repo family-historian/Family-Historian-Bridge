@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- The AI Connector dialog has an **Updates** section with a **Check for updates...** button. It downloads the published AI Connector and Claude Desktop connection from family-historian.co.uk, checks both against their published sha256, replaces the plugin and opens the connection in Claude Desktop's own install dialog. Under Wine or CrossOver it opens the AI Connector page instead. If Claude Desktop isn't installed, the section says so and links to its download. Update notices and version-mismatch messages now point to the button (#209).
+- Claude Desktop shows the Family Historian icon for the extension, instead of a generic one (#209).
+
 ### Changed
 
 - The Settings dialog's "Visibility" box is now "Privacy: what the AI assistant can see", with on-screen explanation, rows labelled "People flagged Private" and "People flagged Living", options renamed to Full access / Name and sex only / Hidden completely (least restrictive first), and a "More about privacy settings" link and Help button that open the AI Connector Settings help page in place of the old "Experimental" message box. The idle timeout now reads "Stop the session after N minutes of inactivity". Error messages, tool descriptions and `run_lua` guidance say "Privacy settings" instead of "Visibility settings", and "hidden completely" instead of "Excluded". (#206)

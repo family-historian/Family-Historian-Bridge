@@ -50,6 +50,8 @@ export function buildManifest({ version }) {
     version,
     description:
       "Lets Claude query and edit your open Family Historian project via a companion FH plugin.",
+    // 512x512 PNG at the bundle root; build-dxt.mjs copies installer/dxt/icon.png there.
+    icon: "icon.png",
     author: {
       name: "Calico Pie Limited",
       email: "support@family-historian.co.uk",

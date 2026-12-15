@@ -150,6 +150,7 @@ describe("updateAvailableNote", () => {
     expect(note).toContain(AI_CONNECTOR_PAGE);
     expect(note).toContain(".fh_lua");
     expect(note).toContain(".mcpb");
+    expect(note).toContain("Check for updates");
   });
 
   it("fires when only the Bridge is behind, naming both installed versions", () => {

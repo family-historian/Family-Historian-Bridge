@@ -251,6 +251,7 @@ describe("checkBridgeVersion", () => {
     expect(text).toContain("older than the server");
     expect(text).toContain("https://www.family-historian.co.uk/ai-connector");
     expect(text).toContain("AI Connector*.fh_lua");
+    expect(text).toContain("Check for updates");
   });
 
   it("blocks a plugin too old to report its version", async () => {

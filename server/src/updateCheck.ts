@@ -5,6 +5,10 @@ import fs from "node:fs/promises";
 export const UPDATE_CHECK_URL =
   "https://www.family-historian.co.uk/wp-json/fh-ai-connector/v1/latest";
 export const AI_CONNECTOR_PAGE = "https://www.family-historian.co.uk/ai-connector";
+// The AI Connector's own update button. Older plugins don't have it, so every message
+// using this also keeps the manual download route.
+export const UPDATE_BUTTON_STEPS =
+  "In Family Historian, open the AI Connector, click Stop, then click Check for updates (under Updates)";
 
 // `.mcpb` user_config `check_for_updates` arrives here as the string "false" when unticked.
 export const UPDATE_CHECK_ENV = "FH_AI_CONNECTOR_UPDATE_CHECK";
@@ -124,7 +128,8 @@ export function updateAvailableNote(
       : `version ${serverVersion}`;
   return (
     `Update available: AI Connector ${latest} is on ${AI_CONNECTOR_PAGE} ` +
-    `(installed: ${installed}). Updating takes both downloads from that page: the AI Connector ` +
+    `(installed: ${installed}). ${UPDATE_BUTTON_STEPS}: it installs both parts. ` +
+    `If that button isn't there, take both downloads from that page: the AI Connector ` +
     `plugin (.fh_lua) for Family Historian and the MCP server (.mcpb) for Claude Desktop. ` +
     `After installing both, restart Claude Desktop and reopen the AI Connector in Family Historian.`
   );

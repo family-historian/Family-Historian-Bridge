@@ -59,6 +59,7 @@ local sessionSettings = require("sessionSettings")
 local debugLog = require("debugLog")
 local sessionLogHelper = require("sessionLogHelper")
 local userModules = require("userModules")
+local connectorUpdate = require("connectorUpdate")
 
 local PORT = 8734
 -- Last-used Access mode and idle-timeout minutes, loaded once here so the widgets below
@@ -151,6 +152,34 @@ local btnStop   = iup.button{title="Stop", padding="4x4", active="NO"}
 -- Always active, Session running or not -- mirrors the window's X, likewise clickable
 -- regardless of Session state.
 local btnExit   = iup.button{title="Exit", padding="4x4"}
+-- Downloads and installs the published AI Connector and Claude Desktop connection
+-- (connectorUpdate.lua). Visible always, usable only while stopped: it may replace this
+-- plugin's own file.
+local btnUpdate = iup.button{title="Check for updates...", padding="4x4"}
+-- Under btnUpdate, filled only when Claude Desktop's alias is missing (see
+-- refreshClaudeDesktopHint). Start filled so the dialog's MINSIZE reserves their width.
+local CLAUDE_LINK_TITLE = "Get Claude Desktop"
+local lblClaudeMissing = iup.label{title=connectorUpdate.CLAUDE_MISSING}
+local lnkClaudeMissing = iup.link{title=CLAUDE_LINK_TITLE, url=connectorUpdate.CLAUDE_DOWNLOAD_URL}
+
+-- true/false on Windows; nil under Wine or when it can't be checked.
+local function claudeDesktopFound()
+    local okWine, isWine = pcall(function() return require("fhUtils").isWine() end)
+    local localAppData = os.getenv("LOCALAPPDATA")
+    if (okWine and isWine) or not localAppData then return nil end
+    local ok, exists = pcall(function()
+        return require("fhFileUtils").fileExists(connectorUpdate.claudeAliasPath(localAppData))
+    end)
+    if not ok then return nil end
+    return exists == true
+end
+
+local function refreshClaudeDesktopHint()
+    local found = claudeDesktopFound()
+    lblClaudeMissing.title = (found == false) and connectorUpdate.CLAUDE_MISSING or ""
+    lnkClaudeMissing.title = (found == false) and CLAUDE_LINK_TITLE or ""
+    return found
+end
 
 -- Expands both ways, top-aligned: the label is sized once from its title at map time, so
 -- without vertical expansion later, longer text (the marker line) is clipped at the bottom.
@@ -178,7 +207,14 @@ local dlg = iup.dialog{
         -- blank most of the time this dialog is on screen, and a dedicated row costs a
         -- full row height even while empty.
         iup.hbox{btnStart, btnStop, btnSettings, btnExit, lblTimeLeft, gap="10"},
-        iup.hbox{iup.fill{}, lblVersion},
+        iup.frame{
+            iup.vbox{
+                iup.hbox{btnUpdate, iup.fill{}, lblVersion, alignment="ACENTER", margin="0x0"},
+                iup.hbox{lblClaudeMissing, lnkClaudeMissing, gap="6", margin="0x0"},
+                gap="6", margin="0x0"
+            },
+            title="Updates", padding="8x8", expand="HORIZONTAL"
+        },
         margin="10x10", gap="10"
     },
     title="AI Connector",
@@ -207,6 +243,8 @@ lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (read-write)" ..
 dlg:map()
 dlg.minsize = dlg.rastersize
 lblStatus.title = "Not listening."
+-- After MINSIZE is captured, so the hint's line is reserved even when it starts empty.
+refreshClaudeDesktopHint()
 
 -- Settings popup: Idle timeout, Privacy (two Privacy level dropdowns)
 -- and Debug logging. Built once, shown modally via :popup() each time btnSettings is clicked
@@ -505,8 +543,8 @@ function timPoll:action_cb()
             serverMismatchError = nil
         else
             local fix = severity == "block"
-                and "This plugin is older than the server. Download the new AI Connector.fh_lua from https://www.family-historian.co.uk/ai-connector, install it, and delete any older AI Connector*.fh_lua from the Plugins folder."
-                or "The server is older than this plugin. Update the FH MCP Bridge server to match."
+                and "This plugin is older than the server. In the AI Connector, click Stop, then Check for updates."
+                or "The server is older than this plugin. In the AI Connector, click Stop, then Check for updates."
             currentVersionWarning = "\nVersion mismatch: Bridge " .. BRIDGE_VERSION .. " vs server " ..
                 request.serverVersion .. ". Claude's requests are refused. " .. fix
             serverMismatchError = "The AI Connector plugin (v" .. BRIDGE_VERSION .. ") does not match the server (v" ..
@@ -648,11 +686,13 @@ function btnStart:action()
     togReadOnly.active = "NO"
     togReadWrite.active = "NO"
     btnSettings.active = "NO"
+    btnUpdate.active = "NO"
     txtIdleTimeout.active = "NO"
     updateTimeLeftLabel(currentIdleTimeoutSeconds())
     dlg.bgcolor = statusColorForMode(currentAccessMode())
     lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (" .. currentAccessMode() .. ")" ..
-        "\nWaiting for a connection..."
+        "\nWaiting for a connection..." ..
+        "\nNothing yet? Open Claude Desktop, or Stop and click Check for updates."
 end
 
 -- Shared by btnStop, Exit and the window's X so the socket/timer teardown can't drift
@@ -677,10 +717,69 @@ function btnStop:action()
     togReadOnly.active = "YES"
     togReadWrite.active = "YES"
     btnSettings.active = "YES"
+    btnUpdate.active = "YES"
     txtIdleTimeout.active = "YES"
     lblTimeLeft.title = ""
     dlg.bgcolor = STATUS_COLOR_STOPPED
     lblStatus.title = "Not listening."
+end
+
+-- Real FH/Windows side effects for connectorUpdate.run. os.execute takes the ANSI code page,
+-- so the command is converted from the plugin's UTF-8.
+local function connectorUpdateDeps()
+    local workFolder = fhGetPluginDataFileName("CURRENT_USER", true)
+    return {
+        ownVersion = BRIDGE_VERSION,
+        pluginPath = connectorUpdate.ownPluginPath(fhGetContextInfo("CI_APP_DATA_FOLDER"), fhGetContextInfo("CI_PLUGIN_NAME")),
+        isWine = require("fhUtils").isWine(),
+        claudeDesktopFound = refreshClaudeDesktopHint(),
+        workPath = function(name) return workFolder .. "\\" .. name end,
+        download = function(url, path)
+            local command, reason = connectorUpdate.curlCommand(url, path)
+            if not command then return nil, reason end
+            os.remove(path)
+            local ok, _, code = os.execute(fhConvertUTF8toANSI(command))
+            if not ok then return nil, "curl exit code " .. tostring(code) end
+            return true
+        end,
+        readFile = function(path)
+            local handle = io.open(path, "rb")
+            if not handle then return nil end
+            local text = handle:read("a")
+            handle:close()
+            return text
+        end,
+        confirm = function(question)
+            return iup.Alarm("Update AI Connector", connectorUpdate.wrap(question), "Yes", "No") == 1
+        end,
+        openMcpb = function(path)
+            local ok, code, text = fhShellExecute("claude-desktop.exe", '"' .. path .. '"')
+            if ok then return true end
+            return nil, text or ("error " .. tostring(code))
+        end,
+        status = function(text)
+            lblStatus.title = text
+            iup.Redraw(dlg, 1)
+        end,
+    }
+end
+
+function btnUpdate:action()
+    btnStart.active = "NO"
+    btnSettings.active = "NO"
+    btnUpdate.active = "NO"
+    local ok, result = pcall(connectorUpdate.run, connectorUpdateDeps())
+    if not ok then
+        result = { message = "The update stopped unexpectedly: " .. tostring(result), openUrl = connectorUpdate.PAGE_URL }
+    end
+    btnStart.active = "YES"
+    btnSettings.active = "YES"
+    btnUpdate.active = "YES"
+    lblStatus.title = "Not listening."
+    if result.message then iup.Message("Update AI Connector", connectorUpdate.wrap(result.message)) end
+    if result.openUrl then iup.Help(result.openUrl) end
+    -- This plugin's file now holds the new version; the code running here is the old one.
+    if result.bridgeReplaced then return iup.CLOSE end
 end
 
 -- Exit and the window's X both funnel through here. Confirms only when a Session is

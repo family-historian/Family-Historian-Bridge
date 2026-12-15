@@ -77,6 +77,8 @@ console.log("== Installing production-only server dependencies (npm ci --omit=de
 // bundle, and the developer's own server/node_modules (used for `npm test`) is untouched.
 run("npm", ["ci", "--omit=dev"], { cwd: join(stagingDir, "server") });
 
+cpSync(join(installerDir, "dxt", "icon.png"), join(stagingDir, "icon.png"));
+
 const version = readServerVersion();
 console.log(`== Writing manifest.json (version ${version}) ==`);
 writeFileSync(join(stagingDir, "manifest.json"), JSON.stringify(buildManifest({ version }), null, 2));

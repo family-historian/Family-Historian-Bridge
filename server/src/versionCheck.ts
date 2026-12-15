@@ -5,6 +5,7 @@ import {
   textResult,
 } from "./bridgeResponse.js";
 import { logBridgeFailure } from "./bridgeLog.js";
+import { UPDATE_BUTTON_STEPS } from "./updateCheck.js";
 import { SERVER_ROOT } from "./serverVersion.js";
 
 // Bridge/server version-mismatch detection: resolved design at
@@ -283,12 +284,12 @@ export function outdatedPluginMessage(
   const which = bridgeVersion
     ? `The Bridge plugin (v${bridgeVersion}) is older than the server (v${serverVersion}, running from ${serverPath})`
     : `The Bridge plugin is too old to report its version, so it is older than the server (v${serverVersion}, running from ${serverPath})`;
-  return `${which}. An old plugin may not enforce Privacy settings or other protections, so requests are refused. Tell the user to download the new AI Connector.fh_lua from https://www.family-historian.co.uk/ai-connector, install it, and delete any older "AI Connector*.fh_lua" still in the Family Historian Plugins folder (an old and a new copy side by side both load).`;
+  return `${which}. An old plugin may not enforce Privacy settings or other protections, so requests are refused. Tell the user: ${UPDATE_BUTTON_STEPS}. If that button isn't there, download the new AI Connector.fh_lua from https://www.family-historian.co.uk/ai-connector, install it, and delete any older "AI Connector*.fh_lua" still in the Family Historian Plugins folder (an old and a new copy side by side both load).`;
 }
 
 /** The refusal/warning text for a Bridge plugin newer than the server at major.minor. */
 export function newerPluginMessage(bridgeVersion: string, serverVersion: string, serverPath: string): string {
-  return `The Bridge plugin (v${bridgeVersion}) is newer than the server (v${serverVersion}, running from ${serverPath}). The plugin refuses requests from a server that does not match it, so requests are refused. Tell the user to update the FH MCP Bridge server to v${bridgeVersion.replace(/\.\d+$/, ".x")} or later, then restart Claude.`;
+  return `The Bridge plugin (v${bridgeVersion}) is newer than the server (v${serverVersion}, running from ${serverPath}). The plugin refuses requests from a server that does not match it, so requests are refused. Tell the user: ${UPDATE_BUTTON_STEPS}, which installs the matching server. Otherwise update the FH MCP Bridge server to v${bridgeVersion.replace(/\.\d+$/, ".x")} or later, then restart Claude.`;
 }
 
 /** Appends a version-check note (if any) to a tool result's first text block. */
