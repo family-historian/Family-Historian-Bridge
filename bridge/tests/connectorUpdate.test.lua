@@ -176,7 +176,7 @@ deps, log = fakeDeps({ ownVersion = "2.7.0" })
 r = cu.run(deps)
 check(r.ok and not r.bridgeReplaced and log.replaced == nil, 'same version: installs the .mcpb only')
 check(#log.downloads == 2, 'same version: downloads only the check and the .mcpb')
-check(contains(log.question, "up to date"), 'same version: says the AI Connector is up to date')
+check(contains(log.question, "Install the Family Historian Bridge (version 2.7.0) in Claude Desktop?"), 'same version: asks to install the Family Historian Bridge')
 check(contains(r.message, "already installed") and not contains(r.message, "closes"), 'same version: explains an installed connection just shows its page, and stays open')
 
 deps, log = fakeDeps({ ownVersion = "2.8.0" })

@@ -286,8 +286,8 @@ function M.run(deps)
     question = replaceBridge
     and ("Update to AI Connector " .. latest.version .. "?\n\nThis downloads version " .. latest.version ..
       " of the AI Connector and of the Family Historian Bridge, replaces this AI Connector, and opens the Family Historian Bridge in Claude Desktop, which asks you to confirm the install or update.\n\nAfterwards, close and reopen the AI Connector.")
-    or ("Install the Family Historian Bridge in Claude Desktop (version " .. latest.version ..
-      ")?\n\nThis AI Connector is up to date. This downloads the matching Family Historian Bridge and opens it in Claude Desktop, which asks you to confirm the install unless it's already installed.")
+    or ("Install the Family Historian Bridge (version " .. latest.version ..
+      ") in Claude Desktop?\n\nClaude Desktop will be opened in another window. You will need to click 'Install' within the Claude Desktop window. Proceed?")
   end
   if not deps.confirm(question) then
     return { ok = false, message = nil }
@@ -355,12 +355,11 @@ function M.run(deps)
       message = done .. " couldn't be opened: " .. tostring(reason) .. ". If it isn't installed, install it from " .. M.CLAUDE_DOWNLOAD_URL .. ", then " .. retry }
   end
 
-  local message = replaceBridge
-    and "Claude Desktop is showing the new Family Historian Bridge: click Install or Update."
-    or "Claude Desktop is showing the Family Historian Bridge. If it offers Install, click it. If it's already installed, Claude Desktop just shows its page and there's nothing more to do."
-  if replaceBridge then message = message .. reopen end
-  message = message .. "\n\nIf Claude doesn't pick up the new Family Historian Bridge, restart Claude Desktop."
-  return { ok = true, bridgeReplaced = replaceBridge, message = message }
+  if not replaceBridge then
+    return { ok = true, bridgeReplaced = false, message = "In the Claude Desktop window, you should see \"Family Historian Bridge\". If there is an 'Install' button, click it. Otherwise, if Family Historian Bridge is already installed, there is nothing more to do." }
+  end
+  return { ok = true, bridgeReplaced = true,
+    message = "Claude Desktop is showing the new Family Historian Bridge: click Install or Update." .. reopen }
 end
 
 return M
