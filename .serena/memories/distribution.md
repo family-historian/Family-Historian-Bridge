@@ -9,7 +9,10 @@ State checked 2026-12-14. Re-check live sources before relying on it.
 - Submitted to Anthropic 2026-11-01 as a Desktop Extension (#132, closed). The directory no
   longer accepts MCPB; a local server needs a plugin bundle, whose local servers don't load in
   Claude app chat.
-- Decided 2026-12-15 (#208): list a Claude plugin (Cowork, Claude Code) alongside the `.mcpb`
-  extension for chat; Simon submits, author Calico Pie. Help corpus and data: ADR 0052.
-  Work items: #208 body. Rules and sources: `docs/mcp-connectors-directory-submission.md`.
+- #208 on hold (2026-12-15): Claude plugin on hold, provisionally (option d). A Claude plugin's
+  server needs Node on the user's PC; the `.mcpb` uses Claude Desktop's built-in Node and works in
+  all Desktop conversations, Cowork included. Revisit if Simon argues for shipping Node with FH8,
+  Anthropic bundles a runtime, or `.mcpb` loses support. ADR 0052 is proposed/on hold.
+- #209: AI Connector installs the `.mcpb` itself (curl.exe + `claude-desktop.exe` alias; Windows
+  Claude registers no `.mcpb` file type, so double-click doesn't work). Rules and sources: `docs/mcp-connectors-directory-submission.md`.
 - FH Plugin Store: `family-historian.co.uk/pluginstore`, Author Application process.

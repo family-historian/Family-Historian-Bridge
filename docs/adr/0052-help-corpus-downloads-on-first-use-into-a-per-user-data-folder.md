@@ -1,4 +1,12 @@
+---
+status: proposed
+---
+
 # Help corpus downloads on first use into a per-user data folder
+
+**On hold (2026-12-15):** this serves the Claude plugin, which is on hold (#208). The `.mcpb`
+extension keeps bundling the corpus and writing to `server/data`. Implement this if the Claude
+plugin is revisited.
 
 The Claude Directory holds for manual review any non-image file over 256 KiB, and
 `fh-help-corpus.jsonl` is about 3 MB. A Claude plugin update also replaces the plugin folder,
