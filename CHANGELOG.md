@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.7.0
+
 ### Added
 
 - Claude can look up how Family Historian frames a person's face or part of a picture on a media link (`_AREA`, including Link Notes, `_NOTA`), and where media files belong: the project's `Media` folder, `FILE` paths starting `Media\`, and checking existing sub-folders before adding new media (#212).
