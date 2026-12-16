@@ -4,6 +4,7 @@
 
 ### Added
 
+- Claude can look up how Family Historian frames a person's face or part of a picture on a media link (`_AREA`, including Link Notes, `_NOTA`), and where media files belong: the project's `Media` folder, `FILE` paths starting `Media\`, and checking existing sub-folders before adding new media (#212).
 - The AI Connector dialog has an **Updates** section with a **Check for updates...** button. It downloads the published AI Connector and Claude Desktop connection from family-historian.co.uk, checks both against their published sha256, replaces the plugin and opens the connection in Claude Desktop's own install dialog. Under Wine or CrossOver it opens the AI Connector page instead. If Claude Desktop isn't installed, the section says so and links to its download. Update notices and version-mismatch messages now point to the button (#209).
 - Claude Desktop shows the Family Historian icon for the extension, instead of a generic one (#209).
 - AI Connector Settings has an **AI client** choice: Claude Desktop (default) or Other. With Other, **Check for updates...** saves the MCP server package (`.mcpb`) to Downloads for you to install in your own client, and the Claude Desktop checks are skipped (#209).

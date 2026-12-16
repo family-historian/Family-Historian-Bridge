@@ -380,6 +380,17 @@ describe("the real bundled corpus", () => {
     expect(placeResults.matches.map((r) => r.id)).toContain("data-reference-qualifiers-place-latlong");
   });
 
+  it("returns the media frame-link and media file-path entries for their queries (issue #212)", () => {
+    const frame = searchGedcomKnowledge(corpus, "media frame face area in picture");
+    expect(frame.matches.map((r) => r.id)).toContain("media-frame-links-area");
+    expect(grepGedcomKnowledge(corpus, "_NOTA").matches.map((r) => r.id)).toContain("media-frame-links-area");
+
+    const paths = searchGedcomKnowledge(corpus, "media file path folder");
+    expect(paths.matches.map((r) => r.id)).toContain("media-file-paths");
+    const pathEntry = getGedcomKnowledgeEntry(corpus, "media-file-paths")!;
+    expect(pathEntry.text).toContain("CI_PROJECT_DATA_FOLDER");
+  });
+
   it("does not contain excluded raw-export wire mechanics (ADR 0003 scope)", () => {
     // _SRCT is deliberately not in this list: it's also a live record-type tag (Source
     // Template record), reachable via run_lua the same way as INDI/FAM/SOUR — see
