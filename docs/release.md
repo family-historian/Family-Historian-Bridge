@@ -17,7 +17,7 @@ below). `installer/release-mac.sh`, `installer/release-windows.ps1`,
 longer part of this checklist — they built the retired zip/exe artifacts. Their removal is a
 separate follow-up issue, not done as part of the ADR 0035 change.
 
-**Steps 8 and 9 (create the Forgejo and GitHub releases + upload the assets) are mandatory for every release,
+**Steps 8, 9 and 10 (create the Forgejo and GitHub releases, upload the assets, stage them on family-historian.co.uk) are mandatory for every release,
 not an optional extra.** A version bump/tag with no matching Forgejo release is an
 incomplete release — don't stop at step 6. Step 9's GitHub release is where public users download from. (0.9.0 shipped this way once, caught and fixed
 after the fact; see CHANGELOG/git history around 2026-08-07.)
@@ -185,6 +185,31 @@ gh release create vX.Y.Z -R family-historian/Family-Historian-Bridge \
   "$TMPDIR/AI_Connector.fh_lua" "installer/output/fh-mcp-bridge-X.Y.Z.mcpb"
 ```
 `$BODY` is the same CHANGELOG extract from step 8. Check the result lists exactly the two assets.
+
+## 10. Stage the assets on family-historian.co.uk (Krystal)
+
+The website's downloads and the AI Connector's **Check for updates...** come from
+family-historian.co.uk, not GitHub. Stage each release in its own folder under
+`~/family-historian.co.uk/ai/`, named with dashes (`2-7-0` for 2.7.0), holding the same two
+files with their usual names: `AI Connector.fh_lua` (with the space) and
+`fh-mcp-bridge-X.Y.Z.mcpb`. Access is the `krystal` host in `~/.ssh/config` (port 722).
+
+```bash
+V=X.Y.Z; D=${V//./-}
+ssh krystal "test -e ~/family-historian.co.uk/ai/$D && echo EXISTS || mkdir -m 755 ~/family-historian.co.uk/ai/$D"
+scp -P 722 "bridge/dist/AI Connector.fh_lua" "installer/output/fh-mcp-bridge-$V.mcpb" \
+  "krystal:family-historian.co.uk/ai/$D/"
+shasum -a 256 "bridge/dist/AI Connector.fh_lua" "installer/output/fh-mcp-bridge-$V.mcpb"
+ssh krystal "cd ~/family-historian.co.uk/ai && sha256sum $D/* && ls -la $D"
+```
+
+Stop if the folder already exists. Check that both hashes match the local files and that the
+folder is `drwxr-xr-x` like its neighbours. `mkdir` without `-m` gives a group-writable folder,
+so `chmod 755` it if needed.
+
+This only stages the files. Don't change the public download links or the version check's
+`sha256` values: Jane switches them over once the release's documentation is ready. Give her
+the two sha256 values from above for that.
 
 ## Risks in this process worth knowing about
 
