@@ -1,7 +1,7 @@
 -- Standalone tests for bridge/scripts/bundler.lua. Run with: lua bridge/tests/build.test.lua
 -- No FH/socket/iup dependency, same as the rest of bridge/tests/.
 
-package.path = package.path .. ';' .. arg[0]:match("(.*[/\\])") .. '../scripts/?.lua'
+package.path = package.path .. ';' .. arg[0]:match("(.*[/\\])") .. '../scripts/?.lua;' .. arg[0]:match("(.*[/\\])") .. '../?.lua'
 local bundler = require('bundler')
 
 local failures = 0
@@ -105,6 +105,9 @@ assertTrue(datedBundle:find('@LastUpdated: 2031-04-05', 1, true) ~= nil,
 local timedBundle = bundler.buildBundle(realEntrySource, fakeReadModule, TEST_PACKAGE_VERSION, '2031-04-05', '09:07')
 assertTrue(timedBundle:find('local BRIDGE_BUILD_TIME = "09:07"', 1, true) ~= nil,
   'bundled output injects BRIDGE_BUILD_TIME, for the dialog footer')
+local description = timedBundle:match('@Description:([^\n]*)')
+assertTrue(description ~= nil and description:find('Nothing leaves your computer. (Built 5 Apr 2031 09:07)', 1, true) ~= nil,
+  'the @Description FH shows in its Plugins list ends with the build date and time')
 
 -- extractPackageVersion: pulls "version" out of raw package.json text with a
 -- plain pattern match (no JSON parser — matches this project's existing no-JSON-library

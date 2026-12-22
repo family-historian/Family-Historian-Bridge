@@ -7,7 +7,7 @@ local scriptDir = arg[0]:match("(.*/)")
 if not scriptDir then
   error("run this as `lua bridge/scripts/build.lua` from the repo root, not by bare filename")
 end
-package.path = package.path .. ";" .. scriptDir .. "?.lua"
+package.path = package.path .. ";" .. scriptDir .. "?.lua;" .. scriptDir .. "../?.lua"
 local bundler = require("bundler")
 
 local bridgeDir = arg[0]:match("(.*/)scripts/build%.lua$")

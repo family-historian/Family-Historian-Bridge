@@ -15,6 +15,9 @@
 -- only happens the first time something actually calls require(name), same as with real
 -- files.
 
+-- bridge/versionLabel.lua: the caller puts bridge/ on package.path.
+local versionLabel = require("versionLabel")
+
 local M = {}
 
 -- The sibling modules the entry file requires, directly or transitively (sandbox.lua
@@ -96,6 +99,18 @@ end
 -- to bump the comment by hand — so buildBundle stamps it with today's date on every build.
 -- todayDate is injectable (defaults to os.date here) so tests can assert against a fixed
 -- value instead of the real current date.
+-- Appends " (Built 5 Apr 2031 09:07)" to the @Description header, which FH shows in its
+-- Plugins list, so an installed dev build can be recognised before the plugin is opened.
+local function stampDescription(entrySource, buildDate, buildTime)
+  if not entrySource:match("@Description:[^\n]*") then
+    error("could not find an @Description header in the entry source to stamp with the build " ..
+      "time — the header changed or is missing; update bundler.lua or restore the header")
+  end
+  local stamp = " (Built " .. (versionLabel.dateTime(buildDate, buildTime) or buildDate) .. ")"
+  local stamped = entrySource:gsub("(@Description:[^\r\n]*)", function(line) return line .. stamp end, 1)
+  return stamped
+end
+
 local function stampLastUpdated(entrySource, todayDate)
   local existing = entrySource:match("@LastUpdated:%s*(%S+)")
   if not existing then
@@ -122,7 +137,9 @@ function M.buildBundle(entrySource, readModule, packageVersion, todayDate, build
   end
   local out = stampVersion(entrySource, packageVersion)
   local buildDate = todayDate or os.date("%Y-%m-%d")
+  buildTime = buildTime or os.date("%H:%M")
   out = stampLastUpdated(out, buildDate)
+  out = stampDescription(out, buildDate, buildTime)
   out = replaceOnce(out, INSTALL_COMMENT_SOURCE, INSTALL_COMMENT_BUNDLED, "Install comment")
 
   local splitIdx = out:find(FH_INITIALISE_LINE, 1, true)
@@ -137,7 +154,7 @@ function M.buildBundle(entrySource, readModule, packageVersion, todayDate, build
   local pieces = { before, "\n-- Bundled sibling modules (generated — see bridge/scripts/build.lua)\n" }
   table.insert(pieces, string.format("local BRIDGE_VERSION = %q -- injected from server/package.json\n", packageVersion))
   table.insert(pieces, string.format("local BRIDGE_BUILD_DATE = %q -- the @LastUpdated stamp\n", buildDate))
-  table.insert(pieces, string.format("local BRIDGE_BUILD_TIME = %q\n", buildTime or os.date("%H:%M")))
+  table.insert(pieces, string.format("local BRIDGE_BUILD_TIME = %q\n", buildTime))
   for _, name in ipairs(M.MODULE_NAMES) do
     table.insert(pieces, string.format("package.preload[%q] = function()\n%s\nend\n", name, readModule(name)))
   end
