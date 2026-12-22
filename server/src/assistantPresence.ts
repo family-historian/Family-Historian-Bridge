@@ -87,17 +87,18 @@ export function parsePresence(raw: string): Presence | null {
 /**
  * presence as client ownId should see it: without its predecessors (same name, no request since
  * ownId first appeared: a restarted assistant's old process, bridge/writeReservation.lua's
- * successor rule), and without a reservation one of them holds.
+ * successor rule), and without a reservation one of them holds. ownName: this client's name,
+ * for its first call, when the AI Connector hasn't seen it yet: every client of that name then
+ * counts as a predecessor.
  */
-export function presenceFor(presence: Presence, ownId: string): Presence {
+export function presenceFor(presence: Presence, ownId: string, ownName: string | null = null): Presence {
   const own = presence.assistants.find((a) => a.id === ownId);
   const isPredecessor = (a: AssistantInfo) =>
-    own !== undefined &&
     a.id !== ownId &&
     a.baseName !== null &&
-    a.baseName === own.baseName &&
-    own.firstSeenSeconds !== null &&
-    a.lastSeenSeconds > own.firstSeenSeconds;
+    (own === undefined
+      ? a.baseName === ownName
+      : a.baseName === own.baseName && own.firstSeenSeconds !== null && a.lastSeenSeconds > own.firstSeenSeconds);
   const assistants = presence.assistants.filter((a) => !isPredecessor(a));
   const held = presence.reservation;
   return {
@@ -106,8 +107,8 @@ export function presenceFor(presence: Presence, ownId: string): Presence {
   };
 }
 
-export function otherAssistants(presence: Presence, ownId: string): OtherAssistant[] {
-  return presenceFor(presence, ownId).assistants
+export function otherAssistants(presence: Presence, ownId: string, ownName: string | null = null): OtherAssistant[] {
+  return presenceFor(presence, ownId, ownName).assistants
     .filter((a) => a.id !== ownId)
     .map((a) => ({
       name: a.name,
@@ -131,8 +132,13 @@ function minutes(seconds: number): string {
  * The line added to a tool result while other assistants are connected: who they are, who
  * holds writing, and what this assistant should do about it. Null with one assistant.
  */
-export function presenceNote(seen: Presence, ownId: string, accessMode: string | null): string | null {
-  const presence = presenceFor(seen, ownId);
+export function presenceNote(
+  seen: Presence,
+  ownId: string,
+  accessMode: string | null,
+  ownName: string | null = null,
+): string | null {
+  const presence = presenceFor(seen, ownId, ownName);
   const others = presence.assistants.filter((a) => a.id !== ownId);
   if (others.length === 0) return null;
   const names = joinNames(others.map((a) => a.name));

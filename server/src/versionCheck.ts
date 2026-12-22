@@ -10,7 +10,7 @@ import { BridgeConnectionRefusedError } from "./bridgeClient.js";
 import { UPDATE_BUTTON_STEPS } from "./updateCheck.js";
 import { SERVER_ROOT } from "./serverVersion.js";
 import { otherAssistants, parsePresence, presenceFor, presenceNote, type OtherAssistant } from "./assistantPresence.js";
-import { CLIENT_ID } from "./clientIdentity.js";
+import { CLIENT_ID, clientIdentity } from "./clientIdentity.js";
 
 // Bridge/server version-mismatch detection: resolved design at
 // https://forgejo-direct.taubman.uk/jane/fh-mcp-bridge/issues/45#issuecomment-354.
@@ -304,7 +304,9 @@ export async function checkBridgeVersion(
   const port = replyField(raw, "port", (v): v is number => typeof v === "number" && Number.isInteger(v));
   const readOnlyReason = replyField(raw, "readOnlyReason", (v): v is string => typeof v === "string" && v !== "");
   const reported = parsePresence(raw);
-  const presence = reported ? presenceFor(reported, CLIENT_ID) : null;
+  // This process's own name, for its first call (before the AI Connector has registered it).
+  const ownName = clientIdentity.forTool(null).name;
+  const presence = reported ? presenceFor(reported, CLIENT_ID, ownName) : null;
   const held = presence?.reservation ?? null;
   const bridgeState = {
     ...bridgeStateFor(outcome, serverVersion, serverPath),

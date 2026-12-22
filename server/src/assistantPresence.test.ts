@@ -55,6 +55,13 @@ describe("a restarted assistant's silent predecessor (same name, no request sinc
     expect(presenceNote(presence, ME, "read-write")).toBeNull();
   });
 
+  it("on this client's first call, before the AI Connector has seen it, a client with its own name is left out", () => {
+    const first = parsePresence(reply({ assistants: [oldMe, codex] }))!;
+    expect(otherAssistants(first, ME, "Claude").map((a) => a.name)).toEqual(["Codex"]);
+    expect(presenceNote(first, ME, "read-write", "Claude")).toContain("Codex is also connected");
+    expect(presenceNote(first, ME, "read-write", "Claude")).not.toContain("Claude is");
+  });
+
   it("is listed again once it has made a request since this one joined", () => {
     const back = parsePresence(reply({ assistants: [{ ...oldMe, lastSeenSeconds: 5, holdsReservation: false }, meNew] }))!;
     expect(otherAssistants(back, ME).map((a) => a.name)).toEqual(["Claude"]);

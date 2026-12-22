@@ -546,7 +546,7 @@ local function handleUndo(count, clientId)
     local now = os.time()
     local result = commitStack.undo(commits, count, fhTransaction.stepBack, {
         client = clientId,
-        otherName = function(owner) return writeReservation.activeName(reservations, owner, now, clientId) end,
+        otherName = function(owner) return writeReservation.activeName(reservations, owner, now) end,
     })
     -- Not result.undone itself: logConnectorEntries stamps its entries with the time/tag they were written with.
     local reported = {}

@@ -151,8 +151,9 @@ check(wr.writeRefusal(r, 'new', T0 + 40) == nil, 'the restarted assistant can wr
 check(wr.activeName(r, 'old', T0 + 40, 'new') == nil, 'nor does its predecessor block its undo')
 check(#wr.others(r, 'new', T0 + 40) == 0, 'and the predecessor is not counted as another assistant')
 local st = wr.status(r, T0 + 50)
-check(st.assistants[1].baseName == 'Claude' and st.assistants[2].firstSeenSeconds == 10,
-  'status gives each assistant its base name and how long ago it first appeared, for the same rule server-side')
+check(#st.assistants == 1 and st.assistants[1].id == 'new' and st.assistants[1].baseName == 'Claude'
+  and st.assistants[1].firstSeenSeconds == 10,
+  'status leaves the predecessor out, and gives each assistant its base name and first-seen time')
 wr.touch(r, 'old', 'Claude', T0 + 60)
 check(contains(wr.writeRefusal(r, 'new', T0 + 60), 'write_reservation'),
   'once the predecessor makes a request it is a second assistant again')
@@ -173,6 +174,21 @@ check(not contains(wr.writeRefusal(r, 'new', T0 + 30), 'Writing is reserved by C
   'a reservation held by the silent predecessor is not held against its successor')
 check(contains(wr.writeRefusal(r, 'codex', T0 + 30), 'Writing is reserved by Claude'),
   'but still holds against other assistants until it ends')
+
+-- a resumed subagent comes back as a new process: its predecessor is hidden from everyone and
+-- hands it the reservation
+r = wr.new()
+wr.touch(r, 'a1', 'Worker A', T0)
+wr.touch(r, 'b1', 'Worker B', T0)
+wr.reserve(r, 'a1', 'job A', T0 + 5)
+wr.touch(r, 'a2', 'Worker A', T0 + 60)
+check(r.holder.id == 'a2' and r.holder.job == 'job A', 'a successor takes over its predecessor\'s reservation')
+check(wr.writeRefusal(r, 'a2', T0 + 60) == nil, 'and may write')
+check(wr.release(r, 'a2', T0 + 61) ~= nil, 'and release it')
+local othersOfB = wr.others(r, 'b1', T0 + 61)
+check(#othersOfB == 1 and othersOfB[1].id == 'a2', 'another assistant sees only the successor')
+check(#wr.status(r, T0 + 61).assistants == 2, 'the VERSION status leaves the predecessor out')
+check(wr.activeName(r, 'a1', T0 + 61) == nil, 'and the predecessor\'s commits block nobody\'s undo')
 
 -- activeName, for undo's owner check
 r = wr.new()

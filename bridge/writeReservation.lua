@@ -5,10 +5,11 @@
 -- A client is one Family Historian Bridge process, identified by the random id it sends
 -- with every request (two Claude Desktop windows both report "Claude").
 --
--- Successor rule: a restarted assistant comes back with a new id under the same name. For a
--- client, another client of the same name that has made no request since it first appeared
--- is taken to be its predecessor and ignored: no automatic hold for it, no refusal because of
--- it, and its commits don't block undo. Two same-name clients running side by side are
+-- Successor rule: a restarted assistant (or a resumed subagent, whose inline MCP server starts
+-- again) comes back with a new id under the same name. A client of the same name as a newer
+-- one that has made no request since the newer one first appeared is taken to be its
+-- predecessor: it is not active for anyone, its commits don't block undo, and its
+-- reservation passes to the newcomer. Two same-name clients running side by side are
 -- therefore unprotected from each other until the older one's next request.
 
 local M = {}
@@ -33,9 +34,16 @@ local function minutes(seconds)
   return n .. (n == 1 and " minute" or " minutes")
 end
 
--- True when other is asker's predecessor (see the successor rule above).
-local function supersededFor(asker, other)
-  return asker ~= nil and other.baseName == asker.baseName and other.lastSeen < asker.firstSeen
+-- True when a newer client of the same name has appeared since client's last request (see
+-- the successor rule above).
+local function superseded(r, client)
+  for _, id in ipairs(r.order) do
+    local other = r.clients[id]
+    if other ~= client and other.baseName == client.baseName and other.firstSeen > client.lastSeen then
+      return true
+    end
+  end
+  return false
 end
 
 -- Seconds of silence after which the current reservation ends.
@@ -69,7 +77,8 @@ local function event(r, kind, extra)
 end
 
 -- writeReservation.touch(r, id, name, now)
--- Records a request from client id. A client seen for the first time while another active
+-- Records a request from client id. A newcomer whose predecessor (successor rule) holds the
+-- reservation takes it over. A client seen for the first time while another active
 -- client committed within AUTO_HOLD_SECONDS, and nobody holds the reservation, gives the most
 -- recent committer an automatic hold so its job isn't interrupted: returns that "reserved"
 -- event (joinedName = the newcomer), else nil.
@@ -90,6 +99,9 @@ function M.touch(r, id, name, now)
     client.name = same == 0 and client.baseName or (client.baseName .. " (" .. (same + 1) .. ")")
   end
   client.lastSeen = now
+  if isNew and r.holder and superseded(r, r.clients[r.holder.id]) then
+    r.holder.id = id
+  end
   if not isNew or r.holder then return nil end
   local mid
   for _, other in ipairs(M.others(r, id, now)) do
@@ -166,12 +178,14 @@ function M.endSession(r, reason)
   return ended
 end
 
--- Active clients, in the order they first appeared.
+-- Active clients (seen within ACTIVE_SECONDS, not a predecessor), in the order they first appeared.
 function M.active(r, now)
   local list = {}
   for _, id in ipairs(r.order) do
     local client = r.clients[id]
-    if now - client.lastSeen <= M.ACTIVE_SECONDS then list[#list + 1] = client end
+    if now - client.lastSeen <= M.ACTIVE_SECONDS and not superseded(r, client) then
+      list[#list + 1] = client
+    end
   end
   return list
 end
@@ -179,10 +193,10 @@ end
 -- writeReservation.writeRefusal(r, id, now)
 -- nil when client id may write now, else the refusal message.
 function M.writeRefusal(r, id, now)
-  if r.holder and r.holder.id ~= id and not supersededFor(r.clients[id], r.clients[r.holder.id]) then
+  if r.holder then
+    if r.holder.id == id then return nil end
     return heldMessage(r, now)
   end
-  if r.holder and r.holder.id == id then return nil end
   local others = M.others(r, id, now)
   if #others == 0 then return nil end
   return M.joinNames(others) .. (#others == 1 and " is" or " are") .. " also connected to this project, so " ..
@@ -190,23 +204,19 @@ function M.writeRefusal(r, id, now)
     "and a short description of the job first."
 end
 
--- Display name of client id while it is active (and, given askerId, not that client's
--- predecessor), else nil.
-function M.activeName(r, id, now, askerId)
-  local client = r.clients[id]
-  if client and now - client.lastSeen <= M.ACTIVE_SECONDS
-    and not supersededFor(askerId and r.clients[askerId], client) then
-    return client.name
+-- Display name of client id while it is active, else nil.
+function M.activeName(r, id, now)
+  for _, client in ipairs(M.active(r, now)) do
+    if client.id == id then return client.name end
   end
   return nil
 end
 
--- Active clients other than id, leaving out id's predecessors.
+-- Active clients other than id.
 function M.others(r, id, now)
-  local asker = r.clients[id]
   local list = {}
   for _, client in ipairs(M.active(r, now)) do
-    if client.id ~= id and not supersededFor(asker, client) then list[#list + 1] = client end
+    if client.id ~= id then list[#list + 1] = client end
   end
   return list
 end
@@ -240,14 +250,7 @@ end
 -- Status-label line naming the connected assistants and the holder; nil with one assistant
 -- and no reservation, so the dialog looks as before.
 function M.dialogLine(r, now)
-  local active = {}
-  for _, client in ipairs(M.active(r, now)) do
-    local superseded = false
-    for _, other in ipairs(M.active(r, now)) do
-      if other ~= client and supersededFor(other, client) then superseded = true end
-    end
-    if not superseded then active[#active + 1] = client end
-  end
+  local active = M.active(r, now)
   if #active < 2 and not r.holder then return nil end
   local line = "Assistants: " .. M.joinNames(active)
   if r.holder then

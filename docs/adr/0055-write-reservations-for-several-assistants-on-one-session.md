@@ -28,11 +28,13 @@ Decided:
   tells its assistant about the others on its next call: in the tool result's note, and in
   `describe_project`'s `bridgeState.otherAssistants` / `writeReservation`.
 - **Successor rule.** A restarted assistant comes back with a new id under the same name,
-  and its old id would otherwise count as a second assistant for 10 minutes. So each client
-  ignores another client of the same name that has made no request since it first appeared.
-  That client gets no automatic hold, its reservation and commits don't block the newcomer,
-  and it isn't listed in the note. The `VERSION` reply sends `baseName` and
-  `firstSeenSeconds`, so the Bridge applies the same rule. Accepted cost: two same-name
+  and its old id would otherwise count as a second assistant for 10 minutes. A resumed
+  subagent does the same, because its inline MCP server starts again. So a client that has
+  made no request since a newer client of the same name first appeared is a predecessor.
+  It is not active for anyone, its commits block no undo, and its reservation passes to the
+  newcomer. The `VERSION` reply leaves predecessors out. It also sends `baseName` and
+  `firstSeenSeconds`. On a client's first call, which comes before the AI Connector has seen
+  it, the Bridge leaves out clients with its own name. Accepted cost: two same-name
   clients running side by side aren't protected from each other until the older one makes
   its next request.
   - Subagents share their parent's MCP connection, so they are one client. A custom subagent
