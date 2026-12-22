@@ -1,4 +1,5 @@
 import net from "node:net";
+import type { ClientIdentity } from "./clientIdentity.js";
 
 // First port of the range the AI Connector binds from (bridgeDiscovery.ts's BRIDGE_PORTS);
 // the port a request goes to when the caller names none.
@@ -57,7 +58,7 @@ export interface RunLuaOnBridgeOptions {
    * verb. Set only when the Bridge's VERSION reply says `clients: true`; an older Bridge would
    * reject the tokens. Replaces `assistant` when given.
    */
-  client?: { id: string; name: string | null };
+  client?: ClientIdentity;
 }
 
 /** The ` client=… assistant=…` header tokens for options.client, or "". */
@@ -181,14 +182,14 @@ export function runLuaOnBridge(
 ): Promise<string> {
   const scriptBytes = Buffer.from(script, "utf8");
   const verb = options.forceReadOnly ? "LUA_RO" : "LUA";
-  const assistantSuffix = options.client
+  const identityTokens = options.client
     ? clientTokens(options)
     : !options.forceReadOnly && options.assistant
       ? ` assistant=${encodeURIComponent(options.assistant)}`
       : "";
   const readyToken = options.handshake ? " ready=1" : "";
   const header = Buffer.from(
-    `${verb} ${scriptBytes.byteLength}${readyToken}${assistantSuffix}\n`,
+    `${verb} ${scriptBytes.byteLength}${readyToken}${identityTokens}\n`,
     "utf8",
   );
   if (options.handshake) return sendRawToBridge(header, options, scriptBytes);

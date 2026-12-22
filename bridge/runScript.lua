@@ -127,7 +127,7 @@ local function preScanViolation(scriptText, accessMode, writeBlocked)
   end
 
   if writeBlocked then
-    return 'script calls ' .. writeName .. ', a write-capable function. ' .. writeBlocked
+    return 'script calls ' .. writeName .. ', a write-capable function. Nothing was run. ' .. writeBlocked
   end
 
   if accessMode == 'read-only' then
@@ -320,9 +320,8 @@ function M.run(scriptText, accessMode, privacySettings, modules, writeBlocked)
     if accessMode == 'read-write' and tracker.wrote then
       return attemptRollback(result)
     end
-    -- A write helper fails obscurely under Read-only, so give the reason; the script did run,
-    -- so not the pre-scan refusal's "Nothing was run".
-    local reason = writeBlocked and (' -- the script ran Read-only: ' .. writeBlocked:gsub(' Nothing was run%.', '')) or ''
+    -- A write helper fails obscurely under Read-only, so give the reason.
+    local reason = writeBlocked and (' -- the script ran Read-only: ' .. writeBlocked) or ''
     return json.encode({ error = tostring(result) .. reason })
   end
 

@@ -10,7 +10,7 @@ import { BridgeConnectionRefusedError } from "./bridgeClient.js";
 import { UPDATE_BUTTON_STEPS } from "./updateCheck.js";
 import { SERVER_ROOT } from "./serverVersion.js";
 import { otherAssistants, parsePresence, presenceFor, presenceNote, type OtherAssistant } from "./assistantPresence.js";
-import { CLIENT_ID, clientIdentity } from "./clientIdentity.js";
+import { clientIdentity, type ClientIdentity } from "./clientIdentity.js";
 
 // Bridge/server version-mismatch detection: resolved design at
 // https://forgejo-direct.taubman.uk/jane/fh-mcp-bridge/issues/45#issuecomment-354.
@@ -305,17 +305,17 @@ export async function checkBridgeVersion(
   const readOnlyReason = replyField(raw, "readOnlyReason", (v): v is string => typeof v === "string" && v !== "");
   const reported = parsePresence(raw);
   // This process's own name, for its first call (before the AI Connector has registered it).
-  const ownName = clientIdentity.forTool(null).name;
-  const presence = reported ? presenceFor(reported, CLIENT_ID, ownName) : null;
+  const own = clientIdentity.forTool(null);
+  const presence = reported ? presenceFor(reported, own.id, own.name) : null;
   const held = presence?.reservation ?? null;
   const bridgeState = {
     ...bridgeStateFor(outcome, serverVersion, serverPath),
     readOnlyReason,
-    otherAssistants: presence ? otherAssistants(presence, CLIENT_ID) : null,
+    otherAssistants: presence ? otherAssistants(presence, own.id) : null,
     writeReservation: held
       ? {
           holder: held.name,
-          youHold: held.id === CLIENT_ID,
+          youHold: held.id === own.id,
           job: held.job,
           startedAt: held.startedAt,
           automatic: held.automatic,
@@ -326,7 +326,7 @@ export async function checkBridgeVersion(
   const accessMode = outcome.status === "match" || outcome.status === "warn" || outcome.status === "block"
     ? outcome.accessMode
     : null;
-  const presenceLine = presence ? presenceNote(presence, CLIENT_ID, accessMode) : null;
+  const presenceLine = presence ? presenceNote(presence, own.id, accessMode) : null;
 
   let note: string | null;
   switch (outcome.status) {
@@ -392,7 +392,7 @@ export interface BridgeScriptDeps {
       assistant?: string | null;
       handshake?: boolean;
       port?: number;
-      client?: { id: string; name: string | null };
+      client?: ClientIdentity;
     },
   ) => Promise<string>;
   /** VERSION reply of the AI Connector for `project` (bridgeDiscovery.ts's queryChosenBridgeVersion). */
@@ -453,12 +453,12 @@ export async function checkVersionThenRunScript(
       assistant?: string | null;
       handshake?: boolean;
       port?: number;
-      client?: { id: string; name: string | null };
+      client?: ClientIdentity;
     } = {};
     if (assistant) options.assistant = assistant;
     if (versionCheck.handshake) options.handshake = true;
     if (versionCheck.port !== null) options.port = versionCheck.port;
-    if (versionCheck.clients) options.client = { id: CLIENT_ID, name: assistant ?? null };
+    if (versionCheck.clients) options.client = { id: clientIdentity.id, name: assistant ?? null };
     raw = await (Object.keys(options).length > 0
       ? deps.runLuaOnBridge(script, options)
       : deps.runLuaOnBridge(script));

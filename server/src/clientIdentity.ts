@@ -12,23 +12,23 @@ export interface ClientIdentity {
 
 /**
  * configuredName: FH_ASSISTANT_NAME, set per server in a subagent's inline MCP config so
- * parallel subagents aren't all "claude-code" (same-name clients count as one restarting
- * assistant, see bridge/writeReservation.lua). It stands in for the MCP client name.
+ * parallel subagents aren't all "claude-code" or all "Claude" (same-name clients count as one
+ * restarting assistant, see bridge/writeReservation.lua). When set it wins over every other name.
  */
 export function createClientIdentity(id: string, configuredName: string | null | undefined = null) {
   let remembered: string | null = null;
   const configured = sanitiseAssistantName(configuredName);
   return {
     id,
-    /** run_lua: its own assistant argument, else the configured or MCP client name. Remembers the argument. */
+    /** run_lua: the configured name, else its own assistant argument, else the MCP client name. Remembers the argument. */
     forRunLua(supplied: string | null | undefined, clientName: string | null | undefined): ClientIdentity {
       const own = sanitiseAssistantName(supplied);
       if (own) remembered = own;
-      return { id, name: resolveAssistantName(supplied, configured ?? clientName) };
+      return { id, name: configured ?? resolveAssistantName(supplied, clientName) };
     },
-    /** Other tools: the name run_lua was last given, else the configured or MCP client name. */
+    /** Other tools: the configured name, else the name run_lua was last given, else the MCP client name. */
     forTool(clientName: string | null | undefined): ClientIdentity {
-      return { id, name: remembered ?? resolveAssistantName(null, configured ?? clientName) };
+      return { id, name: configured ?? remembered ?? resolveAssistantName(null, clientName) };
     },
   };
 }

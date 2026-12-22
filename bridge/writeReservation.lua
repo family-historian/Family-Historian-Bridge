@@ -46,6 +46,11 @@ local function superseded(r, client)
   return false
 end
 
+-- The client holding the reservation (nil when nobody does).
+local function holderClient(r)
+  return r.holder and r.clients[r.holder.id]
+end
+
 -- Seconds of silence after which the current reservation ends.
 local function leaseOf(holder)
   return holder.automatic and M.AUTO_HOLD_SECONDS or M.LEASE_SECONDS
@@ -55,13 +60,13 @@ end
 function M.secondsLeft(r, now)
   local holder = r.holder
   if not holder then return nil end
-  return math.max(0, leaseOf(holder) - (now - r.clients[holder.id].lastSeen))
+  return math.max(0, leaseOf(holder) - (now - holderClient(r).lastSeen))
 end
 
 -- "Writing is reserved by Claude for "job" (since 14:02) ..." for anyone but the holder.
 local function heldMessage(r, now)
   local holder = r.holder
-  local name = r.clients[holder.id].name
+  local name = holderClient(r).name
   return "Writing is reserved by " .. name .. " for \"" .. holder.job .. "\" (since " ..
     clock(holder.startedAt) .. "). You can still read. The reservation ends when " .. name ..
     " releases it, or after " .. minutes(leaseOf(holder)) .. " without a request from " .. name ..
@@ -70,7 +75,7 @@ end
 
 local function event(r, kind, extra)
   local holder = r.holder
-  local result = { kind = kind, id = holder.id, name = r.clients[holder.id].name, job = holder.job,
+  local result = { kind = kind, id = holder.id, name = holderClient(r).name, job = holder.job,
     startedAt = holder.startedAt, automatic = holder.automatic }
   for key, value in pairs(extra or {}) do result[key] = value end
   return result
@@ -78,7 +83,7 @@ end
 
 -- writeReservation.touch(r, id, name, now)
 -- Records a request from client id. A newcomer whose predecessor (successor rule) holds the
--- reservation takes it over. A client seen for the first time while another active
+-- reservation takes it over: returns that "handedOver" event. A client seen for the first time while another active
 -- client committed within AUTO_HOLD_SECONDS, and nobody holds the reservation, gives the most
 -- recent committer an automatic hold so its job isn't interrupted: returns that "reserved"
 -- event (joinedName = the newcomer), else nil.
@@ -108,8 +113,9 @@ function M.touch(r, id, name, now)
     end
     client.name = display
   end
-  if isNew and r.holder and superseded(r, r.clients[r.holder.id]) then
+  if isNew and r.holder and superseded(r, holderClient(r)) then
     r.holder.id = id
+    return event(r, "handedOver")
   end
   if not isNew or r.holder then return nil end
   local mid
@@ -153,9 +159,9 @@ function M.release(r, id, now)
   return released
 end
 
--- writeReservation.noteCommit(r, id, now)
+-- writeReservation.recordCommit(r, id, now)
 -- Records that client id's request just made a Commit.
-function M.noteCommit(r, id, now)
+function M.recordCommit(r, id, now)
   local client = r.clients[id]
   if not client then return end
   client.lastSeen = now
@@ -168,12 +174,12 @@ end
 -- log ("interrupted", or "ended" for an automatic hold with no write during it), or nil.
 function M.expire(r, now)
   local holder = r.holder
-  if not holder or now - r.clients[holder.id].lastSeen <= leaseOf(holder) then
+  if not holder or now - holderClient(r).lastSeen <= leaseOf(holder) then
     return nil
   end
   local kind = (holder.automatic and not holder.wrote) and "ended" or "interrupted"
   local expired = event(r, kind, { endedAt = now,
-    reason = "no request from " .. r.clients[holder.id].name .. " for " .. minutes(leaseOf(holder)) })
+    reason = "no request from " .. holderClient(r).name .. " for " .. minutes(leaseOf(holder)) })
   r.holder = nil
   return expired
 end
@@ -209,7 +215,7 @@ function M.writeRefusal(r, id, now)
   local others = M.others(r, id, now)
   if #others == 0 then return nil end
   return M.joinNames(others) .. (#others == 1 and " is" or " are") .. " also connected to this project, so " ..
-    "writing needs the reservation. Nothing was run. Call write_reservation with action \"reserve\" " ..
+    "writing needs the reservation. Call write_reservation with action \"reserve\" " ..
     "and a short description of the job first."
 end
 
@@ -239,18 +245,17 @@ function M.joinNames(clients)
 end
 
 -- writeReservation.status(r, now)
--- For the VERSION reply: { assistants = {{id, name, baseName, lastSeenSeconds, firstSeenSeconds,
--- holdsReservation}...},
+-- For the VERSION reply: { assistants = {{id, name, baseName, lastSeenSeconds, holdsReservation}...},
 -- reservation = {id, name, job, startedAt (HH:MM), automatic, secondsLeft} or nil }.
 function M.status(r, now)
   local result = { assistants = {} }
   for i, client in ipairs(M.active(r, now)) do
     result.assistants[i] = { id = client.id, name = client.name, baseName = client.baseName,
-      lastSeenSeconds = now - client.lastSeen, firstSeenSeconds = now - client.firstSeen,
+      lastSeenSeconds = now - client.lastSeen,
       holdsReservation = r.holder ~= nil and r.holder.id == client.id }
   end
   if r.holder then
-    result.reservation = { id = r.holder.id, name = r.clients[r.holder.id].name, job = r.holder.job,
+    result.reservation = { id = r.holder.id, name = holderClient(r).name, job = r.holder.job,
       startedAt = clock(r.holder.startedAt), automatic = r.holder.automatic, secondsLeft = M.secondsLeft(r, now) }
   end
   return result
@@ -263,7 +268,7 @@ function M.dialogLine(r, now)
   if #active < 2 and not r.holder then return nil end
   local line = "Assistants: " .. M.joinNames(active)
   if r.holder then
-    line = line .. ". " .. r.clients[r.holder.id].name .. " holds writing: " .. r.holder.job
+    line = line .. ". " .. holderClient(r).name .. " holds writing: " .. r.holder.job
   end
   return line
 end
@@ -271,7 +276,9 @@ end
 -- The Session log entry for a reservation event.
 function M.logText(e)
   local span = " (" .. (e.job or "") .. ", from " .. clock(e.startedAt) .. ")"
-  if e.kind == "reserved" then
+  if e.kind == "handedOver" then
+    return e.name .. " restarted and kept writing" .. span
+  elseif e.kind == "reserved" then
     if e.automatic then
       return "writing held for " .. e.name .. " to finish its work in progress (" .. e.joinedName .. " joined)"
     end

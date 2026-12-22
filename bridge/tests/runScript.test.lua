@@ -316,14 +316,15 @@ do
   -- a read-write Session's assistant that may not write now (write reservations) runs Read-only,
   -- and a write in its script is refused before it runs, with the reason
   local blocked = runScript.run("fhu.createIndi('X')", 'read-write', nil, nil, 'Writing is reserved by Codex for "x".')
-  check(contains(blocked, 'createIndi') and contains(blocked, 'Writing is reserved by Codex') and not contains(blocked, 'Read-only mode'),
+  check(contains(blocked, 'createIndi') and contains(blocked, 'Nothing was run') and contains(blocked, 'Writing is reserved by Codex')
+    and not contains(blocked, 'Read-only mode'),
     'a write by an assistant that may not write is refused with the reservation reason')
   check(runScript.run("return 1 + 1", 'read-write', nil, nil, 'Writing is reserved by Codex.') == '2',
     'that assistant can still read')
   check(contains(runScript.run("error('no write helper here')", 'read-write', nil, nil, 'Writing is reserved by Codex.'),
     'Writing is reserved by Codex'), 'a runtime error from such a script also gives the reason, since a write helper fails there')
   local failed = runScript.run("error('bad field')", 'read-write', nil, nil,
-    'Codex is also connected to this project, so writing needs the reservation. Nothing was run. Call write_reservation first.')
+    'Codex is also connected to this project, so writing needs the reservation. Call write_reservation first.')
   check(contains(failed, 'bad field') and contains(failed, 'ran Read-only') and contains(failed, 'Call write_reservation')
     and not contains(failed, 'Nothing was run'), 'but it does not claim the script never ran')
 end

@@ -32,15 +32,16 @@ Decided:
   subagent does the same, because its inline MCP server starts again. So a client that has
   made no request since a newer client of the same name first appeared is a predecessor.
   It is not active for anyone, its commits block no undo, and its reservation passes to the
-  newcomer. The `VERSION` reply leaves predecessors out. It also sends `baseName` and
-  `firstSeenSeconds`. On a client's first call, which comes before the AI Connector has seen
-  it, the Bridge leaves out clients with its own name. Accepted cost: two same-name
+  newcomer, which logs the handover. The `VERSION` reply leaves predecessors out and sends
+  each client's `baseName`. On a client's first call, which comes before the AI Connector has
+  seen it, the Bridge leaves out clients with its own name. Accepted cost: two same-name
   clients running side by side aren't protected from each other until the older one makes
   its next request.
   - Subagents share their parent's MCP connection, so they are one client. A custom subagent
     definition can start its own server inline (`mcpServers` frontmatter); setting
-    `FH_ASSISTANT_NAME` in that server's env gives it a distinct name. Without that name, two
-    such servers both report "claude-code" and the successor rule merges them.
+    `FH_ASSISTANT_NAME` in that server's env gives it a distinct name, which wins over
+    `run_lua`'s `assistant` argument. Without it, two such servers both report "claude-code"
+    (or the same `assistant` name) and the successor rule merges them.
   - Rejected: a persisted id with a takeover (two Claude Code sessions from one install
     would retire each other), and only shortening the windows (the restart problem would
     still last minutes).

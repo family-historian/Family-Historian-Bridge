@@ -71,7 +71,7 @@ check(r.holder == nil, 'and is released')
 -- automatic hold for the assistant already mid-job
 r = wr.new()
 wr.touch(r, 'a', 'Claude', T0)
-wr.noteCommit(r, 'a', T0 + 30)
+wr.recordCommit(r, 'a', T0 + 30)
 event = wr.touch(r, 'b', 'Codex', T0 + 60)
 check(event and event.kind == 'reserved' and event.automatic and event.name == 'Claude'
   and event.joinedName == 'Codex', 'a newcomer joining while another has just committed gives that one an automatic hold')
@@ -83,16 +83,16 @@ check(event and event.kind == 'ended', 'an automatic hold with no write since it
 
 r = wr.new()
 wr.touch(r, 'a', 'Claude', T0)
-wr.noteCommit(r, 'a', T0 + 30)
+wr.recordCommit(r, 'a', T0 + 30)
 wr.touch(r, 'b', 'Codex', T0 + 60)
 wr.touch(r, 'a', 'Claude', T0 + 70)
-wr.noteCommit(r, 'a', T0 + 70)
+wr.recordCommit(r, 'a', T0 + 70)
 event = wr.expire(r, T0 + 70 + wr.AUTO_HOLD_SECONDS + 1)
 check(event and event.kind == 'interrupted', 'an automatic hold whose holder wrote during it is logged as interrupted')
 
 r = wr.new()
 wr.touch(r, 'a', 'Claude', T0)
-wr.noteCommit(r, 'a', T0)
+wr.recordCommit(r, 'a', T0)
 check(wr.touch(r, 'b', 'Codex', T0 + wr.AUTO_HOLD_SECONDS + 1) == nil and r.holder == nil,
   'nobody gets an automatic hold when the first assistant has not committed recently')
 check(wr.touch(r, 'b', 'Codex', T0 + 200) == nil, 'a returning client does not trigger a hold')
@@ -144,16 +144,15 @@ check(r.clients.a.name == 'Claude (2)', 'a request with no name keeps the name')
 -- a restarted assistant (new id, same name) is not held back by its silent predecessor
 r = wr.new()
 wr.touch(r, 'old', 'Claude', T0)
-wr.noteCommit(r, 'old', T0 + 10)
+wr.recordCommit(r, 'old', T0 + 10)
 check(wr.touch(r, 'new', 'Claude', T0 + 40) == nil and r.holder == nil,
   'a newcomer with the same name gives its predecessor no automatic hold')
 check(wr.writeRefusal(r, 'new', T0 + 40) == nil, 'the restarted assistant can write, as with one assistant')
 check(wr.activeName(r, 'old', T0 + 40, 'new') == nil, 'nor does its predecessor block its undo')
 check(#wr.others(r, 'new', T0 + 40) == 0, 'and the predecessor is not counted as another assistant')
 local st = wr.status(r, T0 + 50)
-check(#st.assistants == 1 and st.assistants[1].id == 'new' and st.assistants[1].baseName == 'Claude'
-  and st.assistants[1].firstSeenSeconds == 10,
-  'status leaves the predecessor out, and gives each assistant its base name and first-seen time')
+check(#st.assistants == 1 and st.assistants[1].id == 'new' and st.assistants[1].baseName == 'Claude',
+  'status leaves the predecessor out, and gives each assistant its base name')
 wr.touch(r, 'old', 'Claude', T0 + 60)
 check(contains(wr.writeRefusal(r, 'new', T0 + 60), 'write_reservation'),
   'once the predecessor makes a request it is a second assistant again')
@@ -181,8 +180,11 @@ r = wr.new()
 wr.touch(r, 'a1', 'Worker A', T0)
 wr.touch(r, 'b1', 'Worker B', T0)
 wr.reserve(r, 'a1', 'job A', T0 + 5)
-wr.touch(r, 'a2', 'Worker A', T0 + 60)
+local handedOver = wr.touch(r, 'a2', 'Worker A', T0 + 60)
 check(r.holder.id == 'a2' and r.holder.job == 'job A', 'a successor takes over its predecessor\'s reservation')
+check(handedOver and handedOver.kind == 'handedOver' and wr.logText(handedOver) ==
+  'Worker A restarted and kept writing (job A, from ' .. os.date('%H:%M', T0 + 5) .. ')',
+  'and the handover is logged')
 check(wr.writeRefusal(r, 'a2', T0 + 60) == nil, 'and may write')
 check(wr.release(r, 'a2', T0 + 61) ~= nil, 'and release it')
 local othersOfB = wr.others(r, 'b1', T0 + 61)

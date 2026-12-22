@@ -21,10 +21,11 @@ describe("client identity", () => {
     expect(createClientIdentity("abc").forTool(undefined)).toEqual({ id: "abc", name: null });
   });
 
-  it("a configured name (FH_ASSISTANT_NAME, e.g. per subagent) is used unless run_lua is given one", () => {
+  it("a configured name (FH_ASSISTANT_NAME, e.g. per subagent) wins over run_lua's argument and the MCP client name", () => {
     const identity = createClientIdentity("abc", "Claude (places)");
     expect(identity.forTool("claude-code")).toEqual({ id: "abc", name: "Claude (places)" });
     expect(identity.forRunLua(undefined, "claude-code")).toEqual({ id: "abc", name: "Claude (places)" });
-    expect(identity.forRunLua("Codex", "claude-code").name).toBe("Codex");
+    expect(identity.forRunLua("Claude", "claude-code").name).toBe("Claude (places)");
+    expect(identity.forTool("claude-code").name).toBe("Claude (places)");
   });
 });

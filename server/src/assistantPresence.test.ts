@@ -20,7 +20,7 @@ describe("parsePresence", () => {
     expect(parsePresence(reply({ assistants: {} }))).toEqual({ assistants: [], reservation: null });
     const reservation = { id: "codex-1", name: "Codex", job: "fix places", startedAt: "14:02", automatic: false, secondsLeft: 280 };
     expect(parsePresence(reply({ assistants: [me, codex], reservation }))).toEqual({
-      assistants: [me, codex].map((a) => ({ ...a, baseName: null, firstSeenSeconds: null })),
+      assistants: [me, codex].map((a) => ({ ...a, baseName: null })),
       reservation,
     });
   });
@@ -40,29 +40,19 @@ describe("otherAssistants", () => {
   });
 });
 
-describe("a restarted assistant's silent predecessor (same name, no request since)", () => {
-  const meNew = { id: ME, name: "Claude (2)", baseName: "Claude", lastSeenSeconds: 0, firstSeenSeconds: 30, holdsReservation: false };
-  const oldMe = { id: "old", name: "Claude", baseName: "Claude", lastSeenSeconds: 45, firstSeenSeconds: 300, holdsReservation: true };
-  const presence = parsePresence(
-    reply({
-      assistants: [oldMe, meNew],
-      reservation: { id: "old", name: "Claude", job: "work in progress", startedAt: "14:00", automatic: true, secondsLeft: 75 },
-    }),
-  )!;
+// The AI Connector leaves a restarted assistant's old process (same name) out of its status
+// once the new one has made a request; only this process's first call needs the server's rule.
+describe("this client's first call, before the AI Connector has seen it", () => {
+  const oldMe = { id: "old", name: "Claude", baseName: "Claude", lastSeenSeconds: 45, holdsReservation: false };
 
-  it("is not listed or mentioned", () => {
-    expect(otherAssistants(presence, ME)).toEqual([]);
-    expect(presenceNote(presence, ME, "read-write")).toBeNull();
-  });
-
-  it("on this client's first call, before the AI Connector has seen it, a client with its own name is left out", () => {
+  it("leaves out a client with this one's own name, its predecessor", () => {
     const first = parsePresence(reply({ assistants: [oldMe, codex] }))!;
     expect(otherAssistants(first, ME, "Claude").map((a) => a.name)).toEqual(["Codex"]);
     expect(presenceNote(first, ME, "read-write", "Claude")).toContain("Codex is also connected");
     expect(presenceNote(first, ME, "read-write", "Claude")).not.toContain("Claude is");
   });
 
-  it("a reservation it holds counts as this client's: the AI Connector hands it over on this client's next request", () => {
+  it("counts a reservation the predecessor holds as this client's: the AI Connector hands it over on this client's next request", () => {
     const first = parsePresence(
       reply({
         assistants: [{ ...oldMe, holdsReservation: true }, codex],
@@ -73,9 +63,9 @@ describe("a restarted assistant's silent predecessor (same name, no request sinc
     expect(presenceNote(first, ME, "read-write", "Claude")).toContain('You hold writing ("fix places"');
   });
 
-  it("is listed again once it has made a request since this one joined", () => {
-    const back = parsePresence(reply({ assistants: [{ ...oldMe, lastSeenSeconds: 5, holdsReservation: false }, meNew] }))!;
-    expect(otherAssistants(back, ME).map((a) => a.name)).toEqual(["Claude"]);
+  it("once the AI Connector lists this client, takes its list as it is", () => {
+    const later = parsePresence(reply({ assistants: [oldMe, { ...me, baseName: "Claude", firstSeenSeconds: 30 }, codex] }))!;
+    expect(otherAssistants(later, ME, "Claude").map((a) => a.name)).toEqual(["Claude", "Codex"]);
   });
 });
 

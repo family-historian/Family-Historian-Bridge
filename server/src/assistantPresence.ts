@@ -8,7 +8,6 @@ export interface AssistantInfo {
   baseName: string | null;
   lastSeenSeconds: number;
   /** Seconds since its first request this Session; null from a Bridge that doesn't send it. */
-  firstSeenSeconds: number | null;
   holdsReservation: boolean;
 }
 
@@ -48,7 +47,6 @@ function asAssistant(value: unknown): AssistantInfo | null {
     name: value.name,
     baseName: typeof value.baseName === "string" ? value.baseName : null,
     lastSeenSeconds: typeof value.lastSeenSeconds === "number" ? value.lastSeenSeconds : 0,
-    firstSeenSeconds: typeof value.firstSeenSeconds === "number" ? value.firstSeenSeconds : null,
     holdsReservation: value.holdsReservation === true,
   };
 }
@@ -85,21 +83,15 @@ export function parsePresence(raw: string): Presence | null {
 }
 
 /**
- * presence as client ownId should see it: without its predecessors (same name, no request since
- * ownId first appeared: a restarted assistant's old process, bridge/writeReservation.lua's
- * successor rule). A reservation a predecessor holds is reported as ownId's, since the AI
- * Connector hands it over on ownId's next request. ownName: this client's name,
- * for its first call, when the AI Connector hasn't seen it yet: every client of that name then
- * counts as a predecessor.
+ * presence as client ownId should see it. The AI Connector already leaves out a restarted
+ * assistant's old process once the new one has made a request (bridge/writeReservation.lua's
+ * successor rule); before that, on ownId's first call, every client named ownName is that old
+ * process, so it is left out here, and a reservation it holds is reported as ownId's, since the
+ * AI Connector hands it over on ownId's next request.
  */
 export function presenceFor(presence: Presence, ownId: string, ownName: string | null = null): Presence {
-  const own = presence.assistants.find((a) => a.id === ownId);
-  const isPredecessor = (a: AssistantInfo) =>
-    a.id !== ownId &&
-    a.baseName !== null &&
-    (own === undefined
-      ? a.baseName === ownName
-      : a.baseName === own.baseName && own.firstSeenSeconds !== null && a.lastSeenSeconds > own.firstSeenSeconds);
+  const seen = presence.assistants.some((a) => a.id === ownId);
+  const isPredecessor = (a: AssistantInfo) => !seen && ownName !== null && a.baseName === ownName;
   const predecessors = new Set(presence.assistants.filter(isPredecessor).map((a) => a.id));
   const held = presence.reservation;
   const inherited = held !== null && predecessors.has(held.id);

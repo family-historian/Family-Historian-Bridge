@@ -521,8 +521,8 @@ local function unsafeDiscardMessage(what, problem)
 end
 
 -- Logs a write reservation event to the Session note (read-write Sessions only, starting the
--- note if needed). Returns an error to re-raise, ending the plugin (ADR 0005), when the entry
--- could not be discarded safely.
+-- note if needed). Returns an error to re-raise, ending the plugin, when the entry could not
+-- be discarded safely.
 local function logReservationEvent(event)
     if not event or currentAccessMode() ~= "read-write" then return nil end
     local toWrite = { { text = writeReservation.logText(event) } }
@@ -603,29 +603,34 @@ local function touchClient(request)
     return logReservationEvent(writeReservation.touch(reservations, request.client, request.assistant, os.time()))
 end
 
+-- Bodyless requests that change the Session's state: UNDO, RESERVE, RELEASE.
+local SESSION_COMMANDS = { undo = true, reserve = true, release = true }
+
 -- Handles a RESERVE or RELEASE request. Returns the response table, plus an error to re-raise
 -- when the log entry could not be discarded safely.
 local function handleReservation(request)
     local now = os.time()
-    if request.kind == "reserve" then
-        if currentAccessMode() ~= "read-write" then
-            return { error = "this Session is read-only, so there is no writing to reserve" }
-        end
-        local event, refusal = writeReservation.reserve(reservations, request.client, request.job, now)
-        if not event then return { error = refusal } end
-        local rethrowErr = logReservationEvent(event)
-        if rethrowErr then return { error = rethrowErr, writeSessionRolledBack = true }, rethrowErr end
-        return { reserved = true, job = event.job, leaseSeconds = writeReservation.LEASE_SECONDS }
+    local reserving = request.kind == "reserve"
+    if reserving and currentAccessMode() ~= "read-write" then
+        return { error = "this Session is read-only, so there is no writing to reserve" }
     end
-    local event, refusal = writeReservation.release(reservations, request.client, now)
+    local event, refusal
+    if reserving then
+        event, refusal = writeReservation.reserve(reservations, request.client, request.job, now)
+    else
+        event, refusal = writeReservation.release(reservations, request.client, now)
+    end
     if not event then return { error = refusal } end
     local rethrowErr = logReservationEvent(event)
     if rethrowErr then return { error = rethrowErr, writeSessionRolledBack = true }, rethrowErr end
+    if reserving then
+        return { reserved = true, job = event.job, leaseSeconds = writeReservation.LEASE_SECONDS }
+    end
     return { released = true, job = event.job }
 end
 
--- Ends the plugin with err uncaught once MainLoop returns, so FH's own auto-undo can act
--- (ADR 0005). A callback's return value.
+-- Ends the plugin with err uncaught once MainLoop returns, so FH's own auto-undo can act.
+-- A callback's return value.
 local function endPluginWith(err)
     pendingRethrow = err
     btnStop:action()
@@ -649,7 +654,8 @@ function timPoll:action_cb()
 
     -- Auto-Stop rule lives in sessionPolicy.lua so it's testable standalone.
     if sessionPolicy.shouldAutoStopForIdle(lastActivityTime, currentIdleTimeoutSeconds(), os.time()) then
-        return btnStop:action()
+        return btnStop:action("the Session timed out after no requests for " ..
+            math.floor(currentIdleTimeoutSeconds() / 60) .. " minutes")
     end
 
     -- Live countdown -- updated every poll tick, not just when a request arrives, so it
@@ -689,7 +695,7 @@ function timPoll:action_cb()
         client:send("STOPPING\n")
         client:close()
         -- treat a socket STOP the same as clicking the Stop button
-        return btnStop:action()
+        return btnStop:action("an assistant sent STOP")
     end
 
     -- Not an AI request: answered without touching the idle timer.
@@ -700,14 +706,14 @@ function timPoll:action_cb()
         return
     end
 
-    if serverMismatchError and (request.kind == "undo" or request.kind == "reserve" or request.kind == "release"
+    if serverMismatchError and (SESSION_COMMANDS[request.kind]
         or (request.kind == "lua" and not request.forceReadOnly)) then
         client:send(json.encode({ error = serverMismatchError }) .. "\n")
         client:close()
         return
     end
 
-    if request.kind == "undo" or request.kind == "reserve" or request.kind == "release" then
+    if SESSION_COMMANDS[request.kind] then
         if request.handshake and not awaitClientAfterReady(client, request) then
             client:close()
             return noteSkippedRequest(request.kind)
@@ -842,7 +848,7 @@ function timPoll:action_cb()
             createdNote = not hadNote and sessionLogHelper.getNotePtr() ~= nil,
             client = request.client,
         })
-        if request.client then writeReservation.noteCommit(reservations, request.client, os.time()) end
+        if request.client then writeReservation.recordCommit(reservations, request.client, os.time()) end
         -- Tells sessionLogHelper this call's note writes (if any) are now durable, so a
         -- later rollback in this Session knows the note itself survives rather than having
         -- been created in that later, uncommitted call. See noteConfirmed's own comment.
@@ -959,8 +965,9 @@ local function stopSessionIfRunning(reason)
     debugLogSession = nil
 end
 
-function btnStop:action()
-    stopSessionIfRunning()
+-- reason: for the log entry of a reservation this interrupts (IUP's own click passes none).
+function btnStop:action(reason)
+    stopSessionIfRunning(reason)
     btnStart.active = "YES"
     btnStop.active = "NO"
     togReadOnly.active = "YES"

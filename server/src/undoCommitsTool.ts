@@ -5,14 +5,14 @@ import { undoOnBridge as defaultUndoOnBridge } from "./bridgeClient.js";
 import { PROJECT_PARAM_DESCRIPTION, PROJECT_PARAM_SENTENCE, queryChosenBridgeVersion } from "./bridgeDiscovery.js";
 import { describeBridgeConnectionError, textResult } from "./bridgeResponse.js";
 import { SERVER_VERSION } from "./serverVersion.js";
-import { clientIdentity } from "./clientIdentity.js";
+import { clientIdentity, type ClientIdentity } from "./clientIdentity.js";
 import { appendVersionNote, checkBridgeVersion, queryForProject } from "./versionCheck.js";
 import { UPDATE_BUTTON_STEPS } from "./updateCheck.js";
 
 export interface UndoCommitsDeps {
   undoOnBridge: (
     count: number,
-    options?: { handshake?: boolean; port?: number; client?: { id: string; name: string | null } },
+    options?: { handshake?: boolean; port?: number; client?: ClientIdentity },
   ) => Promise<string>;
   queryBridgeVersion: (project?: string) => Promise<string>;
 }
@@ -65,7 +65,7 @@ export async function handleUndoCommits(
 
   let raw: string;
   try {
-    const options: { handshake?: boolean; port?: number; client?: { id: string; name: string | null } } = {};
+    const options: { handshake?: boolean; port?: number; client?: ClientIdentity } = {};
     if (versionCheck.handshake) options.handshake = true;
     if (versionCheck.port !== null) options.port = versionCheck.port;
     if (versionCheck.clients) options.client = clientIdentity.forTool(clientName);
