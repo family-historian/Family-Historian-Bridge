@@ -292,7 +292,7 @@ export async function checkBridgeVersion(
   // Set when another AI Connector may have the same file open: the Session is read-only,
   // and the toggle can't change that, so the agent must not ask the user to switch it.
   if (readOnlyReason !== null) {
-    const forced = `READ-ONLY: ${readOnlyReason} Don't ask the user to switch this Session to Read-write.`;
+    const forced = `${readOnlyReason.replace(/\s*\n\s*/g, " ")} Editing two copies of one file would lose changes, so don't ask the user to switch this Session to Read-write.`;
     note = note === null ? forced : `${note}\n\n${forced}`;
   }
   return { block: null, note, bridgeState, handshake, port };

@@ -179,3 +179,15 @@ describe("queryChosenBridgeVersion with an AI Connector busy running a script", 
     ).rejects.toBeInstanceOf(BridgeTimeoutError);
   });
 });
+
+describe("listing two instances with the same project open", () => {
+  it("names each as name@port, the form that selects it", async () => {
+    const a = await connector("Smith Family", "read-write");
+    const b = await connector("Smith Family");
+
+    const err = await queryChosenBridgeVersion("2.8.0", undefined, { ports: [a, b] }).catch((e) => e);
+
+    expect(err.message).toContain(`"Smith Family@${a}" (port ${a}, read-write)`);
+    expect(err.message).toContain(`"Smith Family@${b}" (port ${b}, read-only)`);
+  });
+});

@@ -347,8 +347,9 @@ It's tested manually, inside FH:
    Stop the first: `run_lua` with no `project` now goes to the second. Stop both.
    Same file: open the first window's project in a third window too and load the AI Connector
    there. With the first Started in Read-write, select Read-write in the third and Start it.
-   Its dialog must show read-only, with "Another AI Connector (port 8734) has this same file
-   open", and a `run_lua` write to it must fail with a READ-ONLY note. Stop all.
+   Its dialog must show read-only, with "Read-only: the AI Connector on port 8734 has this
+   file open too." on a line of its own, unclipped, and a `run_lua` write to it (project
+   `"<name>@<port>"`) must fail with that reason in the result. Stop all.
    The terminal checks below assume a single instance on 8734.
 5. From a terminal, send a trivial script and confirm the JSON comes back correctly:
    ```bash

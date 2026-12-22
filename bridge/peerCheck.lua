@@ -51,11 +51,11 @@ end
 -- The dialog's error line, and the note the Family Historian Bridge passes on to the agent.
 function M.message(clash)
   if clash.reason == "same-file" then
-    return "Another AI Connector (port " .. clash.port .. ") has this same file open. This Session is " ..
-      "read-only: editing two copies of one file would lose changes. Close the other copy to edit."
+    return "Read-only: the AI Connector on port " .. clash.port .. " has this file open too.\n" ..
+      "Close that copy to edit here."
   end
-  return "The AI Connector on port " .. clash.port .. " didn't answer, so it may have this same file open. " ..
-    "This Session is read-only. Stop and Start again once it is idle."
+  return "Read-only: the AI Connector on port " .. clash.port .. " didn't answer, so it may have this file open.\n" ..
+    "Stop and Start again once it is idle."
 end
 
 return M

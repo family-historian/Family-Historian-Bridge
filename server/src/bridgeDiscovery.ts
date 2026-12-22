@@ -118,9 +118,18 @@ function projectLabel(found: FoundBridge): string {
   return found.project === null || found.project === "" ? "(no project name)" : `"${found.project}"`;
 }
 
-/** One line per instance: `"Smith Family" (port 8734, read-only)`. */
+/**
+ * One entry per instance: `"Smith Family" (port 8734, read-only)`. A project open in more
+ * than one is shown as `"Smith Family@8734"`, the form the project parameter needs for it.
+ */
 export function listBridges(found: FoundBridge[]): string {
-  return found.map((f) => `${projectLabel(f)} (port ${f.port}, ${f.accessMode ?? "unknown Access mode"})`).join("; ");
+  return found
+    .map((f) => {
+      const shared = f.project !== null && found.some((o) => o !== f && o.project === f.project);
+      const name = shared ? `"${f.project}@${f.port}"` : projectLabel(f);
+      return `${name} (port ${f.port}, ${f.accessMode ?? "unknown Access mode"})`;
+    })
+    .join("; ");
 }
 
 /** The instances `project` (a name, or `name@port`) names. */

@@ -439,12 +439,15 @@ describe("handleRunLua when the AI Connector is read-only because another has th
       {
         runLuaOnBridge: async () => '{"ok":true}',
         queryBridgeVersion: async () =>
-          JSON.stringify({ version: SERVER_VERSION, readOnlyReason: "Another AI Connector (port 8734) has this same file open." }),
+          JSON.stringify({
+            version: SERVER_VERSION,
+            readOnlyReason: "Read-only: the AI Connector on port 8734 has this file open too.\nClose that copy to edit here.",
+          }),
       },
     );
 
     const text = (result.content[0] as { text: string }).text;
-    expect(text).toContain("READ-ONLY: Another AI Connector (port 8734) has this same file open.");
-    expect(text).toContain("Don't ask the user to switch");
+    expect(text).toContain("Read-only: the AI Connector on port 8734 has this file open too. Close that copy to edit here.");
+    expect(text).toContain("don't ask the user to switch");
   });
 });
