@@ -118,7 +118,8 @@ bridgeState describes the running Bridge plugin itself, not the FH project — a
 the Session's real read-only/read-write toggle, distinct from the Read-only sandbox this
 tool's own fixed script always executes under regardless of that toggle. privacySettings
 reports the Session's current Privacy levels for the Private/Living Record Flags — a level other than "all" means fhBridge.* helpers filter or redact matching
-Individuals; this section's own flagCensus/dataQuality counts above are never filtered.`;
+Individuals. The values map to the Settings dialog's wording: "all" = Full access,
+"nameOnly" = Name and sex only, "exclude" = Hidden completely; this section's own flagCensus/dataQuality counts above are never filtered.`;
 
 // Fixed, built-in script (not Claude-authored — see CONTEXT.md "describe_project"). Runs
 // through the same sandbox/transport as run_lua, so it's limited to the same read-only

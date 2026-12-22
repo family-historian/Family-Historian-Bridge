@@ -228,4 +228,6 @@ you're doing wrong.
   FH data, never touch your filesystem, network, or anything outside FH's own read API.
 - **Privacy** in Settings... limits what Claude can see about people flagged Private or
   Living: **Full access** (the default), **Name and sex only**, or **Hidden completely**. These
-  settings are experimental. See [AI Connector: Settings Dialog](https://www.family-historian.co.uk/help/fh8/aiconnector-settings.html).
+  settings are experimental. `describe_project` reports them in `bridgeState.privacySettings`
+  under fixed machine values: `all` = Full access, `nameOnly` = Name and sex only,
+  `exclude` = Hidden completely. See [AI Connector: Settings Dialog](https://www.family-historian.co.uk/help/fh8/aiconnector-settings.html).

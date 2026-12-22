@@ -579,8 +579,11 @@ do
   local before = #setTextCalls
   local okSet, errSet = pcall(richTextHelper.setTftfText, sourceText, 'Public part. End.')
   check(not okSet and contains(errSet, 'Private section'), 'setTftfText refuses a field that holds a Private section')
+  check(not okSet and contains(errSet, 'setTftfText: '), 'a direct setTftfText refusal names setTftfText')
   local okNote, errNote = pcall(richTextHelper.setNote, inlineOwner, 'replacement')
   check(not okNote and contains(errNote, 'Private section'), 'setNote refuses to replace an inline note that holds a Private section')
+  check(not okNote and contains(errNote, 'setNote: ') and not contains(errNote, 'setTftfText'),
+    'the setNote refusal names setNote, not the setTftfText it delegates to')
   check(#setTextCalls == before, 'refused Private-section writes never call SetText')
 
   familyHelper.setPrivacySettings(nil)

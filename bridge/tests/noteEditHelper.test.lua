@@ -34,7 +34,13 @@ function Ptr:MoveNext()
 end
 function Ptr:MoveToRecordItem(other) self.ref = other.ref and (other.ref.owner or other.ref) end
 function Ptr:MoveTo(other, dataRef)
-  if dataRef == '~>' then self.ref = other.ref and other.ref.target else self.ref = nil end
+  if dataRef == '~>' then self.ref = other.ref and other.ref.target
+  elseif dataRef == '~.TEXT' then
+    self.ref = nil
+    for _, kid in ipairs(other.ref and other.ref.kids or {}) do
+      if kid.tag == 'TEXT' then self.ref = kid break end
+    end
+  else self.ref = nil end
 end
 
 local records
@@ -51,6 +57,8 @@ end
 fhNewItemPtr = function() return newPtr(nil) end
 function Ptr:MoveToRecordById(tag, id) self.ref = records[tag .. id] end
 fhGetTag = function(ptr) return ptr.ref and ptr.ref.tag end
+-- Only nodes holding rich text (a store) report a value type; records and facts store none.
+fhGetValueType = function(ptr) return (ptr.ref and ptr.ref.store) and 'richtext' or '' end
 fhGetQualifiedRecordId = function(ptr) return ptr.ref.qid end
 
 local fhSetValueAsRichTextFail = false
@@ -431,6 +439,63 @@ check(contains(noteEditHelper.getNote(keepName).text, '"[hidden]"'), 'a hidden p
 noteEditHelper.editNote(keepName, { { op = 'append', text = ' Added.' } })
 local keptText = stateOf(keepName)
 check(contains(keptText, '"Living Person"') and not contains(keptText, '[hidden]'), 'an unrelated edit stores the hidden person\'s original name, not [hidden]')
+familyHelper.setPrivacySettings(nil)
+
+------------------------------------------------------------------
+-- getNote on a record pointer reads that record's inline note (NOTE2), symmetric with
+-- setNote; any other pointer that is not a rich-text field is an error, never "".
+------------------------------------------------------------------
+
+local function personWithNotes(qid, notes, extraKids)
+  local person = { tag = 'INDI', qid = qid, kids = {} }
+  for _, kid in ipairs(extraKids or {}) do table.insert(person.kids, kid) end
+  for _, store in ipairs(notes) do
+    table.insert(person.kids, { tag = 'NOTE2', kids = {}, store = store, owner = person })
+  end
+  return newPtr(person)
+end
+
+local recRead = noteEditHelper.getNote(personWithNotes('I300', { { text = 'hello', bRich = false } }))
+check(recRead.text == 'hello' and recRead.editable == true, 'getNote on a record pointer returns its inline NOTE2 text')
+
+local linkRead = noteEditHelper.getNote(personWithNotes('I301', { { text = 'Son of <rec=1,"Anthony MUNRO",auto>.', bRich = true, links = { [1] = i1 } } }))
+check(linkRead.text == 'Son of <rec=I1,"Anthony MUNRO",auto>.' and linkRead.links == 1,
+  'a record pointer reads the NOTE2 exactly as the NOTE2 pointer would, links included')
+
+local noNote = noteEditHelper.getNote(personWithNotes('I302', {}, { { tag = 'NOTE', kids = {} } }))
+check(noNote.text == '' and noNote.editable == true and noNote.links == 0,
+  'a record with no inline note (a shared NOTE link is not one) reads as empty text')
+
+local okTwoNotes, errTwoNotes = pcall(noteEditHelper.getNote, personWithNotes('I303', { { text = 'a', bRich = false }, { text = 'b', bRich = false } }))
+check(okTwoNotes == false and contains(errTwoNotes, 'getNote') and contains(errTwoNotes, '2'),
+  'a record with several inline notes is refused, naming the count')
+
+local fact = { tag = 'BIRT', kids = {} }
+local factOwner = { tag = 'INDI', qid = 'I304', kids = { fact } }
+fact.owner = factOwner
+local okFact, errFact = pcall(noteEditHelper.getNote, newPtr(fact))
+check(okFact == false and contains(errFact, 'getNote: ptr must point to the rich-text field'),
+  'a pointer that is neither a rich-text field nor a record is an error, not an empty note')
+
+local sharedNote = { tag = 'NOTE', qid = 'N1', kids = {} }
+table.insert(sharedNote.kids, { tag = 'TEXT', kids = {}, store = { text = 'Shared text', bRich = false }, owner = sharedNote })
+check(noteEditHelper.getNote(newPtr(sharedNote)).text == 'Shared text',
+  'a shared Note record pointer reads its TEXT, not an empty inline note')
+local researchNote = { tag = '_RNOT', qid = 'R1', kids = {} }
+table.insert(researchNote.kids, { tag = 'TEXT', kids = {}, store = { text = 'To do', bRich = false }, owner = researchNote })
+check(noteEditHelper.getNote(newPtr(researchNote)).text == 'To do', 'a Research Note record pointer reads its TEXT')
+
+familyHelper.setPrivacySettings({ privateVisibility = 'nameOnly', livingVisibility = 'all' })
+local recPriv = noteEditHelper.getNote(personWithNotes('I305', { { text = 'Public. [[Private rumour.]] More.', bRich = true } }))
+check(recPriv.text == 'Public.  More.' and recPriv.privateTextRemoved == true and recPriv.editable == false,
+  'via a record pointer, Private sections are removed and flagged just as for the field pointer')
+familyHelper.setPrivacySettings(nil)
+
+familyHelper.setPrivacySettings({ privateVisibility = 'exclude', livingVisibility = 'all' })
+local hiddenPerson = flagged('__PRIVATE')
+table.insert(hiddenPerson.kids, { tag = 'NOTE2', kids = {}, store = { text = 'Secret.', bRich = false }, owner = hiddenPerson })
+local okHidRec, errHidRec = pcall(noteEditHelper.getNote, newPtr(hiddenPerson))
+check(okHidRec == false and contains(errHidRec, 'hidden completely'), 'getNote refuses the record pointer of a hidden person')
 familyHelper.setPrivacySettings(nil)
 
 t.report()

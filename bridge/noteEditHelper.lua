@@ -16,6 +16,7 @@ local M = {}
 
 local familyHelper = require('familyHelper')
 local privateSection = require('privateSection')
+local richTextHelper = require('richTextHelper')
 
 local function countEntries(t)
   local n = 0
@@ -128,15 +129,45 @@ local function occurrences(text, anchor)
   end
 end
 
+local GETNOTE_PTR_ERROR = "getNote: ptr must point to the rich-text field to read, or to a record to read its inline note (NOTE2)"
+
+-- Records whose own text sits in a TEXT child (a shared Note, a Research Note).
+local TEXT_RECORDS = { NOTE = true, _RNOT = true }
+
+-- The field getNote reads: ptr itself when it holds rich text; a shared Note or Research
+-- Note record's TEXT; any other record's one inline NOTE2 (nil when it has none). Anything
+-- else raises, so a wrong pointer never reads as "".
+local function resolveNoteField(ptr)
+  if fhGetValueType(ptr) == "richtext" then return ptr end
+  local record = fhNewItemPtr()
+  record:MoveToRecordItem(ptr)
+  if not record:IsSame(ptr) then error(GETNOTE_PTR_ERROR) end
+  if TEXT_RECORDS[fhGetTag(ptr)] then
+    local text = fhNewItemPtr()
+    text:MoveTo(ptr, "~.TEXT")
+    return text:IsNotNull() and text or nil
+  end
+  local count, field = richTextHelper.findInlineNotes(ptr)
+  if count > 1 then
+    error("getNote: this record has " .. count .. " inline NOTE2 notes -- pass a pointer to the one to read")
+  end
+  return field
+end
+
 -- fhBridge.getNote(ptr)
--- ptr: the rich-text field itself. Returns { text, editable, links, embeddedCitations,
--- nonEmbeddedCitations, reason? }. Works under both access modes.
+-- ptr: the rich-text field itself, or a record (reads its inline NOTE2, as setNote writes it).
+-- Returns { text, editable, links, embeddedCitations, nonEmbeddedCitations, reason? }; a
+-- record with no inline note reads as empty text. Works under both access modes.
 function M.getNote(ptr)
   local problem = familyHelper.pointerProblem(ptr)
   if problem then
-    error("getNote: ptr must point to the rich-text field to read" .. problem)
+    error(GETNOTE_PTR_ERROR .. problem)
   end
   rejectExcluded(ptr, "getNote")
+  ptr = resolveNoteField(ptr)
+  if not ptr then
+    return { text = "", editable = true, links = 0, embeddedCitations = 0, nonEmbeddedCitations = {} }
+  end
   local snap = snapshot(ptr)
   local text = toEditText(snap)
   if familyHelper.hidesPrivateSections(snap.raw) then

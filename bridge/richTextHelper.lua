@@ -114,43 +114,52 @@ end
 -- The validation half of setTftfText, checked up front, untracked, so sandbox.lua's write
 -- tracker never arms for a call rejected here. Re-checks for citations at write time (not
 -- just whatever getTftfText saw earlier) in case the field gained one by hand in FH's own
--- UI between calls.
-function M.validateSetTftfText(ptr, text)
+-- UI between calls. caller names the public function in error messages, since setNote
+-- delegates here.
+local function validateTftfWrite(ptr, text, caller)
   local problem = familyHelper.pointerProblem(ptr)
   if problem then
-    error("setTftfText: ptr must point to the rich-text field to write" .. problem)
+    error(caller .. ": ptr must point to the rich-text field to write" .. problem)
   end
-  familyHelper.rejectHiddenOwner(ptr, "setTftfText")
+  familyHelper.rejectHiddenOwner(ptr, caller)
   if type(text) ~= "string" then
-    error("setTftfText: text must be a string in tFTF syntax")
+    error(caller .. ": text must be a string in tFTF syntax")
   end
 
   local existing = fhGetValueAsRichText(ptr)
   local existingText, _, _, tblCitations = existing:GetText()
   if familyHelper.hidesPrivateSections(existingText) then
-    error("setTftfText: " .. familyHelper.PRIVATE_SECTION_REASON .. ".")
+    error(caller .. ": " .. familyHelper.PRIVATE_SECTION_REASON .. ".")
   end
   local citationCount = countTableEntries(tblCitations)
   if citationCount > 0 then
-    error("setTftfText: this field already has " .. citationCount .. " embedded source " ..
+    error(caller .. ": this field already has " .. citationCount .. " embedded source " ..
       "citation(s); rewriting it via tFTF would silently discard them -- refusing. Edit " ..
       "via eFTF/AddCitation instead, or ask the user to edit this field by hand in FH")
   end
+end
+
+function M.validateSetTftfText(ptr, text)
+  validateTftfWrite(ptr, text, "setTftfText")
+end
+
+local function writeTftf(ptr, text, caller)
+  validateTftfWrite(ptr, text, caller)
+  local rt = fhNewRichText()
+  rt:SetText(text, true, true)
+  familyHelper.checkWrite(fhSetValueAsRichText(ptr, rt), caller .. ": failed to write - FH declined the write to this '" .. fhGetTag(ptr) .. "' field")
 end
 
 -- Commits text (self-contained tFTF, as returned by getTftfText and then edited) as ptr's
 -- new rich-text value in one full-document rewrite. Read-write only -- calls the real
 -- fhSetValueAsRichText write primitive (see sandbox.lua's validatedTrackedWrite wiring).
 function M.setTftfText(ptr, text)
-  M.validateSetTftfText(ptr, text)
-  local rt = fhNewRichText()
-  rt:SetText(text, true, true)
-  familyHelper.checkWrite(fhSetValueAsRichText(ptr, rt), "setTftfText: failed to write - FH declined the write to this '" .. fhGetTag(ptr) .. "' field")
+  writeTftf(ptr, text, "setTftfText")
 end
 
 -- How many inline NOTE2 notes ptr has as direct children, and a pointer to the first. A NOTE
 -- child is a link to a shared Note record, not an inline note, and is not counted.
-local function findInlineNotes(ptr)
+function M.findInlineNotes(ptr)
   local child = fhNewItemPtr()
   child:MoveToFirstChildItem(ptr)
   local count, first = 0, nil
@@ -175,13 +184,13 @@ function M.validateSetNote(ptr, text)
   if type(text) ~= "string" then
     error("setNote: text must be a string in tFTF syntax")
   end
-  local count, existing = findInlineNotes(ptr)
+  local count, existing = M.findInlineNotes(ptr)
   if count > 1 then
     error("setNote: this item has " .. count .. " inline NOTE2 notes -- refusing to guess which to replace; " ..
       "edit one through its own pointer with fhBridge.setTftfText")
   end
   if existing then
-    M.validateSetTftfText(existing, text)
+    validateTftfWrite(existing, text, "setNote")
   end
 end
 
@@ -189,12 +198,12 @@ end
 -- when there is none, replaces its text when there is exactly one. Read-write only.
 function M.setNote(ptr, text)
   M.validateSetNote(ptr, text)
-  local _, field = findInlineNotes(ptr)
+  local _, field = M.findInlineNotes(ptr)
   if not field then
     field = fhCreateItem("NOTE2", ptr)
     familyHelper.checkCreated(field, "setNote: failed to create the NOTE2 note")
   end
-  M.setTftfText(field, text)
+  writeTftf(field, text, "setNote")
 end
 
 return M
