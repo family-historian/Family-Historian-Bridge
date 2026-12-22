@@ -145,6 +145,12 @@ local usesAllowed = runScript.run("return { doubled = 21 * 2, greeting = string.
 check(contains(usesAllowed, '"doubled":42') and contains(usesAllowed, '"greeting":"HI"'),
   'script can use allowlisted math/string operations')
 
+for _, mode in ipairs({ 'read-only', 'read-write' }) do
+  check(runScript.run("return assert(7, 'unused')", mode) == '7', 'assert passes its value through (' .. mode .. ')')
+  local failed = runScript.run("assert(false, 'pointer was null')", mode)
+  check(contains(failed, '"error"') and contains(failed, 'pointer was null'), 'a failing assert raises its message (' .. mode .. ')')
+end
+
 -- Integration-level watchdog check, using the real default INSTRUCTION_LIMIT (not
 -- lowered, unlike watchdog.test.lua's own unit tests) — proves the wiring in runScript
 -- itself, not just watchdog.lua in isolation. Bounded by this file's own wall-clock
@@ -195,6 +201,14 @@ do
   check(transactionResult == 'rolledback', 'a successful rollback reports "rolledback" as the third return value')
   check(fhRollbackCalls == 1, 'the rollback primitive is called exactly once')
   check(fhCommitCalls == 0, 'the rollback path never calls the commit primitive -- rollback alone undoes record creation on FH 8.0.0.12+')
+end
+
+do
+  resetCommitRollbackStubs()
+  local response, _, transactionResult = runScript.run(
+    "fhu.createIndi('X'); fhBridge.logActivity('ptr', 'created X'); assert(false, 'pointer was null')", 'read-write')
+  check(contains(response, 'pointer was null') and transactionResult == 'rolledback' and fhRollbackCalls == 1,
+    'a failed assert after a write rolls the call back like any other error')
 end
 
 -- Rollback-throws fallback: when the rollback attempt itself throws, tree

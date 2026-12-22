@@ -288,6 +288,7 @@ function M.build(accessMode, privacySettings, modules)
   env.tonumber = tonumber
   env.pcall = pcall
   env.error = error
+  env.assert = assert
   env.type = type
   env.os = { date = os.date }
 

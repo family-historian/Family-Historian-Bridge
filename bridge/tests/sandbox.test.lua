@@ -394,6 +394,11 @@ check(env.tostring == tostring, 'tostring present')
 check(env.tonumber == tonumber, 'tonumber present')
 check(env.pcall == pcall, 'pcall present')
 check(env.error == error, 'error present (pure control flow, same risk profile as pcall)')
+check(env.assert == assert, 'assert present (same risk profile as error)')
+do
+  local v, msg = env.assert(true, 'x')
+  check(v == true and msg == 'x', 'a passing assert returns all its arguments')
+end
 check(env.type == type, 'type present')
 check(type(env.os) == 'table' and type(env.os.date) == 'function', 'os.date present')
 

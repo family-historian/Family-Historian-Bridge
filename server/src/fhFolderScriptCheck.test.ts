@@ -18,6 +18,10 @@ describe("findDisallowedLuaNames", () => {
     expect(findDisallowedLuaNames(script)).toEqual([]);
   });
 
+  it("accepts assert, as run_lua's sandbox does", () => {
+    expect(findDisallowedLuaNames(wrap("assert(#tblRecs > 0, 'no records')"))).toEqual([]);
+  });
+
   it.each([
     "fhSetValueAsText(p, 'x')",
     "fhCreateItem('INDI')",

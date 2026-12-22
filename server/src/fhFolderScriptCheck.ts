@@ -40,7 +40,7 @@ export const FHU_REFUSED_METHODS: readonly string[] = [
 const ALLOWED_FH = new Set([...READ_ONLY_FH_GLOBALS, "fhInitialise"]);
 
 // The sandbox's non-fh globals; os is further limited to os.date.
-const ALLOWED_LUA = new Set(["string", "table", "math", "pairs", "ipairs", "tostring", "tonumber", "pcall", "error", "type", "os", "fhu"]);
+const ALLOWED_LUA = new Set(["string", "table", "math", "pairs", "ipairs", "tostring", "tonumber", "pcall", "error", "assert", "type", "os", "fhu"]);
 
 const KEYWORDS = new Set([
   "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in",
