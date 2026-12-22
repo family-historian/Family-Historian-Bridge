@@ -51,6 +51,7 @@ local runScript = require("runScript")
 local json = require("jsonEncode")
 local requestFraming = require("requestFraming")
 local commitStack = require("commitStack")
+local fhTransaction = require("fhTransaction")
 local sessionPolicy = require("sessionPolicy")
 local timeoutDisplay = require("timeoutDisplay")
 local versionCompare = require("versionCompare")
@@ -478,7 +479,7 @@ local function handleUndo(count)
     if currentAccessMode() ~= "read-write" then
         return { error = "this Session is read-only, so there are no committed changes to undo" }
     end
-    local result = commitStack.undo(commits, count, fhRollback)
+    local result = commitStack.undo(commits, count, fhTransaction.stepBack)
     -- Not result.undone itself: logUndo stamps its entries with the time/tag they were written with.
     local reported = {}
     for i, entry in ipairs(result.undone) do reported[i] = { commit = entry.commit, actions = entry.actions } end
@@ -516,18 +517,26 @@ local function handleUndo(count)
     -- Undoing the commit that created the note removed the note itself: start it again so the
     -- undo history survives.
     local ok, appended = pcall(sessionLogHelper.logUndo, toWrite, { recreate = result.noteCreationUndone })
+    -- Discarding a failed note entry goes through discardPending: logUndo may have thrown
+    -- before writing anything, and a bare rollback would then undo one more commit.
+    local function discardNoteEntry()
+        local discarded, problem = fhTransaction.discardPending()
+        sessionLogHelper.recoverAfterRollback()
+        if not discarded then
+            response.error = "the undo note entry could not be discarded safely: " .. problem
+            response.incomplete = true
+        end
+    end
     if ok and appended then
-        if pcall(fhCommit) then
+        if pcall(fhTransaction.commit) then
             commitStack.push(commits, "undoNote", { lines = noteLines })
             sessionLogHelper.markNoteCommitted()
             response.noteEntry = true
         else
-            pcall(fhRollback)
-            sessionLogHelper.recoverAfterRollback()
+            discardNoteEntry()
         end
     elseif not ok then
-        pcall(fhRollback)
-        sessionLogHelper.recoverAfterRollback()
+        discardNoteEntry()
     end
     return response
 end
@@ -743,6 +752,7 @@ function btnStart:action()
     currentVersionWarning = nil
     serverMismatchError = nil
     commits = commitStack.new()
+    fhTransaction.startSession()
     -- Persist the values that just took effect -- only here, after the bind above has
     -- already succeeded, never on every toggle/spin-box edit and never for a failed Start.
     -- clampMinutes(txtIdleTimeout.value) is the minutes figure the settings file stores

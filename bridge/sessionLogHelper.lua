@@ -11,6 +11,7 @@ local M = {}
 local familyHelper = require('familyHelper')
 
 local notePtr = nil  -- set on this Session's first logActivity call
+local noteId = nil   -- notePtr's record id, for looking the note up again after a rollback
 local textPtr = nil
 local buffer = nil
 -- True once the current note has survived a commit at least once. Distinct
@@ -151,6 +152,15 @@ function M.markNoteCommitted()
   noteConfirmed = true
 end
 
+-- A committed note is still looked up again by id: a rollback can step back the commit that
+-- created it, and a pointer to a deleted record does not reliably report IsNull().
+local function noteStillExists()
+  if not noteId then return false end
+  local ptr = fhNewItemPtr()
+  ptr:MoveToRecordById("_RNOT", noteId)
+  return ptr:IsNotNull()
+end
+
 -- sessionLogHelper.recoverAfterRollback()
 -- Bridge-side only. Called after a rolled-back write to resync this module's cached note
 -- state with what a rollback actually left on disk (see noteConfirmed's own
@@ -175,12 +185,10 @@ end
 -- reset by a rollback.
 function M.recoverAfterRollback()
   pendingActions = {}
-  if noteConfirmed then
+  if noteConfirmed and noteStillExists() then
     buffer = fhGetValueAsRichText(textPtr)
   else
-    notePtr = nil
-    textPtr = nil
-    buffer = nil
+    M.resetNote()
   end
 end
 
@@ -198,6 +206,7 @@ end
 -- that created it: the next logActivity call starts a fresh note.
 function M.resetNote()
   notePtr = nil
+  noteId = nil
   textPtr = nil
   buffer = nil
   noteConfirmed = false
@@ -210,6 +219,7 @@ local function createNote(caller)
   local newNotePtr = fhCreateItem("_RNOT")
   familyHelper.checkCreated(newNotePtr, caller .. ": failed to create this Session's _RNOT research-note record")
   notePtr = newNotePtr
+  noteId = fhGetRecordId(newNotePtr)
   -- fhCreateItem("_RNOT") auto-creates the record's one mandatory TEXT subfield --
   -- fhSetValueAsRichText must target that child (via "~.TEXT"), not notePtr itself.
   textPtr = fhNewItemPtr()

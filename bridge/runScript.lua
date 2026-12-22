@@ -18,6 +18,7 @@ local sandbox = require('sandbox')
 local json = require('jsonEncode')
 local watchdog = require('watchdog')
 local userModules = require('userModules')
+local fhTransaction = require('fhTransaction')
 
 local M = {}
 
@@ -222,14 +223,17 @@ end
 -- Attempts a rollback of everything this call has written so far. Requires FH 8.0.0.12+,
 -- where the rollback primitive alone undoes record creation as well as value edits. On
 -- success the Session survives: an ordinary JSON error, no rethrow, no writeSessionRolledBack
--- -- the caller resubmits without FH's own "Plugin Error" pop-up ever firing. On failure (the
--- call throws), tree state can't be trusted any more, so this falls back to rollbackResponse's
--- plugin-ending path (ADR 0005) as a last resort.
+-- -- the caller resubmits without FH's own "Plugin Error" pop-up ever firing. Goes through
+-- fhTransaction.discardPending: the write tracker arms on an attempted write, so this call
+-- may have nothing pending, and a bare rollback would then undo the previous call's commit.
+-- If that can't be done safely, tree state can't be trusted any more, so this falls back to
+-- rollbackResponse's plugin-ending path (ADR 0005) as a last resort.
 local function attemptRollback(message)
-  if pcall(fhRollback) then
+  local ok, problem = fhTransaction.discardPending()
+  if ok then
     return json.encode({ error = tostring(message) }), nil, 'rolledback'
   end
-  return rollbackResponse(message)
+  return rollbackResponse(tostring(message) .. "; " .. problem)
 end
 
 -- Every text pre-scan's message for text, joined with '; ', or nil when all pass. All of them
@@ -318,7 +322,7 @@ function M.run(scriptText, accessMode, privacySettings, modules)
     -- Success path: commit what this call wrote, once, before encoding the response. If
     -- the commit call itself throws, tree state can't be trusted any more -- same
     -- last-resort fallback as a failed rollback attempt below.
-    local commitOk = pcall(fhCommit)
+    local commitOk = pcall(fhTransaction.commit)
     if not commitOk then
       return rollbackResponse('script completed but the tree could not be committed')
     end

@@ -35,9 +35,19 @@ check(contains(buildFailure, '"error"') and contains(buildFailure, 'fhUtils'),
 -- prerequisite for every assertion below, not something under test itself. createIndi is
 -- included so the send-then-rethrow tests further down have a real write path to call
 -- through fhu (sandbox.lua's write tracker, issue #15, only fires on an actual call).
+-- Fake FH transaction state, modelling the live-verified primitives: a write leaves a
+-- pending change (unless writesApply is false, as when FH declines a write); rollback
+-- discards pending changes, or with none steps back the newest commit.
+local fakeCommits, fakePending, writesApply = 0, false, true
+local sentinelTags = {}
+local livePtr = { IsNull = function() return false end }
+
 package.loaded.fhUtils = {
   records = function(tag) end,
-  createIndi = function(sName) return 'indi:' .. tostring(sName) end,
+  createIndi = function(sName)
+    if writesApply then fakePending = true end
+    return 'indi:' .. tostring(sName)
+  end,
 }
 
 -- sourceHelper/sessionLogHelper (require('sourceHelper')/require('sessionLogHelper') inside
@@ -81,6 +91,8 @@ local function resetCommitRollbackStubs()
   fhRollbackCalls = 0
   forceCommitThrow = false
   forceRollbackThrow = false
+  writesApply = true
+  sentinelTags = {}
 end
 
 fhCommit = function()
@@ -88,7 +100,9 @@ fhCommit = function()
   if forceCommitThrow then
     error('commit stub forced failure')
   end
-  return fhCommitCalls
+  fakeCommits = fakeCommits + 1
+  fakePending = false
+  return fakeCommits
 end
 
 fhRollback = function()
@@ -96,7 +110,21 @@ fhRollback = function()
   if forceRollbackThrow then
     error('rollback stub forced failure')
   end
+  if fakePending then
+    fakePending = false
+  elseif fakeCommits > 0 then
+    fakeCommits = fakeCommits - 1
+  end
+  return fakeCommits
 end
+
+-- The rollback sentinel: runScript creates a scratch record before rolling back.
+local function defaultCreateItem(tag)
+  sentinelTags[#sentinelTags + 1] = tag
+  fakePending = true
+  return livePtr
+end
+fhCreateItem = defaultCreateItem
 
 check(runScript.run('return {ok=true}') == '{"ok":true}', 'trivial script returns encoded result')
 check(runScript.run('return 42') == '42', 'script returning a bare number')
@@ -196,6 +224,43 @@ do
   check(rethrow == nil, 'write-mode runtime error with no prior write returns no second value (nothing to undo)')
   check(transactionResult == nil, 'write-mode runtime error with no prior write reports no transaction result')
   check(fhRollbackCalls == 0, 'the rollback primitive is never called when nothing was written')
+end
+
+-- A failed script whose tracked write FH declined has nothing pending. A bare rollback would
+-- then step back the previous script's commit; the sentinel stops that.
+do
+  resetCommitRollbackStubs()
+  runScript.run("fhu.createIndi('A'); fhBridge.logActivity('ptr', 'created A'); return 1", 'read-write')
+  local committedBefore = fakeCommits
+  writesApply = false
+  local unlogged, rethrowU, resultU = runScript.run(
+    "fhu.createIndi('B'); if false then fhBridge.logActivity('ptr', 'never') end; return 1", 'read-write')
+  check(contains(unlogged, 'without logging') and resultU == 'rolledback' and rethrowU == nil,
+    'an unlogged write whose change never reached FH is still refused and rolled back')
+  check(fakeCommits == committedBefore, 'that rollback keeps the earlier commit')
+  local errored, rethrowE, resultE = runScript.run(
+    "fhu.createIndi('C'); fhBridge.logActivity('ptr', 'created C'); error('boom')", 'read-write')
+  check(contains(errored, 'boom') and resultE == 'rolledback' and rethrowE == nil and fakeCommits == committedBefore,
+    'a script error after a declined write also keeps the earlier commit')
+  check(#sentinelTags == 2 and sentinelTags[1] == 'NOTE', 'each rollback creates a NOTE sentinel first')
+
+  writesApply = true
+  runScript.run("fhu.createIndi('D'); fhBridge.logActivity('ptr', 'created D'); error('boom')", 'read-write')
+  check(fakeCommits == committedBefore and not fakePending,
+    'a failed script with a real write has only that write undone')
+end
+
+-- If the sentinel cannot be created, FH's state is not safe to roll back: end the plugin
+-- (ADR 0005) rather than risk stepping back a commit.
+do
+  resetCommitRollbackStubs()
+  fhCreateItem = function() return { IsNull = function() return true end } end
+  local response, rethrow, transactionResult = runScript.run(
+    "fhu.createIndi('X'); fhBridge.logActivity('ptr', 'created X'); error('boom')", 'read-write')
+  check(contains(response, '"writeSessionRolledBack":true') and rethrow ~= nil and transactionResult == nil,
+    'a failed sentinel falls back to ending the plugin')
+  check(fhRollbackCalls == 0, 'no rollback is attempted without a sentinel')
+  fhCreateItem = defaultCreateItem
 end
 
 do
@@ -595,7 +660,7 @@ do
   check(contains(roWrite, '"error"') and contains(roWrite, 'nil value'),
     'a module\'s write call fails in Read-only, since the Read-only env has no write functions')
 
-  fhCreateItem = function() return 'item' end
+  fhCreateItem = function(tag) fakePending = true; return livePtr end
   resetCommitRollbackStubs()
   local unlogged = run("require('writer').write('ptr'); return 'done'", 'read-write')
   check(contains(unlogged, 'without logging') and fhRollbackCalls == 1,
@@ -605,7 +670,7 @@ do
   resetCommitRollbackStubs()
   local logged = run("require('loggedwriter').write('ptr'); return 'done'", 'read-write')
   check(logged == '"done"' and fhCommitCalls == 1, 'a module write that logs is committed like the script\'s own')
-  fhCreateItem = nil
+  fhCreateItem = defaultCreateItem
 
   files.typo = 'return fhGetItemTxt(nil, "~")'
   local typo = run("return require('typo')")

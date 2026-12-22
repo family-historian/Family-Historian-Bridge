@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- When a read-write `run_lua` script failed after a write that never reached the tree (Family Historian declined it, or the script caught the failure), the AI Connector's rollback undid the previous successful script as well, including its Session log entries, and every later `fhBridge.logActivity` in that Session failed. The rollback now undoes only the failed script's own changes. `undo_commits` also works correctly after the Session has been stopped and started again (#219).
 - When `fhBridge.setNote` refuses a note, the error now starts `setNote:` rather than `setTftfText:` (#215).
 
 ## 2.7.0

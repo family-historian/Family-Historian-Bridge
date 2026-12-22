@@ -129,6 +129,10 @@ fhGetTag = function(ptr)
   return node and node.tag
 end
 fhNewItemPtr = newPtr
+fhGetRecordId = function(ptr)
+  local node = currentNode(ptr)
+  return node and node.id
+end
 
 -- Real FH pointers clone; validateLogActivity climbs a clone so the caller's pointer stays put.
 function PtrMethods:Clone()
@@ -1007,6 +1011,27 @@ do
   local ok, err = pcall(sessionLogHelper.validateLogActivity, indi, "created")
   familyHelper.setPrivacySettings(nil)
   check(not ok and contains(err, 'name and sex'), 'validateLogActivity refuses a Name Only Individual')
+end
+
+-- Case 4: the note had been committed, but a rollback still removed the record (a rollback
+-- that stepped back the commit that created it). Trusting noteConfirmed alone would keep a
+-- pointer to a deleted record and every later save would fail; the note is looked up again
+-- by id instead, and a missing one starts afresh.
+do
+  package.loaded['sessionLogHelper'] = nil
+  local slh = require('sessionLogHelper')
+  slh.logActivity(fhCreateItem("INDI"), "created")
+  slh.markNoteCommitted()
+  local noteId = fhGetRecordId(slh.getNotePtr())
+  for i, node in ipairs(recordsByTag["_RNOT"]) do
+    if node.id == noteId then table.remove(recordsByTag["_RNOT"], i) break end
+  end
+  slh.recoverAfterRollback()
+  check(slh.getNotePtr() == nil, 'recoverAfterRollback forgets a committed note whose record a rollback removed')
+  local rnotBefore = #recordsByTag["_RNOT"]
+  local okNext = pcall(slh.logActivity, fhCreateItem("INDI"), "created")
+  check(okNext and #recordsByTag["_RNOT"] == rnotBefore + 1,
+    'the next logActivity creates a new note instead of failing on the deleted one')
 end
 
 t.report()
