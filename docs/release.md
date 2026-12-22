@@ -214,6 +214,26 @@ This only stages the files. Don't change the public download links or the versio
 `sha256` values: Jane switches them over once the release's documentation is ready. Give her
 the two sha256 values from above for that.
 
+## Beta releases
+
+A beta follows the steps above, with these differences (first done for 2.9.0-beta.1):
+
+- **Version** (steps 2 and 4): the next release's number plus a pre-release suffix,
+  `X.Y.Z-beta.N`, set with `npm version X.Y.Z-beta.N --no-git-tag-version` in `server/`. Both
+  sides' version comparisons read only major.minor, so a beta server and beta AI Connector
+  match. Both update checks treat `X.Y.Z` as newer than `X.Y.Z-beta.N`, so beta testers are
+  told when the release ships.
+- **CHANGELOG** (step 3): cut `## X.Y.Z-beta.N` like a release. When `X.Y.Z` itself ships,
+  its section gathers the beta sections' entries plus anything since.
+- **Tag** (step 6): `vX.Y.Z-beta.N`, message `vX.Y.Z-beta.N: <Nth> beta of X.Y.Z`.
+- **Release branch** (step 7): as for a release: `scripts/build-release-branch.sh X.Y.Z-beta.N`.
+- **Forgejo release** (step 8): add `"prerelease": true` to the JSON body; extract the notes
+  with the version's dots escaped in the `awk` pattern (`/^## X\.Y\.Z-beta\.N/`).
+- **GitHub release** (step 9): `--prerelease --latest=false` in place of `--latest`, so the
+  last full release stays "Latest".
+- **Website** (step 10): skipped. family-historian.co.uk's downloads and the AI Connector's
+  **Check for updates...** only offer full releases.
+
 ## Risks in this process worth knowing about
 
 - **Copied-value drift** (step 4) has bitten this repo repeatedly, in the same shape every
