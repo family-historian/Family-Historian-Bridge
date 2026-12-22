@@ -68,7 +68,9 @@ function asFoundBridge(port: number, raw: string): FoundBridge | null {
 
 // A first pass waits this long per port, so one AI Connector busy running a script doesn't
 // hold up a call meant for another. An idle AI Connector answers within one poll tick.
-const PROBE_TIMEOUT_MS = 2_000;
+const PROBE_TIMEOUT_MS = 3_000;
+// A port not connected after this has nothing listening (see bridgeClient's connectTimeoutMs).
+const CONNECT_TIMEOUT_MS = 250;
 
 export interface DiscoveryOptions {
   ports?: readonly number[];
@@ -93,7 +95,7 @@ async function probePorts(
   const busy: number[] = [];
   const results = await Promise.all(
     ports.map((port) => {
-      const clientOptions: RunLuaOnBridgeOptions = { port };
+      const clientOptions: RunLuaOnBridgeOptions = { port, connectTimeoutMs: CONNECT_TIMEOUT_MS };
       if (host) clientOptions.host = host;
       if (timeoutMs) clientOptions.timeoutMs = timeoutMs;
       return queryBridgeVersion(serverVersion, clientOptions).then(

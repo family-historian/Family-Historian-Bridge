@@ -205,7 +205,9 @@ try again.
 **More than one project open**: each Family Historian window can run its own AI Connector.
 The first one Started listens on port 8734, the next on 8735, and so on; the dialog shows
 which. When more than one is running, Claude has to say which project it means, and asks
-`describe_project` for the list if it doesn't know. Each project keeps its own Access mode
+`describe_project` for the list if it doesn't know. If two windows have the *same* project
+open, the AI Connector Started second runs read-only and says why in its dialog: two copies of
+one file both being edited would lose changes. Each project keeps its own Access mode
 and Privacy settings, so Claude can copy data between them: whatever it reads from one under
 that project's settings, it can write into another that is in Read-write.
 

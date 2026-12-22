@@ -59,6 +59,8 @@ check(requestFraming.parse("LUA") == nil, 'LUA with no byte count is malformed')
 check(requestFraming.parse("LUA -1") == nil, 'LUA with a negative byte count is malformed')
 check(requestFraming.parse("LUA_RO") == nil, 'LUA_RO with no byte count is malformed')
 check(requestFraming.parse("VERSION") == nil, 'VERSION with no version string is malformed')
+check(requestFraming.parse("PEER") ~= nil and requestFraming.parse("PEER").kind == "peer", 'PEER parses, kind "peer"')
+check(requestFraming.parse("PEER 1") == nil, 'PEER takes no argument')
 check(requestFraming.parse("GARBAGE 1") == nil, 'an unrecognized verb is malformed')
 
 local undo = requestFraming.parse("UNDO 3")

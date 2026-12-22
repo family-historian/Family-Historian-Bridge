@@ -29,6 +29,10 @@ function M.parse(header)
   if header:upper() == "STOP" then
     return { kind = "stop" }
   end
+  -- Another AI Connector asking which file this one has open (peerCheck.lua).
+  if header == "PEER" then
+    return { kind = "peer" }
+  end
 
   local verb, count, rest = header:match("^(%u[%u_]*) (%d+)(.*)$")
   if verb == "UNDO" or verb == "LUA_RO" or verb == "LUA" then

@@ -26,6 +26,12 @@ export interface RunLuaOnBridgeOptions {
   port?: number;
   timeoutMs?: number;
   /**
+   * Treat a connection not yet established after this long as refused. For scanning: on
+   * Windows a closed localhost port takes about 2 seconds to refuse, while a listener (even
+   * a busy one) accepts in milliseconds.
+   */
+  connectTimeoutMs?: number;
+  /**
    * Forces the Bridge to run this script under its Read-only sandbox regardless of the
    * Session's own Access mode, via the LUA_RO request form (see bridge/requestFraming.lua).
    * Used exclusively by describeProjectTool.ts — run_lua's own requests
@@ -80,6 +86,12 @@ function sendRawToBridge(
       settled = true;
       resolve(value);
     };
+
+    if (options.connectTimeoutMs !== undefined) {
+      const connectTimer = setTimeout(() => fail(new BridgeConnectionRefusedError()), options.connectTimeoutMs);
+      socket.once("connect", () => clearTimeout(connectTimer));
+      socket.once("close", () => clearTimeout(connectTimer));
+    }
 
     socket.setTimeout(timeoutMs, () => {
       fail(new BridgeTimeoutError(timeoutMs));

@@ -260,7 +260,7 @@ describe("default deps (production wiring used when a caller doesn't override de
     const result = await handleRunLua({ script: "return 1" });
 
     expect(bridgeClientMocks.queryBridgeVersion).toHaveBeenCalledTimes(10);
-    expect(bridgeClientMocks.queryBridgeVersion).toHaveBeenCalledWith(SERVER_VERSION, { port: 8734, timeoutMs: 2_000 });
+    expect(bridgeClientMocks.queryBridgeVersion).toHaveBeenCalledWith(SERVER_VERSION, { port: 8734, connectTimeoutMs: 250, timeoutMs: 3_000 });
     expect(bridgeClientMocks.runLuaOnBridge).toHaveBeenCalledWith("return 1", { port: 8735 });
     expect(result.isError).toBeFalsy();
     expect(result.content).toEqual([{ type: "text", text: '{"ok":true}' }]);
@@ -429,5 +429,22 @@ describe("handleRunLua with more than one AI Connector", () => {
       { type: "text", text: "Several Family Historian projects have an AI Connector running: …" },
     ]);
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+describe("handleRunLua when the AI Connector is read-only because another has the same file open", () => {
+  it("tells the agent why, and not to ask for Read-write", async () => {
+    const result = await handleRunLua(
+      { script: "return 1" },
+      {
+        runLuaOnBridge: async () => '{"ok":true}',
+        queryBridgeVersion: async () =>
+          JSON.stringify({ version: SERVER_VERSION, readOnlyReason: "Another AI Connector (port 8734) has this same file open." }),
+      },
+    );
+
+    const text = (result.content[0] as { text: string }).text;
+    expect(text).toContain("READ-ONLY: Another AI Connector (port 8734) has this same file open.");
+    expect(text).toContain("Don't ask the user to switch");
   });
 });

@@ -72,12 +72,12 @@ export function bridgeSupportsHandshake(raw: string): boolean {
   }
 }
 
-/** The `port` field bridgeDiscovery.ts adds to a VERSION reply, or null. */
-function replyPort(raw: string): number | null {
+/** A top-level field of the VERSION reply, or null when absent or not of the expected type. */
+function replyField<T>(raw: string, key: string, is: (value: unknown) => value is T): T | null {
   try {
     const parsed: unknown = JSON.parse(raw);
-    const port = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>).port : undefined;
-    return typeof port === "number" && Number.isInteger(port) ? port : null;
+    const value = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>)[key] : undefined;
+    return is(value) ? value : null;
   } catch {
     return null;
   }
@@ -268,39 +268,34 @@ export async function checkBridgeVersion(
 
   const bridgeState = bridgeStateFor(outcome, serverVersion, serverPath);
   const handshake = bridgeSupportsHandshake(raw);
-  const port = replyPort(raw);
+  const port = replyField(raw, "port", (v): v is number => typeof v === "number" && Number.isInteger(v));
+  const readOnlyReason = replyField(raw, "readOnlyReason", (v): v is string => typeof v === "string" && v !== "");
 
+  let note: string | null;
   switch (outcome.status) {
     case "match":
-      return { block: null, note: null, bridgeState, handshake, port };
+      note = null;
+      break;
     case "warn":
-      return {
-        block: null,
-        note: newerPlugin
-          ? `WARNING: ${newerPluginMessage(outcome.bridgeVersion, serverVersion, serverPath)}`
-          : `Note: could not compare the AI Connector's version (${outcome.bridgeVersion}) with the Family Historian Bridge's (${serverVersion}, running from ${serverPath}) — continuing anyway. If the AI Connector is older than the Family Historian Bridge it may not enforce Privacy settings; install the AI Connector that matches the Family Historian Bridge.`,
-        bridgeState,
-        handshake,
-        port,
-      };
+      note = newerPlugin
+        ? `WARNING: ${newerPluginMessage(outcome.bridgeVersion, serverVersion, serverPath)}`
+        : `Note: could not compare the AI Connector's version (${outcome.bridgeVersion}) with the Family Historian Bridge's (${serverVersion}, running from ${serverPath}) — continuing anyway. If the AI Connector is older than the Family Historian Bridge it may not enforce Privacy settings; install the AI Connector that matches the Family Historian Bridge.`;
+      break;
     case "block":
     case "unsupported":
-      return {
-        block: null,
-        note: `WARNING: ${outdatedPluginMessage(outcome.status === "block" ? outcome.bridgeVersion : null, serverVersion, serverPath)}`,
-        bridgeState,
-        handshake,
-        port,
-      };
+      note = `WARNING: ${outdatedPluginMessage(outcome.status === "block" ? outcome.bridgeVersion : null, serverVersion, serverPath)}`;
+      break;
     case "unparseable":
-      return {
-        block: null,
-        note: "Note: could not determine the AI Connector's version (unexpected response to the version check) — continuing anyway.",
-        bridgeState,
-        handshake,
-        port,
-      };
+      note = "Note: could not determine the AI Connector's version (unexpected response to the version check) — continuing anyway.";
+      break;
   }
+  // Set when another AI Connector may have the same file open: the Session is read-only,
+  // and the toggle can't change that, so the agent must not ask the user to switch it.
+  if (readOnlyReason !== null) {
+    const forced = `READ-ONLY: ${readOnlyReason} Don't ask the user to switch this Session to Read-write.`;
+    note = note === null ? forced : `${note}\n\n${forced}`;
+  }
+  return { block: null, note, bridgeState, handshake, port };
 }
 
 /** The refusal/warning text for a Bridge plugin older than the server at major.minor. */

@@ -62,6 +62,8 @@ local sessionLogHelper = require("sessionLogHelper")
 local userModules = require("userModules")
 local connectorUpdate = require("connectorUpdate")
 local portRange = require("portRange")
+local peerCheck = require("peerCheck")
+local jsonDecode = require("jsonDecode")
 
 -- The port this Session listens on, picked at Start from portRange.
 local listeningPort = nil
@@ -96,6 +98,14 @@ local lastRequestHandledTime = nil
 -- status update (rather than noting it only in that tick) keeps a real mismatch visible
 -- for the rest of the Session, not just the tick it was detected on.
 local currentVersionWarning = nil
+-- Set at Start when another AI Connector may have this same file open (peerCheck.lua):
+-- the Session is then read-only whatever the toggle says, and this is shown and reported.
+local readOnlyReason = nil
+
+-- The lines appended to every status update while the Session runs.
+local function statusNotes()
+    return (readOnlyReason and ("\n" .. readOnlyReason) or "") .. statusNotes()
+end
 -- Set by a VERSION request whose server differs at major.minor (either way), cleared on a
 -- match or a fresh Start: the error LUA and UNDO requests get until the versions match.
 -- LUA_RO still runs, so describe_project can report the mismatch. The server sends VERSION
@@ -392,6 +402,7 @@ function btnSettings:action()
 end
 
 local function currentAccessMode()
+    if readOnlyReason then return "read-only" end
     return togReadWrite.value == "ON" and "read-write" or "read-only"
 end
 
@@ -469,7 +480,7 @@ local function noteSkippedRequest(kind)
     debugLogSession:logSkipped(kind)
     lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
         "\nSkipped a stale " .. (kind == "undo" and "UNDO" or "run_lua") .. " request at " ..
-        os.date("%H:%M:%S") .. ": its client had already given up." .. (currentVersionWarning or "")
+        os.date("%H:%M:%S") .. ": its client had already given up." .. statusNotes()
     local changesMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
     if changesMarker then lblStatus.title = lblStatus.title .. "\n" .. changesMarker end
 end
@@ -603,6 +614,14 @@ function timPoll:action_cb()
         return btnStop:action()
     end
 
+    -- Not an AI request: answered without touching the idle timer.
+    if request.kind == "peer" then
+        client:send(json.encode({ gedcomFile = fhGetContextInfo("CI_GEDCOM_FILE") or "",
+            accessMode = currentAccessMode() }) .. "\n")
+        client:close()
+        return
+    end
+
     if serverMismatchError and (request.kind == "undo" or (request.kind == "lua" and not request.forceReadOnly)) then
         client:send(json.encode({ error = serverMismatchError }) .. "\n")
         client:close()
@@ -628,7 +647,7 @@ function timPoll:action_cb()
         end
         fhUpdateDisplay()
         lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
-            "\nLast request handled at " .. os.date("%H:%M:%S") .. (currentVersionWarning or "")
+            "\nLast request handled at " .. os.date("%H:%M:%S") .. statusNotes()
         local undoMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
         if undoMarker then lblStatus.title = lblStatus.title .. "\n" .. undoMarker end
         return
@@ -643,7 +662,8 @@ function timPoll:action_cb()
         -- project and port let the server tell apart several running instances.
         client:send(json.encode({ version = BRIDGE_VERSION, accessMode = currentAccessMode(),
             privacySettings = currentPrivacySettings(), handshake = true,
-            project = fhGetContextInfo("CI_PROJECT_NAME") or "", port = listeningPort }) .. "\n")
+            project = fhGetContextInfo("CI_PROJECT_NAME") or "", port = listeningPort,
+            readOnlyReason = readOnlyReason }) .. "\n")
         client:close()
         if severity == "match" then
             currentVersionWarning = nil
@@ -740,7 +760,7 @@ function timPoll:action_cb()
 
     dlg.bgcolor = statusColorForMode(currentAccessMode())
     lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
-        "\nLast request handled at " .. os.date("%H:%M:%S") .. (currentVersionWarning or "")
+        "\nLast request handled at " .. os.date("%H:%M:%S") .. statusNotes()
     local changesMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
     if changesMarker then lblStatus.title = lblStatus.title .. "\n" .. changesMarker end
 
@@ -769,6 +789,7 @@ function btnStart:action()
     server:settimeout(0)
     lastActivityTime = os.time()
     currentVersionWarning = nil
+    readOnlyReason = nil
     serverMismatchError = nil
     commits = commitStack.new()
     fhTransaction.startSession()
@@ -786,6 +807,16 @@ function btnStart:action()
         livingVisibility = privacySettings.livingVisibility,
         aiClient = currentAiClient(),
     })
+    -- After the save above, so the toggle the user chose is what's remembered.
+    local otherPorts = {}
+    for port = portRange.FIRST_PORT, portRange.LAST_PORT do
+        if port ~= listeningPort then otherPorts[#otherPorts + 1] = port end
+    end
+    local clash = peerCheck.findClash(socket, jsonDecode.decode, fhGetContextInfo("CI_GEDCOM_FILE") or "", otherPorts)
+    if clash then
+        readOnlyReason = peerCheck.message(clash)
+        togReadOnly.value = "ON"
+    end
     -- CI_PROJECT_PUBLIC_FOLDER queried once here, not re-queried per script.
     -- debugLog.start is itself a no-op (a disabled session) when Debug logging is off.
     debugLogSession = debugLog.start(currentDebugLogging(), fhGetContextInfo("CI_PROJECT_PUBLIC_FOLDER"), currentAccessMode())
@@ -800,7 +831,7 @@ function btnStart:action()
     updateTimeLeftLabel(currentIdleTimeoutSeconds())
     dlg.bgcolor = statusColorForMode(currentAccessMode())
     lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
-        "\nWaiting for a connection..."
+        "\nWaiting for a connection..." .. statusNotes()
 end
 
 -- Shared by btnStop, Exit and the window's X so the socket/timer teardown can't drift
