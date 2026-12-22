@@ -1,4 +1,5 @@
-import { DEFAULT_BRIDGE_HOST, DEFAULT_BRIDGE_PORT } from "./bridgeClient.js";
+import { DEFAULT_BRIDGE_HOST } from "./bridgeClient.js";
+import { BRIDGE_PORTS } from "./bridgeDiscovery.js";
 import { SERVER_ROOT, SERVER_VERSION } from "./serverVersion.js";
 
 export type BridgeFailureKind = "connection-failure" | "version-block" | "communication-error";
@@ -21,7 +22,7 @@ export function logBridgeFailure(
         : ` error=${typeof err}: ${JSON.stringify(err)}`;
   const line =
     `[fh-mcp-bridge] ${kind} tool=${tool ?? "unknown"}${errorText}` +
-    `${detail ? ` ${detail}` : ""} bridge=${DEFAULT_BRIDGE_HOST}:${DEFAULT_BRIDGE_PORT}` +
+    `${detail ? ` ${detail}` : ""} bridge=${DEFAULT_BRIDGE_HOST}:${BRIDGE_PORTS[0]}-${BRIDGE_PORTS.at(-1)}` +
     ` server=${SERVER_VERSION} path=${SERVER_ROOT}`;
   process.stderr.write(`${line.replace(/\s*[\r\n]+\s*/g, " ")}\n`);
 }

@@ -19,7 +19,7 @@ Four views: the big picture, the Session lifecycle, one request through the poll
 
 ## 1. Big picture
 
-Two halves on the user's machine, joined by a localhost TCP socket (`127.0.0.1:8734`).
+Two halves on the user's machine, joined by a localhost TCP socket (`127.0.0.1`, the first free port of 8734-8743; one per running FH instance).
 
 ```mermaid
 flowchart LR
@@ -44,8 +44,8 @@ flowchart TD
     C --> D["Build dialog<br/>Access mode, idle timeout,<br/>Settings, Start / Stop / Exit"]
     D --> E[iup.MainLoop]
     E --> F{User clicks Start}
-    F --> G["socket.bind 127.0.0.1:8734"]
-    G -->|fails| H["Red dialog:<br/>Failed to bind port"]
+    F --> G["portRange.bindFirstFree<br/>127.0.0.1:8734-8743"]
+    G -->|all taken| H["Red dialog:<br/>Failed to bind any of ports"]
     H --> E
     G -->|ok| I["Save settings<br/>reset commit stack and version flags<br/>start debug log if enabled<br/>lock widgets, start poll timer"]
     I --> J["Session running<br/>grey to green read-only<br/>or amber read-write"]
@@ -145,7 +145,7 @@ flowchart TD
 
 ## Notes
 
-- Port `8734` is hard-coded on both sides (`DEFAULT_BRIDGE_PORT` in `bridgeClient.ts`).
+- Ports 8734-8743 are fixed on both sides (`bridge/portRange.lua`, `BRIDGE_PORTS` in `bridgeDiscovery.ts`). The server sends `VERSION` to all ten before every request and uses the instance the tool's `project` parameter names, or the only one running (ADR 0054).
 - `LUA_RO` is used only by `describe_project` and `install_fh_plugin`'s fixed internal scripts. It is never logged and ignores the version-mismatch block, so `describe_project` can still report a mismatch.
 - Write scripts that touch the tree without calling `fhBridge.logActivity` are rolled back after they finish, so the log is mandatory in read-write mode.
 - A write-mode runtime error ends the whole Session so FH's own auto-undo can fire. The user has to restart the plugin.

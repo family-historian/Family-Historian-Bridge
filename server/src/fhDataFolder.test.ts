@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BridgeConnectionRefusedError, type RunLuaOnBridgeOptions } from "./bridgeClient.js";
 import { type FhDataFolderDeps, resolveFhDataFolder } from "./fhDataFolder.js";
 import { SERVER_VERSION } from "./serverVersion.js";
+import { BridgeSelectionError } from "./bridgeDiscovery.js";
 
 const APP_DATA = "C:\\ProgramData\\Calico Pie\\Family Historian 8";
 
@@ -95,5 +96,70 @@ describe("resolveFhDataFolder", () => {
   it("asks for the path when FH reports no app-data folder", async () => {
     const text = errorText(await resolve(makeDeps({ runLuaOnBridge: async () => JSON.stringify("  ") })));
     expect(text).toContain("FH returned no app-data folder path");
+  });
+});
+
+describe("resolveFhDataFolder with more than one AI Connector", () => {
+  it("looks the folder up on the named project's port", async () => {
+    let asked: string | undefined;
+    let options: RunLuaOnBridgeOptions | undefined;
+    const resolved = await resolve(
+      makeDeps({
+        project: "Jones Family",
+        queryBridgeVersion: async (project) => {
+          asked = project;
+          return JSON.stringify({ version: SERVER_VERSION, port: 8735 });
+        },
+        runLuaOnBridge: async (_script, opts) => {
+          options = opts;
+          return JSON.stringify(APP_DATA);
+        },
+      }),
+    );
+
+    expect(asked).toBe("Jones Family");
+    expect(options).toEqual({ forceReadOnly: true, port: 8735 });
+    expect(resolved).toEqual({ path: `${APP_DATA}\\Queries\\Custom`, versionNote: null });
+  });
+
+  it("stops on an ambiguous choice rather than falling back to the default port or the explicit path", async () => {
+    let ran = false;
+    const resolved = await resolve(
+      makeDeps({
+        queryBridgeVersion: async () => {
+          throw new BridgeSelectionError("Several Family Historian projects have an AI Connector running", []);
+        },
+        runLuaOnBridge: async () => {
+          ran = true;
+          return JSON.stringify(APP_DATA);
+        },
+      }),
+      "C:\\explicit",
+    );
+
+    expect(errorText(resolved)).toContain("Several Family Historian projects");
+    expect(ran).toBe(false);
+  });
+});
+
+describe("resolveFhDataFolder when the version check times out", () => {
+  it("stops rather than looking the folder up on the default port", async () => {
+    const { BridgeTimeoutError } = await import("./bridgeClient.js");
+    let ran = false;
+    const resolved = await resolve(
+      makeDeps({
+        queryBridgeVersion: async () => {
+          throw new BridgeTimeoutError(30_000);
+        },
+        runLuaOnBridge: async () => {
+          ran = true;
+          return JSON.stringify(APP_DATA);
+        },
+      }),
+      "C:\\explicit",
+    );
+
+    expect(errorText(resolved)).toContain("Timed out");
+    expect(ran).toBe(false);
   });
 });

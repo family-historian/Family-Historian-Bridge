@@ -7,7 +7,7 @@ rebuilding it doesn't require anything from the user.
 After `lua bridge/scripts/build.lua` produces a fresh `bridge/dist/AI Connector.fh_lua`:
 
 - **Ask the user to load it, then stop and wait.** Don't go looking for FH's Plugins
-  folder, a CrossOver bottle, or a running Bridge socket (127.0.0.1:8734) to figure out
+  folder, a CrossOver bottle, or a running Bridge socket (127.0.0.1:8734-8743) to figure out
   install state yourself — FH may not even be running on this machine, and only the user
   knows where their real install lives and what state it's in. Say the file's ready and
   ask them to copy it in, reload the plugin (Tools -> Plugins -> reopen the file — FH

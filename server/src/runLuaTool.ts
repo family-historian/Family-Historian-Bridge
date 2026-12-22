@@ -1,11 +1,9 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import {
-  queryBridgeVersion as defaultQueryBridgeVersion,
-  runLuaOnBridge as defaultRunLuaOnBridge,
-} from "./bridgeClient.js";
+import { runLuaOnBridge as defaultRunLuaOnBridge } from "./bridgeClient.js";
 import { resolveAssistantName } from "./assistantName.js";
+import { PROJECT_PARAM_DESCRIPTION, queryChosenBridgeVersion } from "./bridgeDiscovery.js";
 import { SERVER_VERSION } from "./serverVersion.js";
 import { runVersionCheckedScript, type BridgeScriptDeps } from "./versionCheck.js";
 
@@ -13,7 +11,7 @@ export type RunLuaDeps = BridgeScriptDeps;
 
 const defaultDeps: RunLuaDeps = {
   runLuaOnBridge: defaultRunLuaOnBridge,
-  queryBridgeVersion: () => defaultQueryBridgeVersion(SERVER_VERSION),
+  queryBridgeVersion: (project) => queryChosenBridgeVersion(SERVER_VERSION, project),
 };
 
 // Steers Claude's own behavior when it uses this tool — see CONTEXT.md's "Clarifying
@@ -33,13 +31,13 @@ Call fhBridge.logActivity(ptrRecord, action) after every record-touching action,
 If a person is redacted/Excluded, stop. Never get their data another way.`;
 
 export async function handleRunLua(
-  input: { script: string; assistant?: string },
+  input: { script: string; assistant?: string; project?: string },
   deps: RunLuaDeps = defaultDeps,
   clientName?: string | null,
 ): Promise<CallToolResult> {
   const assistant = resolveAssistantName(input.assistant, clientName);
   return runVersionCheckedScript(
-    { ...deps, tool: "run_lua" },
+    { ...deps, tool: "run_lua", ...(input.project !== undefined ? { project: input.project } : {}) },
     SERVER_VERSION,
     input.script,
     assistant,
@@ -66,6 +64,7 @@ export function registerRunLuaTool(
           .describe(
             "Your own name as an AI assistant (e.g. Claude, Codex, ChatGPT, Gemini). Titles the session's Research Note log; pass it on every call.",
           ),
+        project: z.string().optional().describe(PROJECT_PARAM_DESCRIPTION),
       },
     },
     (input) => handleRunLua(input, deps, server.server.getClientVersion()?.name),

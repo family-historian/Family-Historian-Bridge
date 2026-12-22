@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { BridgeConnectionRefusedError } from "./bridgeClient.js";
 import { handleRunLua, RUN_LUA_DESCRIPTION, registerRunLuaTool, type RunLuaDeps } from "./runLuaTool.js";
 import { SERVER_VERSION } from "./serverVersion.js";
+import { BridgeSelectionError } from "./bridgeDiscovery.js";
 
 // Stubs bridgeClient's two exports so the module-scope defaultDeps built in runLuaTool.ts
 // (used whenever a caller doesn't override deps -- registerRunLuaTool's own production
@@ -13,7 +14,7 @@ import { SERVER_VERSION } from "./serverVersion.js";
 // static import above.
 const bridgeClientMocks = vi.hoisted(() => ({
   runLuaOnBridge: vi.fn<(script: string) => Promise<string>>(),
-  queryBridgeVersion: vi.fn<(serverVersion: string) => Promise<string>>(),
+  queryBridgeVersion: vi.fn<(serverVersion: string, options?: { port?: number }) => Promise<string>>(),
 }));
 
 vi.mock("./bridgeClient.js", async (importOriginal) => {
@@ -248,14 +249,19 @@ describe("default deps (production wiring used when a caller doesn't override de
     bridgeClientMocks.queryBridgeVersion.mockReset();
   });
 
-  it("threads SERVER_VERSION into bridgeClient's queryBridgeVersion, and the script into runLuaOnBridge, with no deps argument supplied", async () => {
-    bridgeClientMocks.queryBridgeVersion.mockResolvedValue(JSON.stringify({ version: SERVER_VERSION }));
+  it("scans the port range with SERVER_VERSION and runs the script on the one AI Connector found, with no deps argument supplied", async () => {
+    // Only 8735 answers; every other port in the range refuses.
+    bridgeClientMocks.queryBridgeVersion.mockImplementation(async (_version, options?: { port?: number }) => {
+      if (options?.port === 8735) return JSON.stringify({ version: SERVER_VERSION });
+      throw new BridgeConnectionRefusedError();
+    });
     bridgeClientMocks.runLuaOnBridge.mockResolvedValue('{"ok":true}');
 
     const result = await handleRunLua({ script: "return 1" });
 
-    expect(bridgeClientMocks.queryBridgeVersion).toHaveBeenCalledWith(SERVER_VERSION);
-    expect(bridgeClientMocks.runLuaOnBridge).toHaveBeenCalledWith("return 1");
+    expect(bridgeClientMocks.queryBridgeVersion).toHaveBeenCalledTimes(10);
+    expect(bridgeClientMocks.queryBridgeVersion).toHaveBeenCalledWith(SERVER_VERSION, { port: 8734, timeoutMs: 2_000 });
+    expect(bridgeClientMocks.runLuaOnBridge).toHaveBeenCalledWith("return 1", { port: 8735 });
     expect(result.isError).toBeFalsy();
     expect(result.content).toEqual([{ type: "text", text: '{"ok":true}' }]);
   });
@@ -387,5 +393,41 @@ describe("RUN_LUA_DESCRIPTION", () => {
     // byte budget the way issue #55's logActivity detail once did.
     expect(safeZone).toMatch(/createSourceFromTemplate/);
     expect(safeZone).not.toMatch(/fhBridge\.createSourceFromTemplate/);
+  });
+});
+
+describe("handleRunLua with more than one AI Connector", () => {
+  it("asks for the named project and runs on the port its VERSION reply names", async () => {
+    const query = vi.fn(async (_project?: string) => JSON.stringify({ version: SERVER_VERSION, port: 8736 }));
+    const run = vi.fn(async () => '{"ok":true}');
+
+    const result = await handleRunLua(
+      { script: "return 1", project: "Jones Family" },
+      { runLuaOnBridge: run, queryBridgeVersion: query },
+    );
+
+    expect(result.isError).toBeFalsy();
+    expect(query).toHaveBeenCalledWith("Jones Family");
+    expect(run.mock.calls[0]).toEqual(["return 1", { port: 8736 }]);
+  });
+
+  it("refuses, without running the script, when the AI Connector can't be chosen", async () => {
+    const run = vi.fn(async () => '{"ok":true}');
+
+    const result = await handleRunLua(
+      { script: "return 1" },
+      {
+        runLuaOnBridge: run,
+        queryBridgeVersion: async () => {
+          throw new BridgeSelectionError("Several Family Historian projects have an AI Connector running: …", []);
+        },
+      },
+    );
+
+    expect(result.isError).toBe(true);
+    expect(result.content).toEqual([
+      { type: "text", text: "Several Family Historian projects have an AI Connector running: …" },
+    ]);
+    expect(run).not.toHaveBeenCalled();
   });
 });

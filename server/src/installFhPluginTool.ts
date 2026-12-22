@@ -4,17 +4,19 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import {
   BridgeConnectionRefusedError,
-  queryBridgeVersion as defaultQueryBridgeVersion,
   runLuaOnBridge as defaultRunLuaOnBridge,
   type RunLuaOnBridgeOptions,
 } from "./bridgeClient.js";
 import { describeBridgeConnectionError, interpretBridgeResponse } from "./bridgeResponse.js";
 import { SERVER_VERSION } from "./serverVersion.js";
-import { appendVersionNote, checkBridgeVersion } from "./versionCheck.js";
+import { appendVersionNote, checkBridgeVersion, queryForProject } from "./versionCheck.js";
+import { PROJECT_PARAM_DESCRIPTION, PROJECT_PARAM_SENTENCE, queryChosenBridgeVersion } from "./bridgeDiscovery.js";
 
 export interface InstallFhPluginDeps {
   runLuaOnBridge: (script: string, options?: RunLuaOnBridgeOptions) => Promise<string>;
-  queryBridgeVersion: () => Promise<string>;
+  queryBridgeVersion: (project?: string) => Promise<string>;
+  // The tool's project parameter, when given.
+  project?: string;
   readdir: (dirPath: string) => Promise<string[]>;
   writeFile: (filePath: string, content: string) => Promise<void>;
 }
@@ -35,20 +37,17 @@ async function resolvePluginsFolder(
   deps: InstallFhPluginDeps,
   explicitPath: string | undefined,
 ): Promise<{ path: string; versionNote: string | null } | { errorResult: CallToolResult }> {
-  // Checked ahead of the live folder-lookup connection below, same as
-  // run_lua/describe_project. A genuine version-mismatch block stops here, since the
-  // lookup below would hit the same incompatible Bridge. A connection-error block just
-  // means "couldn't reach the Bridge to check its version" — the lookup below makes the
-  // exact same connection attempt and already has its own tailored no-Session message and
-  // explicit-path fallback, so that's left to handle it rather than surfacing a second,
-  // less specific error first.
+  // A version mismatch, an ambiguous choice of AI Connector or a failed (not refused)
+  // connection stops here: the lookup would hit the same Bridge, or the default port. A
+  // refused connection is left to the lookup below, which has its own tailored no-Session
+  // message and explicit-path fallback.
   const versionCheck = await checkBridgeVersion(
-    deps.queryBridgeVersion,
+    queryForProject(deps.queryBridgeVersion, deps.project),
     SERVER_VERSION,
     undefined,
     "install_fh_plugin",
   );
-  if (versionCheck.block && versionCheck.reason === "version-mismatch") {
+  if (versionCheck.block && versionCheck.reason !== "connection-error") {
     return { errorResult: versionCheck.block };
   }
   const versionNote = versionCheck.block ? null : versionCheck.note;
@@ -58,6 +57,7 @@ async function resolvePluginsFolder(
     raw = await deps.runLuaOnBridge(GET_PLUGINS_APP_DATA_FOLDER_SCRIPT, {
       forceReadOnly: true,
       ...(!versionCheck.block && versionCheck.handshake ? { handshake: true } : {}),
+      ...(!versionCheck.block && versionCheck.port !== null ? { port: versionCheck.port } : {}),
     });
   } catch (err) {
     if (err instanceof BridgeConnectionRefusedError) {
@@ -161,7 +161,7 @@ function appendVersionToTitle(source: string, version: number, originalTitle: st
 }
 
 export async function handleInstallFhPlugin(
-  input: { pluginSource: string; path?: string },
+  input: { pluginSource: string; path?: string; project?: string },
   deps: InstallFhPluginDeps,
 ): Promise<CallToolResult> {
   const source = stripGeneratedFooter(input.pluginSource);
@@ -173,7 +173,10 @@ export async function handleInstallFhPlugin(
       true,
     );
   }
-  const resolved = await resolvePluginsFolder(deps, input.path);
+  const resolved = await resolvePluginsFolder(
+    input.project !== undefined ? { ...deps, project: input.project } : deps,
+    input.path,
+  );
   if ("errorResult" in resolved) {
     return resolved.errorResult;
   }
@@ -211,7 +214,7 @@ export async function handleInstallFhPlugin(
 function makeDefaultInstallFhPluginDeps(): InstallFhPluginDeps {
   return {
     runLuaOnBridge: defaultRunLuaOnBridge,
-    queryBridgeVersion: () => defaultQueryBridgeVersion(SERVER_VERSION),
+    queryBridgeVersion: (project) => queryChosenBridgeVersion(SERVER_VERSION, project),
     readdir: (dirPath) => fs.readdir(dirPath),
     // "wx" refuses to overwrite an existing file — a last-line-of-defence race guard on
     // top of the version-number scan above, not a substitute for it.
@@ -235,6 +238,8 @@ Always writes the file as UTF-8 with a BOM, so FH loads it as Unicode rather tha
 
 Requires an active Bridge Session (same as run_lua) to look up FH's Plugins folder location live. If no Session is running, tell the user to click Start and retry, or ask them to confirm their Plugins folder path themselves (see docs/user-guide.md's "Where FH's Plugins folder is" — the location differs by FH version and is easy to get wrong) and pass it as the path parameter.
 
+${PROJECT_PARAM_SENTENCE}
+
 FH does not rescan its Plugins folder while its Plugins Dialog is open. After a successful install, tell the user to close and reopen Tools -> Plugins if they have it open, then select the new entry and click Run (or tick Add To Tools Menu).`;
 
 export function registerInstallFhPluginTool(
@@ -257,6 +262,7 @@ export function registerInstallFhPluginTool(
           .describe(
             "Explicit path to FH's Plugins folder, used only as a fallback when no Bridge Session is running to look the path up live. Ask the user to confirm this themselves (see docs/user-guide.md's 'Where FH's Plugins folder is') rather than guessing it.",
           ),
+        project: z.string().optional().describe(PROJECT_PARAM_DESCRIPTION),
       },
     },
     (input) => handleInstallFhPlugin(input, deps),

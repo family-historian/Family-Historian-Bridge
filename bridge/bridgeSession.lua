@@ -61,8 +61,10 @@ local debugLog = require("debugLog")
 local sessionLogHelper = require("sessionLogHelper")
 local userModules = require("userModules")
 local connectorUpdate = require("connectorUpdate")
+local portRange = require("portRange")
 
-local PORT = 8734
+-- The port this Session listens on, picked at Start from portRange.
+local listeningPort = nil
 -- Last-used Access mode and idle-timeout minutes, loaded once here so the widgets below
 -- can seed themselves from it. sessionSettings.load() falls back to (read-only, 15) on a
 -- missing/unreadable settings file, so this is safe to use unconditionally.
@@ -288,7 +290,7 @@ iup.SetAttribute(dlg, "NATIVEPARENT", fhGetContextInfo("CI_PARENT_HWND"))
 -- reserves enough height/width, then reset it to the real initial text once MINSIZE is
 -- captured. Widens/heightens the dialog's floor permanently (even when no mismatch is in
 -- play), which is the deliberate trade-off here.
-lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (read-write)" ..
+lblStatus.title = "Listening on 127.0.0.1:" .. portRange.LAST_PORT .. " (read-write)" ..
     "\nLast request handled at 00:00:00" ..
     "\nVersion mismatch: AI Connector 99.99.99 vs Family Historian Bridge 99.99.99 (major version differs)" ..
     "\n" .. sessionPolicy.changesAppliedMarker(99)
@@ -465,7 +467,7 @@ end
 -- Tells the user (status label, and the debug log when on) that a stale request was skipped.
 local function noteSkippedRequest(kind)
     debugLogSession:logSkipped(kind)
-    lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (" .. currentAccessMode() .. ")" ..
+    lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
         "\nSkipped a stale " .. (kind == "undo" and "UNDO" or "run_lua") .. " request at " ..
         os.date("%H:%M:%S") .. ": its client had already given up." .. (currentVersionWarning or "")
     local changesMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
@@ -625,7 +627,7 @@ function timPoll:action_cb()
             return iup.CLOSE
         end
         fhUpdateDisplay()
-        lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (" .. currentAccessMode() .. ")" ..
+        lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
             "\nLast request handled at " .. os.date("%H:%M:%S") .. (currentVersionWarning or "")
         local undoMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
         if undoMarker then lblStatus.title = lblStatus.title .. "\n" .. undoMarker end
@@ -638,8 +640,10 @@ function timPoll:action_cb()
         local severity = versionCompare.compare(BRIDGE_VERSION, request.serverVersion)
         -- also reports the Session's real Access mode, so the server's describe_project
         -- bridgeState can surface it without a second connection.
+        -- project and port let the server tell apart several running instances.
         client:send(json.encode({ version = BRIDGE_VERSION, accessMode = currentAccessMode(),
-            privacySettings = currentPrivacySettings(), handshake = true }) .. "\n")
+            privacySettings = currentPrivacySettings(), handshake = true,
+            project = fhGetContextInfo("CI_PROJECT_NAME") or "", port = listeningPort }) .. "\n")
         client:close()
         if severity == "match" then
             currentVersionWarning = nil
@@ -735,7 +739,7 @@ function timPoll:action_cb()
     fhUpdateDisplay()
 
     dlg.bgcolor = statusColorForMode(currentAccessMode())
-    lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (" .. currentAccessMode() .. ")" ..
+    lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
         "\nLast request handled at " .. os.date("%H:%M:%S") .. (currentVersionWarning or "")
     local changesMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
     if changesMarker then lblStatus.title = lblStatus.title .. "\n" .. changesMarker end
@@ -756,10 +760,10 @@ end
 
 function btnStart:action()
     local bindErr
-    server, bindErr = socket.bind("127.0.0.1", PORT)
+    server, listeningPort, bindErr = portRange.bindFirstFree(socket, "127.0.0.1")
     if not server then
         dlg.bgcolor = STATUS_COLOR_ERROR
-        lblStatus.title = "Failed to bind port " .. PORT .. ":\n" .. tostring(bindErr)
+        lblStatus.title = "Failed to bind any of ports " .. portRange.describe() .. ":\n" .. tostring(bindErr)
         return
     end
     server:settimeout(0)
@@ -795,7 +799,7 @@ function btnStart:action()
     txtIdleTimeout.active = "NO"
     updateTimeLeftLabel(currentIdleTimeoutSeconds())
     dlg.bgcolor = statusColorForMode(currentAccessMode())
-    lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (" .. currentAccessMode() .. ")" ..
+    lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
         "\nWaiting for a connection..."
 end
 

@@ -1,7 +1,7 @@
 import net from "node:net";
 
-// Matches the Bridge's hardcoded port (bridge/bridge.fh_lua) — see the spec's
-// "Port" decision: not configurable in Stage 1.
+// First port of the range the AI Connector binds from (bridgeDiscovery.ts's BRIDGE_PORTS);
+// the port a request goes to when the caller names none.
 export const DEFAULT_BRIDGE_HOST = "127.0.0.1";
 export const DEFAULT_BRIDGE_PORT = 8734;
 
@@ -10,6 +10,14 @@ export class BridgeConnectionRefusedError extends Error {
   constructor() {
     super("Connection refused — no FH Bridge Session is listening");
     this.name = "BridgeConnectionRefusedError";
+  }
+}
+
+/** Thrown when the Bridge accepted the connection but didn't answer in time. */
+export class BridgeTimeoutError extends Error {
+  constructor(timeoutMs: number) {
+    super(`Timed out waiting for the FH Bridge after ${timeoutMs}ms`);
+    this.name = "BridgeTimeoutError";
   }
 }
 
@@ -74,7 +82,7 @@ function sendRawToBridge(
     };
 
     socket.setTimeout(timeoutMs, () => {
-      fail(new Error(`Timed out waiting for the FH Bridge after ${timeoutMs}ms`));
+      fail(new BridgeTimeoutError(timeoutMs));
     });
 
     socket.on("error", (err: NodeJS.ErrnoException) => {

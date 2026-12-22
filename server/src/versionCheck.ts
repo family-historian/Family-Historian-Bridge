@@ -5,6 +5,8 @@ import {
   textResult,
 } from "./bridgeResponse.js";
 import { logBridgeFailure } from "./bridgeLog.js";
+import { BridgeSelectionError } from "./bridgeDiscovery.js";
+import { BridgeConnectionRefusedError } from "./bridgeClient.js";
 import { UPDATE_BUTTON_STEPS } from "./updateCheck.js";
 import { SERVER_ROOT } from "./serverVersion.js";
 
@@ -67,6 +69,17 @@ export function bridgeSupportsHandshake(raw: string): boolean {
     );
   } catch {
     return false;
+  }
+}
+
+/** The `port` field bridgeDiscovery.ts adds to a VERSION reply, or null. */
+function replyPort(raw: string): number | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const port = typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>).port : undefined;
+    return typeof port === "number" && Number.isInteger(port) ? port : null;
+  } catch {
+    return null;
   }
 }
 
@@ -182,15 +195,20 @@ export type CheckBridgeVersionResult =
   // itself couldn't reach the Bridge (install_fh_plugin's resolvePluginsFolder treats this
   // one differently — its own subsequent Bridge call has a tailored no-Session message and
   // an explicit-path fallback, so it defers to that rather than surfacing this generic one
-  // twice); "version-mismatch" is a genuine incompatibility every caller should stop for.
-  | { block: CallToolResult; reason: "connection-error" | "version-mismatch" }
+  // twice); "version-mismatch" is a genuine incompatibility every caller should stop for;
+  // "selection" (the project parameter didn't narrow the running AI Connectors to one) and
+  // "communication-error" (a port accepted but failed, e.g. timed out) are blocks no caller
+  // may fall back to the default port from.
+  | { block: CallToolResult; reason: "connection-error" | "communication-error" | "version-mismatch" | "selection" }
   // bridgeState is describe_project's own structured home for the same verdict `note`
   // carries as free text (docs/adr/0026) -- run_lua/install_fh_plugin ignore
   // it and use `note` unchanged, so it's populated unconditionally here rather than behind
   // a caller-supplied flag.
   // handshake: the Bridge supports the READY handshake, so the caller passes it on to the
   // request it sends next (bridgeClient.ts).
-  | { block: null; note: string | null; bridgeState: BridgeState; handshake: boolean };
+  // port: the port the chosen AI Connector answered on (bridgeDiscovery.ts), for the request
+  // that follows; null when the reply doesn't say, and the client's default port is used.
+  | { block: null; note: string | null; bridgeState: BridgeState; handshake: boolean; port: number | null };
 
 /**
  * Runs the VERSION exchange and decides what a tool handler should do: `block` is set to a
@@ -211,7 +229,13 @@ export async function checkBridgeVersion(
   try {
     raw = await queryBridgeVersion();
   } catch (err) {
-    return { block: describeBridgeConnectionError(err, tool), reason: "connection-error" };
+    if (err instanceof BridgeSelectionError) {
+      return { block: textResult(err.message, true), reason: "selection" };
+    }
+    return {
+      block: describeBridgeConnectionError(err, tool),
+      reason: err instanceof BridgeConnectionRefusedError ? "connection-error" : "communication-error",
+    };
   }
 
   const outcome = interpretVersionResponse(raw, serverVersion);
@@ -244,10 +268,11 @@ export async function checkBridgeVersion(
 
   const bridgeState = bridgeStateFor(outcome, serverVersion, serverPath);
   const handshake = bridgeSupportsHandshake(raw);
+  const port = replyPort(raw);
 
   switch (outcome.status) {
     case "match":
-      return { block: null, note: null, bridgeState, handshake };
+      return { block: null, note: null, bridgeState, handshake, port };
     case "warn":
       return {
         block: null,
@@ -256,6 +281,7 @@ export async function checkBridgeVersion(
           : `Note: could not compare the AI Connector's version (${outcome.bridgeVersion}) with the Family Historian Bridge's (${serverVersion}, running from ${serverPath}) — continuing anyway. If the AI Connector is older than the Family Historian Bridge it may not enforce Privacy settings; install the AI Connector that matches the Family Historian Bridge.`,
         bridgeState,
         handshake,
+        port,
       };
     case "block":
     case "unsupported":
@@ -264,6 +290,7 @@ export async function checkBridgeVersion(
         note: `WARNING: ${outdatedPluginMessage(outcome.status === "block" ? outcome.bridgeVersion : null, serverVersion, serverPath)}`,
         bridgeState,
         handshake,
+        port,
       };
     case "unparseable":
       return {
@@ -271,6 +298,7 @@ export async function checkBridgeVersion(
         note: "Note: could not determine the AI Connector's version (unexpected response to the version check) — continuing anyway.",
         bridgeState,
         handshake,
+        port,
       };
   }
 }
@@ -305,10 +333,24 @@ export function appendVersionNote(result: CallToolResult, note: string | null): 
 }
 
 export interface BridgeScriptDeps {
-  runLuaOnBridge: (script: string, options?: { assistant?: string | null; handshake?: boolean }) => Promise<string>;
-  queryBridgeVersion: () => Promise<string>;
+  runLuaOnBridge: (
+    script: string,
+    options?: { assistant?: string | null; handshake?: boolean; port?: number },
+  ) => Promise<string>;
+  /** VERSION reply of the AI Connector for `project` (bridgeDiscovery.ts's queryChosenBridgeVersion). */
+  queryBridgeVersion: (project?: string) => Promise<string>;
   // Names the calling tool in the stderr failure log; each tool's handler sets it.
   tool?: string;
+  // The tool's project parameter, when given; each tool's handler sets it.
+  project?: string;
+}
+
+/** Binds `project` into a queryBridgeVersion call, leaving the call bare when it's absent. */
+export function queryForProject(
+  queryBridgeVersion: (project?: string) => Promise<string>,
+  project: string | undefined,
+): () => Promise<string> {
+  return project === undefined ? () => queryBridgeVersion() : () => queryBridgeVersion(project);
 }
 
 export type VersionCheckedScriptRun =
@@ -335,7 +377,7 @@ export async function checkVersionThenRunScript(
 ): Promise<VersionCheckedScriptRun> {
   const { tool } = deps;
   const versionCheck = await checkBridgeVersion(
-    deps.queryBridgeVersion,
+    queryForProject(deps.queryBridgeVersion, deps.project),
     serverVersion,
     undefined,
     tool,
@@ -345,9 +387,10 @@ export async function checkVersionThenRunScript(
 
   let raw: string;
   try {
-    const options: { assistant?: string | null; handshake?: boolean } = {};
+    const options: { assistant?: string | null; handshake?: boolean; port?: number } = {};
     if (assistant) options.assistant = assistant;
     if (versionCheck.handshake) options.handshake = true;
+    if (versionCheck.port !== null) options.port = versionCheck.port;
     raw = await (Object.keys(options).length > 0
       ? deps.runLuaOnBridge(script, options)
       : deps.runLuaOnBridge(script));

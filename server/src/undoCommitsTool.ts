@@ -1,23 +1,21 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import {
-  queryBridgeVersion as defaultQueryBridgeVersion,
-  undoOnBridge as defaultUndoOnBridge,
-} from "./bridgeClient.js";
+import { undoOnBridge as defaultUndoOnBridge } from "./bridgeClient.js";
+import { PROJECT_PARAM_DESCRIPTION, PROJECT_PARAM_SENTENCE, queryChosenBridgeVersion } from "./bridgeDiscovery.js";
 import { describeBridgeConnectionError, textResult } from "./bridgeResponse.js";
 import { SERVER_VERSION } from "./serverVersion.js";
-import { appendVersionNote, checkBridgeVersion } from "./versionCheck.js";
+import { appendVersionNote, checkBridgeVersion, queryForProject } from "./versionCheck.js";
 import { UPDATE_BUTTON_STEPS } from "./updateCheck.js";
 
 export interface UndoCommitsDeps {
-  undoOnBridge: (count: number, options?: { handshake?: boolean }) => Promise<string>;
-  queryBridgeVersion: () => Promise<string>;
+  undoOnBridge: (count: number, options?: { handshake?: boolean; port?: number }) => Promise<string>;
+  queryBridgeVersion: (project?: string) => Promise<string>;
 }
 
 const defaultDeps: UndoCommitsDeps = {
   undoOnBridge: (count, options) => defaultUndoOnBridge(count, options),
-  queryBridgeVersion: () => defaultQueryBridgeVersion(SERVER_VERSION),
+  queryBridgeVersion: (project) => queryChosenBridgeVersion(SERVER_VERSION, project),
 };
 
 export const UNDO_COMMITS_DESCRIPTION = `Undo the most recent committed changes made by run_lua in this Bridge Session, newest first, so one bad call in a long clean-up can be reversed without losing the earlier work. Each read-write run_lua call is one commit; "count" says how many to undo (default 1).
@@ -26,7 +24,7 @@ Before ANY write, describe to the user what you intend to change and wait for th
 
 Only commits made in this Session can be undone; asking for more than exist is refused and nothing changes. The Session's log note gets an "undone commit N" entry; history is not deleted and commit numbers are never reused. The result lists each commit undone (with the actions it logged) and which commits remain. If "incomplete" is true the undo stopped part-way: report exactly what the result says and let the user decide — don't retry.
 
-Requires an active read-write Bridge Session.`;
+Requires an active read-write Bridge Session. ${PROJECT_PARAM_SENTENCE}`;
 
 const RESULT_KEYS = ["undone", "remaining"] as const;
 
@@ -48,12 +46,12 @@ function reshape(parsed: Record<string, unknown>): Record<string, unknown> {
 const OLD_BRIDGE_REJECTION_MESSAGE = "expected STOP or LUA <n>";
 
 export async function handleUndoCommits(
-  input: { count?: number },
+  input: { count?: number; project?: string },
   deps: UndoCommitsDeps = defaultDeps,
 ): Promise<CallToolResult> {
   const count = input.count ?? 1;
   const versionCheck = await checkBridgeVersion(
-    deps.queryBridgeVersion,
+    queryForProject(deps.queryBridgeVersion, input.project),
     SERVER_VERSION,
     undefined,
     "undo_commits",
@@ -62,7 +60,10 @@ export async function handleUndoCommits(
 
   let raw: string;
   try {
-    raw = await (versionCheck.handshake ? deps.undoOnBridge(count, { handshake: true }) : deps.undoOnBridge(count));
+    const options: { handshake?: boolean; port?: number } = {};
+    if (versionCheck.handshake) options.handshake = true;
+    if (versionCheck.port !== null) options.port = versionCheck.port;
+    raw = await (Object.keys(options).length > 0 ? deps.undoOnBridge(count, options) : deps.undoOnBridge(count));
   } catch (err) {
     return describeBridgeConnectionError(err, "undo_commits");
   }
@@ -108,6 +109,7 @@ export function registerUndoCommitsTool(
           .describe(
             "How many of the newest commits to undo. Default 1. Confirm with the user before using more than 1.",
           ),
+        project: z.string().optional().describe(PROJECT_PARAM_DESCRIPTION),
       },
     },
     (input) => handleUndoCommits(input, deps),

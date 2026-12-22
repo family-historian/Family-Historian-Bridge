@@ -1,11 +1,14 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import { runLuaOnBridge as defaultRunLuaOnBridge, type RunLuaOnBridgeOptions } from "./bridgeClient.js";
 import {
-  queryBridgeVersion as defaultQueryBridgeVersion,
-  runLuaOnBridge as defaultRunLuaOnBridge,
-  type RunLuaOnBridgeOptions,
-} from "./bridgeClient.js";
-import { interpretBridgeResponse } from "./bridgeResponse.js";
+  BridgeSelectionError,
+  PROJECT_PARAM_DESCRIPTION,
+  PROJECT_PARAM_SENTENCE,
+  queryChosenBridgeVersion,
+} from "./bridgeDiscovery.js";
+import { interpretBridgeResponse, textResult } from "./bridgeResponse.js";
 import { SERVER_VERSION } from "./serverVersion.js";
 import { appendVersionNote, checkVersionThenRunScript, outdatedPluginMessage, type BridgeScriptDeps } from "./versionCheck.js";
 import { getLatestVersion, updateAvailableNote, type UpdateCheckDeps } from "./updateCheck.js";
@@ -21,7 +24,7 @@ export type DescribeProjectDeps = BridgeScriptDeps;
 // without a live Bridge.
 export function makeDescribeProjectDeps(
   runLuaOnBridge: (script: string, options?: RunLuaOnBridgeOptions) => Promise<string>,
-  queryBridgeVersion: () => Promise<string>,
+  queryBridgeVersion: (project?: string) => Promise<string>,
 ): DescribeProjectDeps {
   return {
     runLuaOnBridge: (script, options) => runLuaOnBridge(script, { ...options, forceReadOnly: true }),
@@ -31,7 +34,7 @@ export function makeDescribeProjectDeps(
 
 const defaultDeps: DescribeProjectDeps = makeDescribeProjectDeps(
   defaultRunLuaOnBridge,
-  () => defaultQueryBridgeVersion(SERVER_VERSION),
+  (project) => queryChosenBridgeVersion(SERVER_VERSION, project),
 );
 
 // Steers Claude's own behavior when it uses this tool — see CONTEXT.md's "describe_project"
@@ -39,6 +42,8 @@ const defaultDeps: DescribeProjectDeps = makeDescribeProjectDeps(
 export const DESCRIBE_PROJECT_DESCRIPTION = `Return a fixed census of the currently open FH project: record counts per record type, plus how often each distinct tag/field appears — so you know the project's actual shape (including any project-specific custom facts) before writing a run_lua script against it.
 
 Requires an active Bridge Session (the user clicks Start in the AI Connector in Family Historian first), same as run_lua. If this tool reports that no Session is running, tell the user to click Start.
+
+${PROJECT_PARAM_SENTENCE} With several running and no project given, this returns { "openProjects": [ { "project", "port", "accessMode" }, ... ], "note" } instead of a census: ask the user which one they mean if it isn't clear. Each project keeps its own Access mode and Privacy settings, so data read from one under its settings can be written into another.
 
 Recomputes fully on every call — there is no caching, so calling it repeatedly in one conversation just repeats the same work for no benefit. Call it once, near the start of a conversation about a project you haven't already surveyed.
 
@@ -377,17 +382,44 @@ return {
 export async function handleDescribeProject(
   deps: DescribeProjectDeps = defaultDeps,
   updateCheck: UpdateCheckDeps | null = null,
+  input: { project?: string } = {},
 ): Promise<CallToolResult> {
   // Started before the Bridge call so the fetch overlaps it; never rejects.
   const latest = updateCheck ? getLatestVersion(updateCheck) : Promise.resolve(null);
 
+  // Several AI Connectors and no project named: answer with the list, not an error, so one
+  // call tells the agent what's open.
+  const projectNamed = input.project !== undefined && input.project !== "";
+  let ambiguousChoice: BridgeSelectionError | null = null;
+  const queryBridgeVersion = (project?: string): Promise<string> =>
+    (project === undefined ? deps.queryBridgeVersion() : deps.queryBridgeVersion(project)).catch((err: unknown) => {
+      if (!projectNamed && err instanceof BridgeSelectionError) ambiguousChoice = err;
+      throw err;
+    });
+
   const run = await checkVersionThenRunScript(
-    { ...deps, tool: "describe_project" },
+    {
+      ...deps,
+      queryBridgeVersion,
+      tool: "describe_project",
+      ...(input.project !== undefined ? { project: input.project } : {}),
+    },
     SERVER_VERSION,
     DESCRIBE_PROJECT_SCRIPT,
     undefined,
     { runDespiteOutdated: true },
   );
+  // TS narrows ambiguousChoice to null here: it can't see the assignment inside the catch.
+  const choice = ambiguousChoice as BridgeSelectionError | null;
+  if (run.block && choice !== null) {
+    const { message, instances } = choice;
+    return textResult(
+      JSON.stringify({
+        openProjects: instances.map((f) => ({ project: f.project, port: f.port, accessMode: f.accessMode })),
+        note: message,
+      }),
+    );
+  }
   if (run.block) {
     return appendVersionNote(run.block, updateAvailableNote(await latest, SERVER_VERSION, null));
   }
@@ -454,8 +486,10 @@ export function registerDescribeProjectTool(
     "describe_project",
     {
       description: DESCRIBE_PROJECT_DESCRIPTION,
-      inputSchema: {},
+      inputSchema: {
+        project: z.string().optional().describe(PROJECT_PARAM_DESCRIPTION),
+      },
     },
-    () => handleDescribeProject(deps, updateCheck),
+    (input) => handleDescribeProject(deps, updateCheck, input),
   );
 }

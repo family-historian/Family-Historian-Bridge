@@ -4,6 +4,12 @@
   close) on the Bridge plugin dialog. Access mode is fixed at Start for the whole Session.
   Avoid "Connection" — one Session spans many short-lived socket connections (one per
   run_lua call).
+- **Instance** (#218, ADR 0054): one running Family Historian window with its own AI
+  Connector; each has its own Session, Access mode, Privacy settings, commits and Session
+  log — nothing shared. Listens on the first free port of 8734–8743. Tools pick one by the
+  optional **`project` parameter** (the `CI_PROJECT_NAME` describe_project reports, or
+  `name@port`); with several running and no `project`, tools refuse and describe_project
+  returns `openProjects`. Avoid "connector instance"/"server instance".
 - **Exit** vs **Stop**: Exit closes the whole Bridge plugin (releases FH's main-window
   lock); Stop only ends the Session, plugin stays loaded, lock stays held. FH's main
   window is locked from plugin-load through Exit, not just Start-to-Stop — deliberate.

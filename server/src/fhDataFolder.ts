@@ -9,11 +9,13 @@ import {
   textResult,
 } from "./bridgeResponse.js";
 import { SERVER_VERSION } from "./serverVersion.js";
-import { checkBridgeVersion } from "./versionCheck.js";
+import { checkBridgeVersion, queryForProject } from "./versionCheck.js";
 
 export interface FhDataFolderDeps {
   runLuaOnBridge: (script: string, options?: RunLuaOnBridgeOptions) => Promise<string>;
-  queryBridgeVersion: () => Promise<string>;
+  queryBridgeVersion: (project?: string) => Promise<string>;
+  // The tool's project parameter, when given.
+  project?: string;
 }
 
 // Same fixed read-only script install_fh_plugin uses: CI_APP_DATA_FOLDER is unrestricted in
@@ -36,11 +38,17 @@ export async function resolveFhDataFolder(
   toolName: string,
   folderLabel: string,
 ): Promise<ResolvedFhFolder> {
-  // A genuine version mismatch stops here, since the lookup would hit the same incompatible
-  // Bridge. A connection-error block is left to the lookup below, which has its own tailored
-  // no-Session message and explicit-path fallback.
-  const versionCheck = await checkBridgeVersion(deps.queryBridgeVersion, SERVER_VERSION, undefined, toolName);
-  if (versionCheck.block && versionCheck.reason === "version-mismatch") {
+  // A version mismatch, an ambiguous choice of AI Connector or a failed (not refused)
+  // connection stops here: the lookup would hit the same Bridge, or the default port. A
+  // refused connection is left to the lookup below, which has its own tailored no-Session
+  // message and explicit-path fallback.
+  const versionCheck = await checkBridgeVersion(
+    queryForProject(deps.queryBridgeVersion, deps.project),
+    SERVER_VERSION,
+    undefined,
+    toolName,
+  );
+  if (versionCheck.block && versionCheck.reason !== "connection-error") {
     return { errorResult: versionCheck.block };
   }
   const versionNote = versionCheck.block ? null : versionCheck.note;
@@ -50,6 +58,7 @@ export async function resolveFhDataFolder(
     raw = await deps.runLuaOnBridge(GET_APP_DATA_FOLDER_SCRIPT, {
       forceReadOnly: true,
       ...(!versionCheck.block && versionCheck.handshake ? { handshake: true } : {}),
+      ...(!versionCheck.block && versionCheck.port !== null ? { port: versionCheck.port } : {}),
     });
   } catch (err) {
     if (err instanceof BridgeConnectionRefusedError) {

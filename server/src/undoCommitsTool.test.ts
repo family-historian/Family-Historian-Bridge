@@ -156,3 +156,17 @@ describe("undo_commits registration", () => {
     expect(bad.isError).toBe(true);
   });
 });
+
+describe("handleUndoCommits with more than one AI Connector", () => {
+  it("asks for the named project and undoes on the port its VERSION reply names", async () => {
+    const reply = '{"undone":{},"remaining":{},"remainingCount":0,"noteEntry":false}';
+    const query = vi.fn(async (_project?: string) => JSON.stringify({ version: SERVER_VERSION, port: 8736 }));
+    const undo = vi.fn(async (_count: number, _options?: { port?: number }) => reply);
+
+    const result = await handleUndoCommits({ count: 1, project: "Jones Family" }, { undoOnBridge: undo, queryBridgeVersion: query });
+
+    expect(result.isError).toBeFalsy();
+    expect(query).toHaveBeenCalledWith("Jones Family");
+    expect(undo).toHaveBeenCalledWith(1, { port: 8736 });
+  });
+});

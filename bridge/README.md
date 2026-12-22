@@ -338,6 +338,14 @@ It's tested manually, inside FH:
    of the dialog rather than floating in the middle. Try shrinking it back down and
    confirm it stops shrinking while the buttons are still fully visible (the MINSIZE
    floor) instead of letting them go off-screen (issue #12).
+4a. Several instances (issue #218): open a second Family Historian window with a different
+   project, load the AI Connector there too, and Start both. Confirm the first says
+   "Listening on 127.0.0.1:8734" and the second "127.0.0.1:8735". Ask Claude to call
+   `describe_project` with no `project`: it should return `openProjects` listing both, with
+   their ports and Access modes. Call `run_lua` with `project` set to each name in turn and
+   confirm each answers from its own project; without `project` it refuses and lists both.
+   Stop the first: `run_lua` with no `project` now goes to the second. Stop both.
+   The terminal checks below assume a single instance on 8734.
 5. From a terminal, send a trivial script and confirm the JSON comes back correctly:
    ```bash
    python3 -c "

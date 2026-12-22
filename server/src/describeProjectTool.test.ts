@@ -9,6 +9,7 @@ import {
   type DescribeProjectDeps,
 } from "./describeProjectTool.js";
 import { SERVER_ROOT, SERVER_VERSION } from "./serverVersion.js";
+import { BridgeSelectionError } from "./bridgeDiscovery.js";
 
 // A queryBridgeVersion stub that reports a Bridge on the exact same version as the
 // server — i.e. "match", so version-check tests below don't have to think about it.
@@ -550,4 +551,90 @@ describe("handleDescribeProject update check", () => {
     );
     expect((result.content[0] as { text: string }).text).toContain("AI Connector 999.0.0");
   });
+});
+
+describe("handleDescribeProject with more than one AI Connector", () => {
+  const instances = [
+    { port: 8734, project: "Smith Family", accessMode: "read-only", raw: "{}" },
+    { port: 8735, project: "Jones Family", accessMode: "read-write", raw: "{}" },
+  ];
+
+  it("lists the open projects instead of failing when no project is named", async () => {
+    let ran = false;
+    const result = await handleDescribeProject({
+      runLuaOnBridge: async () => {
+        ran = true;
+        return "{}";
+      },
+      queryBridgeVersion: async () => {
+        throw new BridgeSelectionError("Several Family Historian projects have an AI Connector running", instances);
+      },
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(ran).toBe(false);
+    const parsed = JSON.parse((result.content[0] as { text: string }).text);
+    expect(parsed.openProjects).toEqual([
+      { project: "Smith Family", port: 8734, accessMode: "read-only" },
+      { project: "Jones Family", port: 8735, accessMode: "read-write" },
+    ]);
+    expect(parsed.note).toContain("project");
+  });
+
+  it("describes the named project, on the port its VERSION reply names", async () => {
+    const asked: (string | undefined)[] = [];
+    let options: RunLuaOnBridgeOptions | undefined;
+    const result = await handleDescribeProject(
+      {
+        runLuaOnBridge: async (_script, opts) => {
+          options = opts;
+          return "{}";
+        },
+        queryBridgeVersion: async (project) => {
+          asked.push(project);
+          return JSON.stringify({ version: SERVER_VERSION, port: 8735 });
+        },
+      },
+      null,
+      { project: "Jones Family" },
+    );
+
+    expect(result.isError).toBeFalsy();
+    expect(asked).toEqual(["Jones Family"]);
+    expect(options?.port).toBe(8735);
+  });
+
+  it("is an error when the named project matches none", async () => {
+    const result = await handleDescribeProject(
+      {
+        runLuaOnBridge: async () => "{}",
+        queryBridgeVersion: async () => {
+          throw new BridgeSelectionError('No running AI Connector has the project "X" open.', instances);
+        },
+      },
+      null,
+      { project: "X" },
+    );
+
+    expect(result.isError).toBe(true);
+  });
+});
+
+it("treats an empty project like no project, and lists the open projects", async () => {
+  const result = await handleDescribeProject(
+    {
+      runLuaOnBridge: async () => "{}",
+      queryBridgeVersion: async () => {
+        throw new BridgeSelectionError("Several Family Historian projects have an AI Connector running", [
+          { port: 8734, project: "A", accessMode: "read-only", raw: "{}" },
+          { port: 8735, project: "B", accessMode: "read-only", raw: "{}" },
+        ]);
+      },
+    },
+    null,
+    { project: "" },
+  );
+
+  expect(result.isError).toBeFalsy();
+  expect(JSON.parse((result.content[0] as { text: string }).text).openProjects).toHaveLength(2);
 });

@@ -2,10 +2,8 @@ import fs from "node:fs/promises";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import {
-  queryBridgeVersion as defaultQueryBridgeVersion,
-  runLuaOnBridge as defaultRunLuaOnBridge,
-} from "./bridgeClient.js";
+import { runLuaOnBridge as defaultRunLuaOnBridge } from "./bridgeClient.js";
+import { PROJECT_PARAM_DESCRIPTION, PROJECT_PARAM_SENTENCE, queryChosenBridgeVersion } from "./bridgeDiscovery.js";
 import { textResult } from "./bridgeResponse.js";
 import { resolveFhDataFolder, type FhDataFolderDeps } from "./fhDataFolder.js";
 import { pickVersionedName, sanitizeFilenameBase } from "./fhFileNaming.js";
@@ -29,7 +27,7 @@ function withFhEncoding(content: string): string {
 }
 
 export async function handleInstallFhQuery(
-  input: { filePath: string; path?: string },
+  input: { filePath: string; path?: string; project?: string },
   deps: InstallFhQueryDeps,
 ): Promise<CallToolResult> {
   if (!input.filePath.toLowerCase().endsWith(EXTENSION)) {
@@ -50,7 +48,7 @@ export async function handleInstallFhQuery(
   }
 
   const resolved = await resolveFhDataFolder(
-    deps,
+    input.project !== undefined ? { ...deps, project: input.project } : deps,
     input.path,
     CUSTOM_QUERIES_SUBFOLDER,
     "install_fh_query",
@@ -92,12 +90,12 @@ Only call this when the user explicitly asks you to install the query you just a
 
 Pass filePath exactly as author_fh_query reported it. The file is checked (it must be a version 6 query with columns) and never overwrites: if a query of that name is already installed this one is added as "<Name> V2", then "V3", and the result reports the final name, so tell the user it.
 
-Requires an active Bridge Session (same as run_lua) to look up FH's Queries\\Custom folder live. If no Session is running, tell the user to click Start in the AI Connector in Family Historian and retry, or ask them to confirm their Queries\\Custom folder path themselves and pass it as path. Without the Bridge, you cannot install; the user can still double-click the file in Downloads.`;
+Requires an active Bridge Session (same as run_lua) to look up FH's Queries\\Custom folder live. If no Session is running, tell the user to click Start in the AI Connector in Family Historian and retry, or ask them to confirm their Queries\\Custom folder path themselves and pass it as path. Without the Bridge, you cannot install; the user can still double-click the file in Downloads. ${PROJECT_PARAM_SENTENCE}`;
 
 function makeDefaultInstallFhQueryDeps(): InstallFhQueryDeps {
   return {
     runLuaOnBridge: defaultRunLuaOnBridge,
-    queryBridgeVersion: () => defaultQueryBridgeVersion(SERVER_VERSION),
+    queryBridgeVersion: (project) => queryChosenBridgeVersion(SERVER_VERSION, project),
     readFile: (filePath) => fs.readFile(filePath, "utf8"),
     readdir: (dirPath) => fs.readdir(dirPath),
     // "wx" refuses to overwrite an existing file: a last-line-of-defence race guard on top
@@ -119,6 +117,7 @@ export function registerInstallFhQueryTool(server: McpServer, deps: InstallFhQue
           .string()
           .optional()
           .describe("Explicit path to FH's Queries\\Custom folder, used only when no Bridge Session is running to look it up. Ask the user to confirm it rather than guessing."),
+        project: z.string().optional().describe(PROJECT_PARAM_DESCRIPTION),
       },
     },
     (input) => handleInstallFhQuery(input, deps),

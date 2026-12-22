@@ -197,9 +197,17 @@ start a Session itself; there's no way around clicking Start yourself.
 **Session ended on its own**: either you clicked Stop, or the **Idle timeout**
 (15 minutes by default) passed with no question sent. Just click Start again.
 
-**Bridge won't Start / "Failed to bind port 8734"**: something else already has port 8734
-open, most likely an earlier copy of the plugin still running in FH's Plugin Editor. Close
-any other running instance and try again.
+**Bridge won't Start / "Failed to bind any of ports 8734-8743"**: all ten ports the AI
+Connector can use are taken, most likely by other copies of the plugin still running (in
+other Family Historian windows, or in FH's Plugin Editor). Close the ones you don't need and
+try again.
+
+**More than one project open**: each Family Historian window can run its own AI Connector.
+The first one Started listens on port 8734, the next on 8735, and so on; the dialog shows
+which. When more than one is running, Claude has to say which project it means, and asks
+`describe_project` for the list if it doesn't know. Each project keeps its own Access mode
+and Privacy settings, so Claude can copy data between them: whatever it reads from one under
+that project's settings, it can write into another that is in Read-write.
 
 **Claude's answer looks wrong**: Claude runs a fresh Lua script per question, so an
 unusual question can occasionally expose a scripting bug rather than a data problem. Ask
@@ -222,7 +230,7 @@ you're doing wrong.
 - The Bridge only listens on `127.0.0.1` (your own machine). Nothing your data touches
   leaves your computer except your normal Claude conversation itself.
 - No password or login is required to talk to the Bridge; anything on your machine that
-  can reach `127.0.0.1:8734` while a Session is running could, in principle, do so too.
+  can reach `127.0.0.1` on ports 8734-8743 while a Session is running could, in principle, do so too.
   This is an accepted trade-off for a single-user local tool, not an oversight.
 - Scripts run in a restricted sandbox. Even a buggy or unexpected script can only read
   FH data, never touch your filesystem, network, or anything outside FH's own read API.
