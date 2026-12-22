@@ -122,6 +122,24 @@ describe("handleUndoCommits", () => {
     expect(result.isError).toBe(true);
     expect(undo).not.toHaveBeenCalled();
   });
+
+  it("reports a reply that is not JSON as a tool error quoting it", async () => {
+    const result = await handleUndoCommits({}, deps("not json"));
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("could not be parsed as JSON: not json");
+  });
+
+  it("reports a JSON reply that is not an object as unexpected", async () => {
+    const result = await handleUndoCommits({}, deps("[1,2]"));
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe("Unexpected response from the Bridge: [1,2]");
+  });
+
+  it("reports a bare Bridge error with no undo result as an undo failure", async () => {
+    const result = await handleUndoCommits({}, deps('{"error":"Session is read-only"}'));
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe("Undo failed: Session is read-only");
+  });
 });
 
 describe("undo_commits registration", () => {

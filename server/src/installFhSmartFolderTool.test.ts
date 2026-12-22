@@ -165,6 +165,56 @@ describe("handleInstallFhSmartFolder", () => {
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain(`${CUSTOM}\\By Birthplace.fhsf`);
   });
+
+  it("reports a non-Error write failure by its string form", async () => {
+    const result = await handleInstallFhSmartFolder(
+      { filePath: DOWNLOADED },
+      makeDeps({ writeFile: async () => Promise.reject("disk full") }),
+    );
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe(`Could not write the folder set to ${CUSTOM}\\By Birthplace.fhsf: disk full`);
+  });
+
+  it("reports an unreadable folder-set file, asking the Bridge nothing", async () => {
+    let bridgeAsked = false;
+    const deps = makeDeps({
+      readFile: async () => Promise.reject(new Error("ENOENT")),
+      runLuaOnBridge: async () => {
+        bridgeAsked = true;
+        return JSON.stringify(APP_DATA);
+      },
+    });
+    const result = await handleInstallFhSmartFolder({ filePath: DOWNLOADED }, deps);
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe(`Could not read the folder set at ${DOWNLOADED}: ENOENT`);
+    expect(bridgeAsked).toBe(false);
+
+    const nonError = await handleInstallFhSmartFolder(
+      { filePath: DOWNLOADED },
+      makeDeps({ readFile: async () => Promise.reject("locked") }),
+    );
+    expect(textOf(nonError)).toBe(`Could not read the folder set at ${DOWNLOADED}: locked`);
+  });
+
+  it("reports an unreadable Smart Folders\\Custom folder, writing nothing", async () => {
+    let wrote = false;
+    const result = await handleInstallFhSmartFolder(
+      { filePath: DOWNLOADED },
+      makeDeps({
+        readdir: async () => Promise.reject(new Error("EPERM")),
+        writeFile: async () => void (wrote = true),
+      }),
+    );
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe(`Could not read the Smart Folders\\Custom folder at ${CUSTOM}: EPERM`);
+    expect(wrote).toBe(false);
+
+    const nonError = await handleInstallFhSmartFolder(
+      { filePath: DOWNLOADED },
+      makeDeps({ readdir: async () => Promise.reject("busy") }),
+    );
+    expect(textOf(nonError)).toBe(`Could not read the Smart Folders\\Custom folder at ${CUSTOM}: busy`);
+  });
 });
 
 describe("INSTALL_FH_SMART_FOLDER_DESCRIPTION", () => {

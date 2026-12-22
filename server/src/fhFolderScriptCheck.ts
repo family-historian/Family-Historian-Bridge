@@ -106,41 +106,58 @@ function hasSecondArgument(code: string, open: number): boolean {
 export function findDisallowedLuaNames(script: string): string[] {
   const code = stripCommentsAndStrings(script);
   const declared = declaredNames(code);
+  const fhuAliases = fhuAliasNames(code);
   const found = new Set<string>();
-  const fhuAliases = new Set(["fhu"]);
-  for (const m of code.matchAll(new RegExp(`([A-Za-z_]\\w*)\\s*=\\s*${FHU_REQUIRE_MARKER}`, "g"))) fhuAliases.add(m[1]);
   for (const match of code.matchAll(/[A-Za-z_]\w*/g)) {
     const name = match[0];
-    const before = code.slice(0, match.index).trimEnd();
-    const after = code.slice(match.index + name.length);
-    // A field or method (`a.b`, `a:b`), but not the right-hand side of a `..` concatenation.
-    if (/(?<!\.)[.:]$/.test(before)) continue;
-    // An assignment target or table key, not a use.
-    if (/^\s*=(?!=)/.test(after)) continue;
-    if (KEYWORDS.has(name) || name === FHU_REQUIRE_MARKER) continue;
-    if (fhuAliases.has(name)) {
-      const use = /^\s*[.:]\s*([A-Za-z_]\w*)/.exec(after);
-      if (!use) found.add(name);
-      else if (FHU_REFUSED_METHODS.includes(use[1])) found.add(`fhu.${use[1]}`);
-      else if (use[1] === "stripCommas") {
-        const open = code.indexOf("(", match.index + name.length + use[0].length);
-        if (open !== -1 && /^\s*$/.test(code.slice(match.index + name.length + use[0].length, open)) && hasSecondArgument(code, open)) {
-          found.add("fhu.stripCommas");
-        }
-      }
-      continue;
-    }
-    if (name === "os") {
-      if (!/^\s*\.\s*date\b/.test(after)) found.add(name);
-      continue;
-    }
-    const allowed = ALLOWED_FH.has(name) || (ALLOWED_LUA.has(name) && !name.startsWith("fh"));
-    const isFh = name.startsWith("fh") && /^fh[A-Z]/.test(name);
-    if (NEVER.has(name) || isFh) {
-      if (!allowed) found.add(name);
-    } else if (!allowed && !declared.has(name)) {
-      found.add(name);
-    }
+    const index = match.index;
+    const after = code.slice(index + name.length);
+    if (!isUse(code, index, name, after)) continue;
+    const bad = fhuAliases.has(name)
+      ? disallowedFhuUse(code, index + name.length, name, after)
+      : disallowedPlainName(name, after, declared);
+    if (bad) found.add(bad);
   }
   return [...found];
+}
+
+// Names bound to fhu: `fhu` itself plus any `x = <require of fhUtils>` alias.
+function fhuAliasNames(code: string): Set<string> {
+  const aliases = new Set(["fhu"]);
+  for (const m of code.matchAll(new RegExp(`([A-Za-z_]\\w*)\\s*=\\s*${FHU_REQUIRE_MARKER}`, "g"))) aliases.add(m[1]);
+  return aliases;
+}
+
+// False for a field or method name (`a.b`, `a:b`, but not the right-hand side of `..`), an
+// assignment target or table key, a keyword, or the fhUtils require marker.
+function isUse(code: string, index: number, name: string, after: string): boolean {
+  const before = code.slice(0, index).trimEnd();
+  if (/(?<!\.)[.:]$/.test(before)) return false;
+  if (/^\s*=(?!=)/.test(after)) return false;
+  return !KEYWORDS.has(name) && name !== FHU_REQUIRE_MARKER;
+}
+
+// The disallowed name an fhu alias use amounts to, or null: a bare alias (passed around
+// whole), a refused method, or stripCommas with a second argument.
+function disallowedFhuUse(code: string, end: number, name: string, after: string): string | null {
+  const use = /^\s*[.:]\s*([A-Za-z_]\w*)/.exec(after);
+  if (!use) return name;
+  const method = use[1];
+  if (FHU_REFUSED_METHODS.includes(method)) return `fhu.${method}`;
+  if (method !== "stripCommas") return null;
+  const callStart = end + use[0].length;
+  const open = code.indexOf("(", callStart);
+  const isCall = open !== -1 && /^\s*$/.test(code.slice(callStart, open));
+  return isCall && hasSecondArgument(code, open) ? "fhu.stripCommas" : null;
+}
+
+// name itself when a plain (non-fhu) use of it is disallowed, else null. os is allowed only
+// as os.date; fh* globals and NEVER names must be allowlisted; any other name must be
+// allowlisted or declared in the script.
+function disallowedPlainName(name: string, after: string, declared: Set<string>): string | null {
+  if (name === "os") return /^\s*\.\s*date\b/.test(after) ? null : name;
+  const allowed = ALLOWED_FH.has(name) || (ALLOWED_LUA.has(name) && !name.startsWith("fh"));
+  if (allowed) return null;
+  const isFh = /^fh[A-Z]/.test(name);
+  return NEVER.has(name) || isFh || !declared.has(name) ? name : null;
 }

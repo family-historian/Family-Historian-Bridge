@@ -84,6 +84,12 @@ describe("interpretVersionResponse", () => {
     expect(interpretVersionResponse("not json", "0.4.0")).toEqual({ status: "unparseable" });
   });
 
+  it("reports unparseable on JSON that is not an object", () => {
+    expect(interpretVersionResponse("[1,2]", "0.4.0")).toEqual({ status: "unparseable" });
+    expect(interpretVersionResponse("null", "0.4.0")).toEqual({ status: "unparseable" });
+    expect(interpretVersionResponse('"0.4.0"', "0.4.0")).toEqual({ status: "unparseable" });
+  });
+
   it("reports unparseable when the response has neither a version nor the old-bridge error shape", () => {
     expect(interpretVersionResponse('{"unexpected":true}', "0.4.0")).toEqual({
       status: "unparseable",
@@ -436,6 +442,13 @@ describe("appendVersionNote", () => {
     const withNote = appendVersionNote(result, "a note");
 
     expect(withNote.content).toEqual([{ type: "text", text: "hello\n\na note" }]);
+  });
+
+  it("returns the result unchanged when it has no leading text block to append to", () => {
+    const empty = { content: [] };
+    expect(appendVersionNote(empty, "a note")).toBe(empty);
+    const image = { content: [{ type: "image" as const, data: "AAAA", mimeType: "image/png" }] };
+    expect(appendVersionNote(image, "a note")).toBe(image);
   });
 
   it("preserves isError and any additional content blocks", () => {
