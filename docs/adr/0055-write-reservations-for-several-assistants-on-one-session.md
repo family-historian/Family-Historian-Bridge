@@ -35,6 +35,10 @@ Decided:
   `firstSeenSeconds`, so the Bridge applies the same rule. Accepted cost: two same-name
   clients running side by side aren't protected from each other until the older one makes
   its next request.
+  - Subagents share their parent's MCP connection, so they are one client. A custom subagent
+    definition can start its own server inline (`mcpServers` frontmatter); setting
+    `FH_ASSISTANT_NAME` in that server's env gives it a distinct name. Without that name, two
+    such servers both report "claude-code" and the successor rule merges them.
   - Rejected: a persisted id with a takeover (two Claude Code sessions from one install
     would retire each other), and only shortening the windows (the restart problem would
     still last minutes).

@@ -20,4 +20,11 @@ describe("client identity", () => {
     expect(identity.forTool("claude-ai")).toEqual({ id: "abc", name: "Claude" });
     expect(createClientIdentity("abc").forTool(undefined)).toEqual({ id: "abc", name: null });
   });
+
+  it("a configured name (FH_ASSISTANT_NAME, e.g. per subagent) is used unless run_lua is given one", () => {
+    const identity = createClientIdentity("abc", "Claude (places)");
+    expect(identity.forTool("claude-code")).toEqual({ id: "abc", name: "Claude (places)" });
+    expect(identity.forRunLua(undefined, "claude-code")).toEqual({ id: "abc", name: "Claude (places)" });
+    expect(identity.forRunLua("Codex", "claude-code").name).toBe("Codex");
+  });
 });
