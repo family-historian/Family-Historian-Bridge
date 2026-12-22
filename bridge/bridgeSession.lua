@@ -122,7 +122,7 @@ local lblStatus = iup.label{title="Not listening.", padding="10x10"}
 -- Footer, bottom right: this plugin's own version and build date (both injected by the
 -- bundler), so a user can tell at a glance which AI Connector is installed.
 local lblVersion = iup.label{
-    title=versionLabel.format(BRIDGE_VERSION, BRIDGE_BUILD_DATE), alignment="ARIGHT"
+    title=versionLabel.format(BRIDGE_VERSION, BRIDGE_BUILD_DATE, BRIDGE_BUILD_TIME), alignment="ARIGHT"
 }
 -- Seeded from lastSettings rather than always "Read-only" -- restores a read-write habit
 -- too, not just the safer default.

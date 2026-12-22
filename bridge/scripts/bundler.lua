@@ -112,8 +112,10 @@ end
 --   the @Version header and injected as BRIDGE_VERSION below. Required; buildBundle errors
 --   loudly rather than silently shipping an unversioned or stale-versioned bundle.
 -- todayDate: optional "YYYY-MM-DD" override for the @LastUpdated stamp (default: today).
+-- buildTime: optional "HH:MM" override for BRIDGE_BUILD_TIME (default: now), shown in the
+--   dialog footer so one day's dev builds can be told apart.
 -- Returns the bundled source as a string.
-function M.buildBundle(entrySource, readModule, packageVersion, todayDate)
+function M.buildBundle(entrySource, readModule, packageVersion, todayDate, buildTime)
   if not packageVersion or packageVersion == "" then
     error("buildBundle requires packageVersion (see extractPackageVersion) — got " ..
       tostring(packageVersion))
@@ -135,6 +137,7 @@ function M.buildBundle(entrySource, readModule, packageVersion, todayDate)
   local pieces = { before, "\n-- Bundled sibling modules (generated — see bridge/scripts/build.lua)\n" }
   table.insert(pieces, string.format("local BRIDGE_VERSION = %q -- injected from server/package.json\n", packageVersion))
   table.insert(pieces, string.format("local BRIDGE_BUILD_DATE = %q -- the @LastUpdated stamp\n", buildDate))
+  table.insert(pieces, string.format("local BRIDGE_BUILD_TIME = %q\n", buildTime or os.date("%H:%M")))
   for _, name in ipairs(M.MODULE_NAMES) do
     table.insert(pieces, string.format("package.preload[%q] = function()\n%s\nend\n", name, readModule(name)))
   end

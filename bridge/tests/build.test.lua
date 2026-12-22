@@ -102,6 +102,9 @@ assertTrue(datedBundle:find('local BRIDGE_BUILD_DATE = "2031-04-05"', 1, true) ~
   'bundled output injects BRIDGE_BUILD_DATE from the build date')
 assertTrue(datedBundle:find('@LastUpdated: 2031-04-05', 1, true) ~= nil,
   'the injected build date matches the stamped @LastUpdated header')
+local timedBundle = bundler.buildBundle(realEntrySource, fakeReadModule, TEST_PACKAGE_VERSION, '2031-04-05', '09:07')
+assertTrue(timedBundle:find('local BRIDGE_BUILD_TIME = "09:07"', 1, true) ~= nil,
+  'bundled output injects BRIDGE_BUILD_TIME, for the dialog footer')
 
 -- extractPackageVersion: pulls "version" out of raw package.json text with a
 -- plain pattern match (no JSON parser — matches this project's existing no-JSON-library
