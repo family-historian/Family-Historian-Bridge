@@ -463,8 +463,10 @@ check(linkRead.text == 'Son of <rec=I1,"Anthony MUNRO",auto>.' and linkRead.link
   'a record pointer reads the NOTE2 exactly as the NOTE2 pointer would, links included')
 
 local noNote = noteEditHelper.getNote(personWithNotes('I302', {}, { { tag = 'NOTE', kids = {} } }))
-check(noNote.text == '' and noNote.editable == true and noNote.links == 0,
+check(noNote.text == '' and noNote.links == 0,
   'a record with no inline note (a shared NOTE link is not one) reads as empty text')
+check(noNote.editable == false and contains(noNote.reason, 'setNote'),
+  'that empty note is not editable, and the reason points to setNote')
 
 local okTwoNotes, errTwoNotes = pcall(noteEditHelper.getNote, personWithNotes('I303', { { text = 'a', bRich = false }, { text = 'b', bRich = false } }))
 check(okTwoNotes == false and contains(errTwoNotes, 'getNote') and contains(errTwoNotes, '2'),
@@ -484,6 +486,24 @@ check(noteEditHelper.getNote(newPtr(sharedNote)).text == 'Shared text',
 local researchNote = { tag = '_RNOT', qid = 'R1', kids = {} }
 table.insert(researchNote.kids, { tag = 'TEXT', kids = {}, store = { text = 'To do', bRich = false }, owner = researchNote })
 check(noteEditHelper.getNote(newPtr(researchNote)).text == 'To do', 'a Research Note record pointer reads its TEXT')
+
+-- editNote resolves a record pointer the same way getNote does, so it edits the text getNote
+-- returned: the NOTE2 changes, and a new citation goes under the NOTE2, not the record.
+local editPerson = personWithNotes('I306', { { text = 'Born here.', bRich = false } })
+local editField = editPerson.ref.kids[1]
+noteEditHelper.editNote(editPerson, { { op = 'append', text = ' Cited<addCit=S7>.' } })
+check(contains(editField.store.text, 'Born here. Cited<cit='), 'editNote on a record pointer edits its inline note')
+check(#editField.kids == 1 and editField.kids[1].tag == 'SOUR' and #editPerson.ref.kids == 1,
+  'a citation added through a record pointer is created under the NOTE2, not under the record')
+
+local writesNoNote, createdNoNote = #writes, #created
+local okNoNote, errNoNote = pcall(noteEditHelper.editNote, personWithNotes('I307', {}), { { op = 'append', text = 'x' } })
+check(okNoNote == false and contains(errNoNote, 'editNote') and contains(errNoNote, 'setNote'),
+  'editNote on a record with no inline note refuses, pointing to setNote')
+check(#writes == writesNoNote and #created == createdNoNote, 'that refusal writes and creates nothing')
+local okEditFact, errEditFact = pcall(noteEditHelper.validateEditNote, newPtr(fact), { { op = 'append', text = 'x' } })
+check(okEditFact == false and contains(errEditFact, 'editNote: ptr must point to the rich-text field'),
+  'editNote refuses a pointer that is neither a rich-text field nor a record, naming editNote')
 
 familyHelper.setPrivacySettings({ privateVisibility = 'nameOnly', livingVisibility = 'all' })
 local recPriv = noteEditHelper.getNote(personWithNotes('I305', { { text = 'Public. [[Private rumour.]] More.', bRich = true } }))

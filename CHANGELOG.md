@@ -5,6 +5,7 @@
 ### Changed
 
 - `fhBridge.getNote` accepts a record pointer. For most records it reads the inline note (`NOTE2`) that `fhBridge.setNote` writes. For a shared Note or Research Note record it reads the record's text. A pointer that is neither a rich-text field nor a record is now an error instead of reading as an empty note (#214).
+- `fhBridge.editNote` accepts the same record pointers as `fhBridge.getNote` and edits the note `getNote` read. A record with no inline note is refused with a pointer to `fhBridge.setNote`, and `getNote` reports such a note as not editable (#214).
 - `describe_project` and the user guide say how `bridgeState.privacySettings` values match the Settings dialog: `all` is Full access, `nameOnly` is Name and sex only, `exclude` is Hidden completely (#216).
 
 ### Fixed

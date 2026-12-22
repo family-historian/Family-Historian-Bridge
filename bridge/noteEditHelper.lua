@@ -129,19 +129,27 @@ local function occurrences(text, anchor)
   end
 end
 
-local GETNOTE_PTR_ERROR = "getNote: ptr must point to the rich-text field to read, or to a record to read its inline note (NOTE2)"
 
 -- Records whose own text sits in a TEXT child (a shared Note, a Research Note).
 local TEXT_RECORDS = { NOTE = true, _RNOT = true }
 
--- The field getNote reads: ptr itself when it holds rich text; a shared Note or Research
--- Note record's TEXT; any other record's one inline NOTE2 (nil when it has none). Anything
--- else raises, so a wrong pointer never reads as "".
-local function resolveNoteField(ptr)
+local function ptrError(caller)
+  local verb = caller == "getNote" and "read" or "edit"
+  return caller .. ": ptr must point to the rich-text field to " .. verb ..
+    ", or to a record to " .. verb .. " its inline note (NOTE2)"
+end
+
+-- The field getNote reads and editNote edits: ptr itself when it holds rich text; a shared
+-- Note or Research Note record's TEXT; any other record's one inline NOTE2 (nil when it has
+-- none). Anything else raises, so a wrong pointer never reads as "".
+local function resolveNoteField(ptr, caller)
+  local problem = familyHelper.pointerProblem(ptr)
+  if problem then error(ptrError(caller) .. problem) end
+  rejectExcluded(ptr, caller)
   if fhGetValueType(ptr) == "richtext" then return ptr end
   local record = fhNewItemPtr()
   record:MoveToRecordItem(ptr)
-  if not record:IsSame(ptr) then error(GETNOTE_PTR_ERROR) end
+  if not record:IsSame(ptr) then error(ptrError(caller)) end
   if TEXT_RECORDS[fhGetTag(ptr)] then
     local text = fhNewItemPtr()
     text:MoveTo(ptr, "~.TEXT")
@@ -149,7 +157,7 @@ local function resolveNoteField(ptr)
   end
   local count, field = richTextHelper.findInlineNotes(ptr)
   if count > 1 then
-    error("getNote: this record has " .. count .. " inline NOTE2 notes -- pass a pointer to the one to read")
+    error(caller .. ": this record has " .. count .. " inline NOTE2 notes -- pass a pointer to the one you want")
   end
   return field
 end
@@ -159,14 +167,10 @@ end
 -- Returns { text, editable, links, embeddedCitations, nonEmbeddedCitations, reason? }; a
 -- record with no inline note reads as empty text. Works under both access modes.
 function M.getNote(ptr)
-  local problem = familyHelper.pointerProblem(ptr)
-  if problem then
-    error(GETNOTE_PTR_ERROR .. problem)
-  end
-  rejectExcluded(ptr, "getNote")
-  ptr = resolveNoteField(ptr)
+  ptr = resolveNoteField(ptr, "getNote")
   if not ptr then
-    return { text = "", editable = true, links = 0, embeddedCitations = 0, nonEmbeddedCitations = {} }
+    return { text = "", editable = false, links = 0, embeddedCitations = 0, nonEmbeddedCitations = {},
+      reason = "this record has no inline note yet; create one with fhBridge.setNote" }
   end
   local snap = snapshot(ptr)
   local text = toEditText(snap)
@@ -403,11 +407,10 @@ local function verifyWrite(ptr, plan, report, nonEmbeddedBefore)
 end
 
 local function planEdit(ptr, edits, opts)
-  local problem = familyHelper.pointerProblem(ptr)
-  if problem then
-    error("editNote: ptr must point to the rich-text field to edit" .. problem)
+  ptr = resolveNoteField(ptr, "editNote")
+  if not ptr then
+    error("editNote: this record has no inline note (NOTE2) to edit; create one with fhBridge.setNote")
   end
-  rejectExcluded(ptr, "editNote")
   local snap = snapshot(ptr)
   if familyHelper.hidesPrivateSections(snap.raw) then error("editNote: " .. familyHelper.PRIVATE_SECTION_REASON .. ".") end
   if snap.problem then error("editNote: " .. snap.problem) end
@@ -432,7 +435,7 @@ local function planEdit(ptr, edits, opts)
   end
 
   local plan = toStorage(edited, snap)
-  return { snap = snap, plan = plan, lost = lost, allowed = allowed, remaining = remaining }
+  return { field = ptr, snap = snap, plan = plan, lost = lost, allowed = allowed, remaining = remaining }
 end
 
 -- The validation half of editNote, untracked: every refusal (bad ptr/edits, anchors, loss,
@@ -443,7 +446,7 @@ function M.validateEditNote(ptr, edits, opts)
 end
 
 -- fhBridge.editNote(ptr, edits, opts)
--- ptr: the rich-text field. edits: ordered list of
+-- ptr: the rich-text field, or a record (edits its inline NOTE2, as getNote reads it). edits: ordered list of
 --   {op="replace", find=, with=} | {op="remove", find=} | {op="insertBefore"|"insertAfter",
 --   anchor=, text=} | {op="append", text=}
 -- applied to the text getNote returns. opts.allowLoss: list of "rec:I1"/"cit:S2#2" keys the
@@ -451,6 +454,7 @@ end
 -- Returns a report of what was kept/added/removed.
 function M.editNote(ptr, edits, opts)
   local planned = planEdit(ptr, edits, opts)
+  ptr = planned.field
   local snap, plan, lost, allowed, remaining =
     planned.snap, planned.plan, planned.lost, planned.allowed, planned.remaining
 

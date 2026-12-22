@@ -474,7 +474,9 @@ end
 
 -- Handles one UNDO request: rolls back the newest n committed calls, resyncs the Session
 -- note, and (when a note exists) appends and commits "undone commit N" entries, writing
--- again any earlier ones the rollback removed. Returns the response table.
+-- again any earlier ones the rollback removed. Returns the response table, plus an error to
+-- re-raise (ending the plugin, ADR 0005) when a failed note entry could not be discarded
+-- safely and the tree can no longer be trusted.
 local function handleUndo(count)
     if currentAccessMode() ~= "read-write" then
         return { error = "this Session is read-only, so there are no committed changes to undo" }
@@ -519,13 +521,19 @@ local function handleUndo(count)
     local ok, appended = pcall(sessionLogHelper.logUndo, toWrite, { recreate = result.noteCreationUndone })
     -- Discarding a failed note entry goes through discardPending: logUndo may have thrown
     -- before writing anything, and a bare rollback would then undo one more commit.
+    local rethrowErr = nil
     local function discardNoteEntry()
         local discarded, problem = fhTransaction.discardPending()
-        sessionLogHelper.recoverAfterRollback()
-        if not discarded then
-            response.error = "the undo note entry could not be discarded safely: " .. problem
-            response.incomplete = true
+        if discarded then
+            sessionLogHelper.recoverAfterRollback()
+            return
         end
+        response.error = "the undo note entry could not be discarded safely: " .. problem ..
+            ". The AI Connector has closed so that Family Historian can offer to undo its " ..
+            "changes; tell the user, who must reopen it to continue"
+        response.incomplete = true
+        response.writeSessionRolledBack = true
+        rethrowErr = response.error
     end
     if ok and appended then
         if pcall(fhTransaction.commit) then
@@ -538,7 +546,7 @@ local function handleUndo(count)
     elseif not ok then
         discardNoteEntry()
     end
-    return response
+    return response, rethrowErr
 end
 
 -- Request framing: the bridge reads one line first, parsed by requestFraming.lua.
@@ -606,9 +614,16 @@ function timPoll:action_cb()
         end
         lastActivityTime = os.time()
         lastRequestHandledTime = lastActivityTime
-        local response = handleUndo(request.count)
+        local response, rethrowErr = handleUndo(request.count)
         client:send(json.encode(response) .. "\n")
         client:close()
+        -- Same send-then-rethrow ending as a failed run_lua rollback (see the end of this
+        -- function).
+        if rethrowErr ~= nil then
+            pendingRethrow = rethrowErr
+            btnStop:action()
+            return iup.CLOSE
+        end
         fhUpdateDisplay()
         lblStatus.title = "Listening on 127.0.0.1:" .. PORT .. " (" .. currentAccessMode() .. ")" ..
             "\nLast request handled at " .. os.date("%H:%M:%S") .. (currentVersionWarning or "")
