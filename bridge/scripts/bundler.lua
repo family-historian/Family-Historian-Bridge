@@ -99,8 +99,8 @@ end
 -- to bump the comment by hand — so buildBundle stamps it with today's date on every build.
 -- todayDate is injectable (defaults to os.date here) so tests can assert against a fixed
 -- value instead of the real current date.
--- Appends " (Built 5 Apr 2031 09:07)" to the @Description header, which FH shows in its
--- Plugins list, so an installed dev build can be recognised before the plugin is opened.
+-- Appends " (Built 5 Apr 2031 09:07)" to a dev build's @Description header, which FH shows in
+-- its Plugins list, so an installed dev build can be recognised before the plugin is opened.
 local function stampDescription(entrySource, buildDate, buildTime)
   if not entrySource:match("@Description:[^\n]*") then
     error("could not find an @Description header in the entry source to stamp with the build " ..
@@ -127,19 +127,18 @@ end
 --   the @Version header and injected as BRIDGE_VERSION below. Required; buildBundle errors
 --   loudly rather than silently shipping an unversioned or stale-versioned bundle.
 -- todayDate: optional "YYYY-MM-DD" override for the @LastUpdated stamp (default: today).
--- buildTime: optional "HH:MM" override for BRIDGE_BUILD_TIME (default: now), shown in the
---   dialog footer so one day's dev builds can be told apart.
+-- devBuildTime: "HH:MM" for a development build, stamped into @Description and the dialog
+--   footer so an installed dev build can be told apart; nil for a release (build.lua --release).
 -- Returns the bundled source as a string.
-function M.buildBundle(entrySource, readModule, packageVersion, todayDate, buildTime)
+function M.buildBundle(entrySource, readModule, packageVersion, todayDate, devBuildTime)
   if not packageVersion or packageVersion == "" then
     error("buildBundle requires packageVersion (see extractPackageVersion) — got " ..
       tostring(packageVersion))
   end
   local out = stampVersion(entrySource, packageVersion)
   local buildDate = todayDate or os.date("%Y-%m-%d")
-  buildTime = buildTime or os.date("%H:%M")
   out = stampLastUpdated(out, buildDate)
-  out = stampDescription(out, buildDate, buildTime)
+  if devBuildTime then out = stampDescription(out, buildDate, devBuildTime) end
   out = replaceOnce(out, INSTALL_COMMENT_SOURCE, INSTALL_COMMENT_BUNDLED, "Install comment")
 
   local splitIdx = out:find(FH_INITIALISE_LINE, 1, true)
@@ -154,7 +153,8 @@ function M.buildBundle(entrySource, readModule, packageVersion, todayDate, build
   local pieces = { before, "\n-- Bundled sibling modules (generated — see bridge/scripts/build.lua)\n" }
   table.insert(pieces, string.format("local BRIDGE_VERSION = %q -- injected from server/package.json\n", packageVersion))
   table.insert(pieces, string.format("local BRIDGE_BUILD_DATE = %q -- the @LastUpdated stamp\n", buildDate))
-  table.insert(pieces, string.format("local BRIDGE_BUILD_TIME = %q\n", buildTime))
+  table.insert(pieces, "local BRIDGE_BUILD_TIME = " ..
+    (devBuildTime and string.format("%q", devBuildTime) or "nil") .. " -- dev builds only\n")
   for _, name in ipairs(M.MODULE_NAMES) do
     table.insert(pieces, string.format("package.preload[%q] = function()\n%s\nend\n", name, readModule(name)))
   end

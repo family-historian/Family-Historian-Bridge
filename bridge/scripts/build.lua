@@ -1,5 +1,5 @@
 -- Builds the Bridge plugin's single-file, installable artifact from source.
--- Run from the repo root: lua bridge/scripts/build.lua
+-- Run from the repo root: lua bridge/scripts/build.lua (add --release for a release build)
 -- Writes bridge/dist/AI Connector.fh_lua — see bundler.lua for the bundling logic
 -- and docs/adr/0009-bundle-bridge-plugin-for-install.md for why this exists.
 
@@ -36,7 +36,10 @@ end
 local packageJsonContent = readFile(bridgeDir .. "../server/package.json")
 local packageVersion = bundler.extractPackageVersion(packageJsonContent)
 
-local bundled = bundler.buildBundle(entrySource, readModule, packageVersion)
+-- --release: no build time in the description or footer (a release has its own version).
+local isRelease = arg[1] == "--release"
+local bundled = bundler.buildBundle(entrySource, readModule, packageVersion, nil,
+  not isRelease and os.date("%H:%M") or nil)
 
 local distDir = bridgeDir .. "dist"
 local isWindows = package.config:sub(1, 1) == "\\"

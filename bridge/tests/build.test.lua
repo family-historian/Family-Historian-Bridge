@@ -107,7 +107,9 @@ assertTrue(timedBundle:find('local BRIDGE_BUILD_TIME = "09:07"', 1, true) ~= nil
   'bundled output injects BRIDGE_BUILD_TIME, for the dialog footer')
 local description = timedBundle:match('@Description:([^\n]*)')
 assertTrue(description ~= nil and description:find('Nothing leaves your computer. (Built 5 Apr 2031 09:07)', 1, true) ~= nil,
-  'the @Description FH shows in its Plugins list ends with the build date and time')
+  'a dev build\'s @Description, which FH shows in its Plugins list, ends with the build date and time')
+assertTrue(not datedBundle:find('(Built', 1, true) and datedBundle:find('local BRIDGE_BUILD_TIME = nil', 1, true) ~= nil,
+  'a release build (no build time given) has no build stamp and no time in the dialog footer')
 
 -- extractPackageVersion: pulls "version" out of raw package.json text with a
 -- plain pattern match (no JSON parser — matches this project's existing no-JSON-library

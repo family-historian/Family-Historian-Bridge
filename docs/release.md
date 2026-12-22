@@ -83,8 +83,11 @@ cd server
 npm install
 npm run build
 cd ..
-lua bridge/scripts/build.lua
+lua bridge/scripts/build.lua --release
 ```
+
+`--release` matters: without it the build is a dev build, whose Plugins-list description and
+dialog footer end with the build time.
 This produces `server/dist/` and `bridge/dist/AI Connector.fh_lua` — the latter is a
 single self-contained file bundling the loose `bridge/*.lua` modules (12 as of 0.11.0; the
 bundler discovers them, so there's no list to keep current — see
