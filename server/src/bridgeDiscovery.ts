@@ -81,9 +81,10 @@ export interface DiscoveryOptions {
 }
 
 /**
- * Sends VERSION to each port at once. Returns the AI Connectors that answered, in port order,
- * and the ports that accepted but timed out (`busy`), when `timeoutMs` is the short first-pass
- * wait. A refused port has nothing on it; any other failure is rethrown.
+ * Sends VERSION to each port at once. Returns the AI Connectors that answered, in port order.
+ * A refused port has nothing on it. With `collectBusy` (the first pass), a port that accepted
+ * but timed out is listed in `busy` and any other failure is skipped; without it (waiting on
+ * busy ports), any failure but a refusal is rethrown.
  */
 async function probePorts(
   serverVersion: string,
@@ -102,11 +103,11 @@ async function probePorts(
         (raw) => asFoundBridge(port, raw),
         (err: unknown) => {
           if (err instanceof BridgeConnectionRefusedError) return null;
-          if (collectBusy && err instanceof BridgeTimeoutError) {
-            busy.push(port);
-            return null;
-          }
-          throw err;
+          if (!collectBusy) throw err;
+          if (err instanceof BridgeTimeoutError) busy.push(port);
+          // Any other failure on the first pass (a reset, say) is a program that isn't an
+          // AI Connector: skipped, so it can't stop the scan finding the real ones.
+          return null;
         },
       );
     }),
@@ -194,6 +195,7 @@ export async function queryChosenBridgeVersion(
     // out. A match among those that answered is used rather than wait on the busy one.
     const match = matchProject(first.found, project);
     if (match.length === 1) return match[0]!.raw;
+    if (match.length > 1) return selectBridge(first.found, project).raw; // throws: ambiguous already
   } else if (first.found.length > 0) {
     throw new BridgeSelectionError(
       `Several Family Historian projects have an AI Connector running: ${listBridges(first.found)}; ` +

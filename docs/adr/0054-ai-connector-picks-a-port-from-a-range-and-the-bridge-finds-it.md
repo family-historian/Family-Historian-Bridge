@@ -35,11 +35,14 @@ Decided:
     default port after one.
 - Two instances with the same file open must never both edit it: each would save over the
   other's changes. At Start, the AI Connector sends `PEER` to the other ports in the range and
-  compares each reply's `CI_GEDCOM_FILE` with its own (case and slashes ignored). On a match,
-  or when an AI Connector accepts but doesn't answer within 3 seconds, the Session is read-only
-  whatever the toggle says. The dialog shows why. The `VERSION` reply carries the reason as
-  `readOnlyReason`, which the Bridge adds to every tool result. The one that Started first
-  keeps its Access mode.
+  compares each reply's `CI_GEDCOM_FILE` with its own (case and slashes ignored). The Session
+  is read-only whatever the toggle says when another copy has the file open in Read-write.
+  It is also read-only when an AI Connector accepts but doesn't answer within 3 seconds. The
+  dialog shows why. The `VERSION` reply carries the reason as `readOnlyReason`. The Bridge
+  adds it to every tool result and to `describe_project`'s `bridgeState`. A copy that is
+  itself read-only doesn't block, since it can't edit.
+- `VERSION` doesn't count as activity for the idle timeout. Every call sends it to every AI
+  Connector, so counting it would keep each idle Session alive while another is in use.
 - Scans don't wait for a refusal. On Windows a closed localhost port takes about 2 seconds to
   refuse, but a listener accepts in milliseconds even when busy. The Bridge treats a port
   not connected within 250 ms as empty, and the AI Connector does the same after 150 ms.
@@ -51,6 +54,14 @@ This extends ADR 0013 (the `VERSION` exchange now also locates the instance) and
 
 ## Consequences
 
+- A port that accepts but never answers can't be told apart from an AI Connector busy
+  running a script. Both are treated as possibly busy. With no `project` named, a call is then
+  refused rather than risk the wrong project. Naming the project gets past it. At Start
+  the Session goes read-only, and Stop and Start retries. Some other program that holds a
+  port in the range and never answers would therefore need `project` on every call, and would
+  keep Sessions read-only.
+- Two copies of the same file Started within about 3 seconds of each other can't answer each
+  other's `PEER` and both go read-only. Stop one and Start it again.
 - One AI Connector with one assistant behaves exactly as before: port 8734, no `project`.
 - After Stop and Start, an instance may come back on a different port, since the old one can
   still be held briefly without `reuseaddr`. The scan finds it wherever it is.

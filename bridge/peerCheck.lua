@@ -18,8 +18,8 @@ end
 
 -- socketLib: LuaSocket (or a fake with its tcp() shape). decode: jsonDecode.decode.
 -- ownFile: this instance's GEDCOM file path ("" when unsaved). ports: the others to ask.
--- Returns nil, or { port, reason }: reason "same-file", or "no-answer" when an AI Connector
--- accepted but didn't answer, so its file is unknown.
+-- Returns nil, or { port, reason }: reason "same-file" (open there in Read-write), or
+-- "no-answer" when an AI Connector accepted but didn't answer, so its file is unknown.
 function M.findClash(socketLib, decode, ownFile, ports)
   if not ownFile or ownFile == "" then return nil end
   local own = normalise(ownFile)
@@ -36,8 +36,9 @@ function M.findClash(socketLib, decode, ownFile, ports)
           return { port = port, reason = "no-answer" }
         end
         local reply = line and decode(line)
+        -- A copy that is itself read-only can't edit, so it doesn't block this one.
         if type(reply) == "table" and type(reply.gedcomFile) == "string" and reply.gedcomFile ~= ""
-            and normalise(reply.gedcomFile) == own then
+            and normalise(reply.gedcomFile) == own and reply.accessMode ~= "read-only" then
           return { port = port, reason = "same-file" }
         end
       else
@@ -51,8 +52,8 @@ end
 -- The dialog's error line, and the note the Family Historian Bridge passes on to the agent.
 function M.message(clash)
   if clash.reason == "same-file" then
-    return "Read-only: the AI Connector on port " .. clash.port .. " has this file open too.\n" ..
-      "Close that copy to edit here."
+    return "Read-only: the AI Connector on port " .. clash.port .. " is editing this file too.\n" ..
+      "Close that copy, or switch it to Read-only, to edit here."
   end
   return "Read-only: the AI Connector on port " .. clash.port .. " didn't answer, so it may have this file open.\n" ..
     "Stop and Start again once it is idle."

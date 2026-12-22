@@ -152,6 +152,9 @@ export interface BridgeState {
   versionStatus: VersionMismatchSeverity | "unsupported" | "unparseable";
   accessMode: AccessMode | null;
   privacySettings: PrivacySettings | null;
+  // Why the Session is read-only whatever its toggle says (another AI Connector has the
+  // same file open), or null.
+  readOnlyReason: string | null;
 }
 
 // Builds describe_project's bridgeState section from the same VersionCheckOutcome every
@@ -176,6 +179,7 @@ function bridgeStateFor(
         versionStatus: outcome.status,
         accessMode: outcome.accessMode,
         privacySettings: outcome.privacySettings,
+        readOnlyReason: null,
       };
     case "unsupported":
     case "unparseable":
@@ -186,6 +190,7 @@ function bridgeStateFor(
         versionStatus: outcome.status,
         accessMode: null,
         privacySettings: null,
+        readOnlyReason: null,
       };
   }
 }
@@ -266,10 +271,10 @@ export async function checkBridgeVersion(
     };
   }
 
-  const bridgeState = bridgeStateFor(outcome, serverVersion, serverPath);
   const handshake = bridgeSupportsHandshake(raw);
   const port = replyField(raw, "port", (v): v is number => typeof v === "number" && Number.isInteger(v));
   const readOnlyReason = replyField(raw, "readOnlyReason", (v): v is string => typeof v === "string" && v !== "");
+  const bridgeState = { ...bridgeStateFor(outcome, serverVersion, serverPath), readOnlyReason };
 
   let note: string | null;
   switch (outcome.status) {

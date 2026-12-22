@@ -51,6 +51,7 @@ describe("handleDescribeProject", () => {
       versionStatus: "match",
       accessMode: null,
       privacySettings: null,
+      readOnlyReason: null,
       serverPath: SERVER_ROOT,
     });
   });
@@ -325,6 +326,7 @@ describe("handleDescribeProject version check (issue #45)", () => {
       versionStatus: "warn",
       accessMode: null,
       privacySettings: null,
+      readOnlyReason: null,
       serverPath: SERVER_ROOT,
     });
   });
@@ -345,6 +347,7 @@ describe("handleDescribeProject version check (issue #45)", () => {
       versionStatus: "unsupported",
       accessMode: null,
       privacySettings: null,
+      readOnlyReason: null,
       serverPath: SERVER_ROOT,
     });
   });
@@ -637,4 +640,15 @@ it("treats an empty project like no project, and lists the open projects", async
 
   expect(result.isError).toBeFalsy();
   expect(JSON.parse((result.content[0] as { text: string }).text).openProjects).toHaveLength(2);
+});
+
+it("reports why the Session is read-only in bridgeState, when another AI Connector has the same file open", async () => {
+  const reason = "Read-only: the AI Connector on port 8734 has this file open too.\nClose that copy to edit here.";
+  const result = await handleDescribeProject({
+    runLuaOnBridge: async () => "{}",
+    queryBridgeVersion: async () => JSON.stringify({ version: SERVER_VERSION, accessMode: "read-only", readOnlyReason: reason }),
+  });
+
+  const parsed = JSON.parse((result.content[0] as { text: string }).text);
+  expect(parsed.bridgeState.readOnlyReason).toBe(reason);
 });

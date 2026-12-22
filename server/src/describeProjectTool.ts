@@ -97,7 +97,8 @@ Returns JSON shaped as:
     "privacySettings": {
       "private": "<\\"exclude\\" | \\"nameOnly\\" | \\"all\\", the current Privacy level for the Private Record Flag, or null if the Bridge predates this field>",
       "living": "<\\"exclude\\" | \\"nameOnly\\" | \\"all\\", the current Privacy level for the Living Record Flag, or null if the Bridge predates this field>"
-    } | null
+    } | null,
+    "readOnlyReason": "<why this Session is read-only whatever its toggle says: another AI Connector has the same file open. Don't ask the user to switch to Read-write. null otherwise>"
   }
 }
 

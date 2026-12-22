@@ -53,8 +53,14 @@ do
   local lib = fakeSocketLib({ [8736] = peerReply(OWN:upper():gsub('\\', '/')) })
   local clash = peerCheck.findClash(lib, jsonDecode.decode, OWN, ports)
   check(clash and clash.port == 8736 and clash.reason == 'same-file', 'same file, differently spelt: clash on its port')
-  check(t.contains(peerCheck.message(clash), 'port 8736') and t.contains(peerCheck.message(clash), 'Read-only') and t.contains(peerCheck.message(clash), 'open too'),
+  check(t.contains(peerCheck.message(clash), 'port 8736') and t.contains(peerCheck.message(clash), 'Read-only') and t.contains(peerCheck.message(clash), 'editing this file too'),
     'message names the port and says read-only')
+end
+
+do
+  local lib = fakeSocketLib({ [8735] = peerReply(OWN, 'read-only') })
+  check(peerCheck.findClash(lib, jsonDecode.decode, OWN, ports) == nil,
+    'the same file open read-only elsewhere is no clash: that copy cannot edit')
 end
 
 do

@@ -191,3 +191,31 @@ describe("listing two instances with the same project open", () => {
     expect(err.message).toContain(`"Smith Family@${b}" (port ${b}, read-only)`);
   });
 });
+
+describe("review fixes", () => {
+  it("skips a port that resets the connection instead of failing the scan", async () => {
+    const resetter = await new Promise<number>((resolve) => {
+      const server = net.createServer((socket) => socket.resetAndDestroy());
+      open.push(server);
+      server.listen(0, "127.0.0.1", () => resolve((server.address() as net.AddressInfo).port));
+    });
+    const a = await connector("Smith Family");
+
+    const raw = await queryChosenBridgeVersion("2.8.0", undefined, { ports: [resetter, a] });
+
+    expect(JSON.parse(raw)).toMatchObject({ port: a });
+  });
+
+  it("refuses at once when a named project matches two that answered, without waiting on a busy port", async () => {
+    const a = await connector("Smith Family");
+    const b = await connector("Smith Family");
+    const stuck = await busy("Jones Family", null);
+
+    const started = Date.now();
+    const err = await queryChosenBridgeVersion("2.8.0", "Smith Family", { ports: [a, b, stuck], probeTimeoutMs: 100, timeoutMs: 5_000 }).catch((e) => e);
+
+    expect(err).toBeInstanceOf(BridgeSelectionError);
+    expect(err.message).toContain("More than one AI Connector");
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+});

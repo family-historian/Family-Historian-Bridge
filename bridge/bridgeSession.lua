@@ -654,8 +654,8 @@ function timPoll:action_cb()
     end
 
     if request.kind == "version" then
-        lastActivityTime = os.time()
-        lastRequestHandledTime = lastActivityTime
+        -- Not activity: the server sends VERSION to every AI Connector on each call, to find
+        -- the one it wants, so counting it would keep every idle Session from timing out.
         local severity = versionCompare.compare(BRIDGE_VERSION, request.serverVersion)
         -- also reports the Session's real Access mode, so the server's describe_project
         -- bridgeState can surface it without a second connection.

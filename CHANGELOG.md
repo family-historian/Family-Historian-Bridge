@@ -5,7 +5,7 @@
 ### Added
 
 - More than one Family Historian window can run the AI Connector at once: each listens on the first free port of 8734-8743, and the dialog shows which. `run_lua`, `undo_commits`, `describe_project`, `install_fh_plugin`, `install_fh_query` and `install_fh_smart_folder` take an optional `project` (the project's name, or `name@port`) to choose one; with several running and no `project` they refuse and list the open projects, and `describe_project` returns that list as `openProjects`. With one AI Connector nothing changes. (#218)
-- If two Family Historian windows have the same file open, the AI Connector Started second runs read-only and its dialog says why, so the same file can't be edited twice at once; tool results carry the reason. (#218)
+- If two Family Historian windows have the same file open and one is editing it in Read-write, an AI Connector Started in the other runs read-only and its dialog and `describe_project` say why, so the same file can't be edited twice at once; tool results carry the reason. (#218)
 
 ## 2.8.0
 
