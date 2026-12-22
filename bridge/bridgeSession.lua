@@ -481,14 +481,30 @@ local function awaitClientAfterReady(client, request)
     return client:receive(request.byteCount)
 end
 
+-- The status label's second line ("Last request handled at ..."), kept so the label can be
+-- redrawn when only the assistants line changes.
+local statusLine = ""
+
+-- Redraws the status label from statusLine and the Session's current state; sets the title
+-- only when its text changed, so the poll timer can call it every tick without flicker.
+local function refreshStatus()
+    local title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
+        "\n" .. statusLine .. statusNotes()
+    local changesMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
+    if changesMarker then title = title .. "\n" .. changesMarker end
+    if lblStatus.title ~= title then lblStatus.title = title end
+end
+
+local function setStatus(line)
+    statusLine = line
+    refreshStatus()
+end
+
 -- Tells the user (status label, and the debug log when on) that a stale request was skipped.
 local function noteSkippedRequest(kind)
     debugLogSession:logSkipped(kind)
-    lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
-        "\nSkipped a stale " .. (kind == "lua" and "run_lua" or kind:upper()) .. " request at " ..
-        os.date("%H:%M:%S") .. ": its client had already given up." .. statusNotes()
-    local changesMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
-    if changesMarker then lblStatus.title = lblStatus.title .. "\n" .. changesMarker end
+    setStatus("Skipped a stale " .. (kind == "lua" and "run_lua" or kind:upper()) .. " request at " ..
+        os.date("%H:%M:%S") .. ": its client had already given up.")
 end
 
 -- Writes the AI Connector's own entries (toWrite) to the Session note and commits them on
@@ -670,6 +686,8 @@ function timPoll:action_cb()
         local rethrowErr = logReservationEvent(expired)
         if rethrowErr then return endPluginWith(rethrowErr) end
     end
+    -- An ended reservation or an assistant going inactive changes the assistants line.
+    refreshStatus()
 
     local client = server:accept()
     if not client then return end
@@ -743,10 +761,7 @@ function timPoll:action_cb()
         -- function).
         if rethrowErr ~= nil then return endPluginWith(rethrowErr) end
         fhUpdateDisplay()
-        lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
-            "\nLast request handled at " .. os.date("%H:%M:%S") .. statusNotes()
-        local undoMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
-        if undoMarker then lblStatus.title = lblStatus.title .. "\n" .. undoMarker end
+        setStatus("Last request handled at " .. os.date("%H:%M:%S"))
         return
     end
 
@@ -873,10 +888,7 @@ function timPoll:action_cb()
     fhUpdateDisplay()
 
     dlg.bgcolor = statusColorForMode(currentAccessMode())
-    lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
-        "\nLast request handled at " .. os.date("%H:%M:%S") .. statusNotes()
-    local changesMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
-    if changesMarker then lblStatus.title = lblStatus.title .. "\n" .. changesMarker end
+    setStatus("Last request handled at " .. os.date("%H:%M:%S"))
 
     -- Send-then-rethrow: a write-mode runtime error is already reported to the client
     -- above. To give FH's own auto-undo an actual chance to fire, the whole plugin has to
@@ -941,8 +953,7 @@ function btnStart:action()
     txtIdleTimeout.active = "NO"
     updateTimeLeftLabel(currentIdleTimeoutSeconds())
     dlg.bgcolor = statusColorForMode(currentAccessMode())
-    lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
-        "\nWaiting for a connection..." .. statusNotes()
+    setStatus("Waiting for a connection...")
 end
 
 -- Shared by btnStop, Exit and the window's X so the socket/timer teardown can't drift
