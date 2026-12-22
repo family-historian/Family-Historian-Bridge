@@ -322,6 +322,10 @@ do
     'that assistant can still read')
   check(contains(runScript.run("error('no write helper here')", 'read-write', nil, nil, 'Writing is reserved by Codex.'),
     'Writing is reserved by Codex'), 'a runtime error from such a script also gives the reason, since a write helper fails there')
+  local failed = runScript.run("error('bad field')", 'read-write', nil, nil,
+    'Codex is also connected to this project, so writing needs the reservation. Nothing was run. Call write_reservation first.')
+  check(contains(failed, 'bad field') and contains(failed, 'ran Read-only') and contains(failed, 'Call write_reservation')
+    and not contains(failed, 'Nothing was run'), 'but it does not claim the script never ran')
 end
 
 -- Read-write script containing a write-name call with no logActivity mention: rejected

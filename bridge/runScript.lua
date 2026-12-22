@@ -320,7 +320,10 @@ function M.run(scriptText, accessMode, privacySettings, modules, writeBlocked)
     if accessMode == 'read-write' and tracker.wrote then
       return attemptRollback(result)
     end
-    return json.encode({ error = tostring(result) .. (writeBlocked and (' -- ' .. writeBlocked) or '') })
+    -- A write helper fails obscurely under Read-only, so give the reason; the script did run,
+    -- so not the pre-scan refusal's "Nothing was run".
+    local reason = writeBlocked and (' -- the script ran Read-only: ' .. writeBlocked:gsub(' Nothing was run%.', '')) or ''
+    return json.encode({ error = tostring(result) .. reason })
   end
 
   local committed = false
