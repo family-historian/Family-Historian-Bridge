@@ -44,6 +44,13 @@ describe("isNewerVersion", () => {
     expect(isNewerVersion("2.4.0", "2.4.0")).toBe(false);
     expect(isNewerVersion("2.3.9", "2.4.0")).toBe(false);
   });
+  it("treats a pre-release as older than its release, so a beta is told about the final version", () => {
+    expect(isNewerVersion("2.9.0", "2.9.0-beta.1")).toBe(true);
+    expect(isNewerVersion("2.9.1", "2.9.0-beta.1")).toBe(true);
+    expect(isNewerVersion("2.8.0", "2.9.0-beta.1")).toBe(false);
+    expect(isNewerVersion("2.9.0-beta.1", "2.9.0")).toBe(false);
+    expect(isNewerVersion("2.9.0-beta.2", "2.9.0-beta.1")).toBe(false);
+  });
   it("is false when either side is malformed", () => {
     expect(isNewerVersion("2.5", "2.4.0")).toBe(false);
     expect(isNewerVersion("2.5.0", "dev")).toBe(false);

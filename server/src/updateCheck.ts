@@ -70,15 +70,21 @@ export function parseLatestVersion(body: unknown): string | null {
   return typeof version === "string" && VERSION_PATTERN.test(version) ? version : null;
 }
 
-/** True if `a` is a strictly newer x.y.z than `b`; false if either is malformed. */
+const RELEASE_OR_PRE_RELEASE = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
+
+/**
+ * True if `a` is a strictly newer x.y.z than `b`; false if either is malformed. Either may
+ * carry a pre-release suffix ("2.9.0-beta.1"): a release is newer than its own pre-releases,
+ * which aren't ordered among themselves.
+ */
 export function isNewerVersion(a: string, b: string): boolean {
-  if (!VERSION_PATTERN.test(a) || !VERSION_PATTERN.test(b)) return false;
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  for (let i = 0; i < 3; i++) {
-    if (pa[i] !== pb[i]) return pa[i] > pb[i];
+  const ma = RELEASE_OR_PRE_RELEASE.exec(a);
+  const mb = RELEASE_OR_PRE_RELEASE.exec(b);
+  if (!ma || !mb) return false;
+  for (let i = 1; i <= 3; i++) {
+    if (Number(ma[i]) !== Number(mb[i])) return Number(ma[i]) > Number(mb[i]);
   }
-  return false;
+  return ma[4] === undefined && mb[4] !== undefined;
 }
 
 /**

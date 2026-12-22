@@ -31,15 +31,26 @@ local function parseVersion(v)
   return { tonumber(a), tonumber(b), tonumber(c) }
 end
 
--- -1, 0 or 1 as a is older than, equal to or newer than b ("x.y.z" each); nil if either
--- doesn't parse.
+-- "x.y.z" or "x.y.z-pre" (a beta's own version) as { x, y, z, preRelease = true|nil }.
+local function parseOwnVersion(v)
+  local core, pre = tostring(v):match("^(%d+%.%d+%.%d+)(%-?[%w.-]*)$")
+  local parsed = core and (pre == "" or pre:sub(1, 1) == "-") and parseVersion(core)
+  if not parsed then return nil end
+  parsed.preRelease = pre ~= "" or nil
+  return parsed
+end
+
+-- -1, 0 or 1 as a is older than, equal to or newer than b ("x.y.z", either may be a
+-- pre-release "x.y.z-beta.1"); nil if either doesn't parse. A release is newer than its own
+-- pre-releases, which aren't ordered among themselves.
 function M.compareVersions(a, b)
-  local pa, pb = parseVersion(a), parseVersion(b)
+  local pa, pb = parseOwnVersion(a), parseOwnVersion(b)
   if not pa or not pb then return nil end
   for i = 1, 3 do
     if pa[i] ~= pb[i] then return pa[i] < pb[i] and -1 or 1 end
   end
-  return 0
+  if pa.preRelease == pb.preRelease then return 0 end
+  return pa.preRelease and -1 or 1
 end
 
 local function validDownload(d, version)

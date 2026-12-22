@@ -12,6 +12,9 @@ check(cu.compareVersions("2.4.0", "2.4.0") == 0, 'equal versions')
 check(cu.compareVersions("2.10.0", "2.9.9") == 1, 'numeric, not string, comparison')
 check(cu.compareVersions("2.4.0", "2.4.1") == -1, 'patch older')
 check(cu.compareVersions("2.4", "2.4.0") == nil, 'unparseable gives nil')
+check(cu.compareVersions("2.9.0", "2.9.0-beta.1") == 1 and cu.compareVersions("2.9.0-beta.1", "2.9.0") == -1,
+  'a release is newer than its own pre-release, so a beta is offered the final version')
+check(cu.compareVersions("2.8.0", "2.9.0-beta.1") == -1, 'an older release is older than a newer pre-release')
 
 -- parseLatest
 local BRIDGE_BYTES, MCPB_BYTES = "-- new bridge\n", "PK fake mcpb bytes"
