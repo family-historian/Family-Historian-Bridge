@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BridgeConnectionRefusedError } from "./bridgeClient.js";
+import { CLIENT_ID } from "./clientIdentity.js";
 import {
   appendVersionNote,
   bridgeSupportsHandshake,
@@ -507,5 +508,59 @@ describe("READY handshake support (docs/adr/0048)", () => {
     await run('{"version":"0.4.0"}');
 
     expect(calls).toEqual([{ handshake: true }, { assistant: "Codex", handshake: true }, { assistant: "Codex" }, undefined]);
+  });
+});
+
+describe("other assistants and write reservations (#217)", () => {
+  const presenceReply = JSON.stringify({
+    version: "0.4.0",
+    accessMode: "read-write",
+    handshake: true,
+    clients: true,
+    assistants: [
+      { id: CLIENT_ID, name: "Claude", lastSeenSeconds: 0, holdsReservation: false },
+      { id: "other", name: "Codex", lastSeenSeconds: 5, holdsReservation: false },
+    ],
+  });
+
+  it("sends this process's client id and name when the Bridge tracks clients", async () => {
+    const calls: unknown[] = [];
+    await runVersionCheckedScript(
+      {
+        runLuaOnBridge: async (_script, options) => {
+          calls.push(options);
+          return "1";
+        },
+        queryBridgeVersion: async () => presenceReply,
+      },
+      "0.4.0",
+      "return 1",
+      "Claude",
+    );
+    expect(calls).toEqual([{ assistant: "Claude", handshake: true, client: { id: CLIENT_ID, name: "Claude" } }]);
+  });
+
+  it("adds the other-assistants notice to the result and reports them in bridgeState", async () => {
+    const result = await runVersionCheckedScript(
+      { runLuaOnBridge: async () => "1", queryBridgeVersion: async () => presenceReply },
+      "0.4.0",
+      "return 1",
+    );
+    expect((result.content[0] as { text: string }).text).toContain("Codex is also connected to this project");
+
+    const check = await checkBridgeVersion(async () => presenceReply, "0.4.0");
+    expect(check).toMatchObject({
+      block: null,
+      clients: true,
+      bridgeState: {
+        otherAssistants: [{ name: "Codex", lastSeenSeconds: 5, holdsReservation: false, job: null }],
+        writeReservation: null,
+      },
+    });
+  });
+
+  it("reports no other assistants and sends no client for a Bridge that does not track them", async () => {
+    const check = await checkBridgeVersion(async () => '{"version":"0.4.0"}', "0.4.0");
+    expect(check).toMatchObject({ block: null, clients: false, note: null, bridgeState: { otherAssistants: null } });
   });
 });

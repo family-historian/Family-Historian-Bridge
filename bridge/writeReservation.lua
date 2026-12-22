@@ -1,0 +1,275 @@
+-- Write reservations for several assistants on one Session: the clients table, the
+-- reservation and its lease, and the rule deciding whether a client may write. Pure policy,
+-- time passed in, so it is testable outside FH; bridgeSession.lua does the I/O.
+--
+-- A client is one Family Historian Bridge process, identified by the random id it sends
+-- with every request (two Claude Desktop windows both report "Claude").
+--
+-- Successor rule: a restarted assistant comes back with a new id under the same name. For a
+-- client, another client of the same name that has made no request since it first appeared
+-- is taken to be its predecessor and ignored: no automatic hold for it, no refusal because of
+-- it, and its commits don't block undo. Two same-name clients running side by side are
+-- therefore unprotected from each other until the older one's next request.
+
+local M = {}
+
+-- A client counts as active until silent this long.
+M.ACTIVE_SECONDS = 600
+-- A reservation ends once its holder has been silent this long: an explicit reserve, and the
+-- automatic hold given to an assistant already mid-job when another joins.
+M.LEASE_SECONDS = 300
+M.AUTO_HOLD_SECONDS = 120
+
+function M.new()
+  return { clients = {}, order = {} }
+end
+
+local function clock(time)
+  return os.date("%H:%M", time)
+end
+
+local function minutes(seconds)
+  local n = math.max(1, math.ceil(seconds / 60))
+  return n .. (n == 1 and " minute" or " minutes")
+end
+
+-- True when other is asker's predecessor (see the successor rule above).
+local function supersededFor(asker, other)
+  return asker ~= nil and other.baseName == asker.baseName and other.lastSeen < asker.firstSeen
+end
+
+-- Seconds of silence after which the current reservation ends.
+local function leaseOf(holder)
+  return holder.automatic and M.AUTO_HOLD_SECONDS or M.LEASE_SECONDS
+end
+
+-- Seconds until the reservation ends if its holder stays silent from now.
+function M.secondsLeft(r, now)
+  local holder = r.holder
+  if not holder then return nil end
+  return math.max(0, leaseOf(holder) - (now - r.clients[holder.id].lastSeen))
+end
+
+-- "Writing is reserved by Claude for "job" (since 14:02) ..." for anyone but the holder.
+local function heldMessage(r, now)
+  local holder = r.holder
+  local name = r.clients[holder.id].name
+  return "Writing is reserved by " .. name .. " for \"" .. holder.job .. "\" (since " ..
+    clock(holder.startedAt) .. "). You can still read. The reservation ends when " .. name ..
+    " releases it, or after " .. minutes(leaseOf(holder)) .. " without a request from " .. name ..
+    " (at most " .. minutes(M.secondsLeft(r, now)) .. " from now)."
+end
+
+local function event(r, kind, extra)
+  local holder = r.holder
+  local result = { kind = kind, id = holder.id, name = r.clients[holder.id].name, job = holder.job,
+    startedAt = holder.startedAt, automatic = holder.automatic }
+  for key, value in pairs(extra or {}) do result[key] = value end
+  return result
+end
+
+-- writeReservation.touch(r, id, name, now)
+-- Records a request from client id. A client seen for the first time while another active
+-- client committed within AUTO_HOLD_SECONDS, and nobody holds the reservation, gives the most
+-- recent committer an automatic hold so its job isn't interrupted: returns that "reserved"
+-- event (joinedName = the newcomer), else nil.
+function M.touch(r, id, name, now)
+  local client = r.clients[id]
+  local isNew = client == nil
+  if not client then
+    client = { id = id, firstSeen = now }
+    r.clients[id] = client
+    r.order[#r.order + 1] = id
+  end
+  if isNew or (name and name ~= client.baseName) then
+    client.baseName = name or "An assistant"
+    local same = 0
+    for _, otherId in ipairs(r.order) do
+      if otherId ~= id and r.clients[otherId].baseName == client.baseName then same = same + 1 end
+    end
+    client.name = same == 0 and client.baseName or (client.baseName .. " (" .. (same + 1) .. ")")
+  end
+  client.lastSeen = now
+  if not isNew or r.holder then return nil end
+  local mid
+  for _, other in ipairs(M.others(r, id, now)) do
+    if other.lastCommitAt and now - other.lastCommitAt <= M.AUTO_HOLD_SECONDS
+      and (not mid or other.lastCommitAt > mid.lastCommitAt) then
+      mid = other
+    end
+  end
+  if not mid then return nil end
+  r.holder = { id = mid.id, job = "work in progress", startedAt = now, automatic = true }
+  return event(r, "reserved", { joinedName = client.name })
+end
+
+-- writeReservation.reserve(r, id, job, now)
+-- Gives client id (already touched) the reservation. Returns the "reserved" event, or nil and the refusal when
+-- another client holds it. The holder reserving again replaces the job and its lease becomes
+-- an explicit reserve's.
+function M.reserve(r, id, job, now)
+  if r.holder and r.holder.id ~= id then
+    return nil, heldMessage(r, now)
+  end
+  r.clients[id].lastSeen = now
+  if r.holder then
+    r.holder.job = job
+    r.holder.automatic = false
+  else
+    r.holder = { id = id, job = job, startedAt = now, automatic = false }
+  end
+  return event(r, "reserved")
+end
+
+-- writeReservation.release(r, id, now)
+-- Ends client id's reservation. Returns the "released" event, or nil and why not.
+function M.release(r, id, now)
+  if not r.holder or r.holder.id ~= id then
+    return nil, "you do not hold the write reservation, so there is nothing to release"
+  end
+  local released = event(r, "released", { endedAt = now })
+  r.holder = nil
+  return released
+end
+
+-- writeReservation.noteCommit(r, id, now)
+-- Records that client id's request just made a Commit.
+function M.noteCommit(r, id, now)
+  local client = r.clients[id]
+  if not client then return end
+  client.lastSeen = now
+  client.lastCommitAt = now
+  if r.holder and r.holder.id == id then r.holder.wrote = true end
+end
+
+-- writeReservation.expire(r, now)
+-- Ends the reservation once its holder has been silent past its lease. Returns the event to
+-- log ("interrupted", or "ended" for an automatic hold with no write during it), or nil.
+function M.expire(r, now)
+  local holder = r.holder
+  if not holder or now - r.clients[holder.id].lastSeen <= leaseOf(holder) then
+    return nil
+  end
+  local kind = (holder.automatic and not holder.wrote) and "ended" or "interrupted"
+  local expired = event(r, kind, { endedAt = now,
+    reason = "no request from " .. r.clients[holder.id].name .. " for " .. minutes(leaseOf(holder)) })
+  r.holder = nil
+  return expired
+end
+
+-- writeReservation.endSession(r, reason)
+-- The Session is ending: returns the "interrupted" event for a reservation still held, or nil.
+function M.endSession(r, reason)
+  if not r.holder then return nil end
+  local ended = event(r, "interrupted", { reason = reason })
+  r.holder = nil
+  return ended
+end
+
+-- Active clients, in the order they first appeared.
+function M.active(r, now)
+  local list = {}
+  for _, id in ipairs(r.order) do
+    local client = r.clients[id]
+    if now - client.lastSeen <= M.ACTIVE_SECONDS then list[#list + 1] = client end
+  end
+  return list
+end
+
+-- writeReservation.writeRefusal(r, id, now)
+-- nil when client id may write now, else the refusal message.
+function M.writeRefusal(r, id, now)
+  if r.holder and r.holder.id ~= id and not supersededFor(r.clients[id], r.clients[r.holder.id]) then
+    return heldMessage(r, now)
+  end
+  if r.holder and r.holder.id == id then return nil end
+  local others = M.others(r, id, now)
+  if #others == 0 then return nil end
+  return M.joinNames(others) .. (#others == 1 and " is" or " are") .. " also connected to this project, so " ..
+    "writing needs the reservation. Nothing was run. Call write_reservation with action \"reserve\" " ..
+    "and a short description of the job first."
+end
+
+-- Display name of client id while it is active (and, given askerId, not that client's
+-- predecessor), else nil.
+function M.activeName(r, id, now, askerId)
+  local client = r.clients[id]
+  if client and now - client.lastSeen <= M.ACTIVE_SECONDS
+    and not supersededFor(askerId and r.clients[askerId], client) then
+    return client.name
+  end
+  return nil
+end
+
+-- Active clients other than id, leaving out id's predecessors.
+function M.others(r, id, now)
+  local asker = r.clients[id]
+  local list = {}
+  for _, client in ipairs(M.active(r, now)) do
+    if client.id ~= id and not supersededFor(asker, client) then list[#list + 1] = client end
+  end
+  return list
+end
+
+-- "Claude", "Claude and Codex", "Claude, Codex and Gemini".
+function M.joinNames(clients)
+  local names = {}
+  for i, client in ipairs(clients) do names[i] = client.name end
+  if #names <= 1 then return names[1] or "" end
+  return table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names]
+end
+
+-- writeReservation.status(r, now)
+-- For the VERSION reply: { assistants = {{id, name, baseName, lastSeenSeconds, firstSeenSeconds,
+-- holdsReservation}...},
+-- reservation = {id, name, job, startedAt (HH:MM), automatic, secondsLeft} or nil }.
+function M.status(r, now)
+  local result = { assistants = {} }
+  for i, client in ipairs(M.active(r, now)) do
+    result.assistants[i] = { id = client.id, name = client.name, baseName = client.baseName,
+      lastSeenSeconds = now - client.lastSeen, firstSeenSeconds = now - client.firstSeen,
+      holdsReservation = r.holder ~= nil and r.holder.id == client.id }
+  end
+  if r.holder then
+    result.reservation = { id = r.holder.id, name = r.clients[r.holder.id].name, job = r.holder.job,
+      startedAt = clock(r.holder.startedAt), automatic = r.holder.automatic, secondsLeft = M.secondsLeft(r, now) }
+  end
+  return result
+end
+
+-- Status-label line naming the connected assistants and the holder; nil with one assistant
+-- and no reservation, so the dialog looks as before.
+function M.dialogLine(r, now)
+  local active = {}
+  for _, client in ipairs(M.active(r, now)) do
+    local superseded = false
+    for _, other in ipairs(M.active(r, now)) do
+      if other ~= client and supersededFor(other, client) then superseded = true end
+    end
+    if not superseded then active[#active + 1] = client end
+  end
+  if #active < 2 and not r.holder then return nil end
+  local line = "Assistants: " .. M.joinNames(active)
+  if r.holder then
+    line = line .. ". " .. r.clients[r.holder.id].name .. " holds writing: " .. r.holder.job
+  end
+  return line
+end
+
+-- The Session log entry for a reservation event.
+function M.logText(e)
+  local span = " (" .. (e.job or "") .. ", from " .. clock(e.startedAt) .. ")"
+  if e.kind == "reserved" then
+    if e.automatic then
+      return "writing held for " .. e.name .. " to finish its work in progress (" .. e.joinedName .. " joined)"
+    end
+    return e.name .. " reserved writing: " .. e.job
+  elseif e.kind == "released" then
+    return e.name .. " released writing" .. span
+  elseif e.kind == "ended" then
+    return "automatic hold for " .. e.name .. " ended" .. span .. ": " .. e.reason
+  end
+  return e.name .. "'s write reservation was interrupted" .. span .. ": " .. e.reason
+end
+
+return M

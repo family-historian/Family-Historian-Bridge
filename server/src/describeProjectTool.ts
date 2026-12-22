@@ -10,6 +10,7 @@ import {
 } from "./bridgeDiscovery.js";
 import { interpretBridgeResponse, textResult } from "./bridgeResponse.js";
 import { SERVER_VERSION } from "./serverVersion.js";
+import { clientIdentity } from "./clientIdentity.js";
 import { appendVersionNote, checkVersionThenRunScript, outdatedPluginMessage, type BridgeScriptDeps } from "./versionCheck.js";
 import { getLatestVersion, updateAvailableNote, type UpdateCheckDeps } from "./updateCheck.js";
 
@@ -98,7 +99,9 @@ Returns JSON shaped as:
       "private": "<\\"exclude\\" | \\"nameOnly\\" | \\"all\\", the current Privacy level for the Private Record Flag, or null if the Bridge predates this field>",
       "living": "<\\"exclude\\" | \\"nameOnly\\" | \\"all\\", the current Privacy level for the Living Record Flag, or null if the Bridge predates this field>"
     } | null,
-    "readOnlyReason": "<why this Session is read-only whatever its toggle says: another AI Connector has the same file open. Don't ask the user to switch to Read-write. null otherwise>"
+    "readOnlyReason": "<why this Session is read-only whatever its toggle says: another AI Connector has the same file open. Don't ask the user to switch to Read-write. null otherwise>",
+    "otherAssistants": [ { "name": "<another AI assistant using this AI Connector now>", "lastSeenSeconds": <seconds since its last request>, "holdsReservation": <true if it holds writing>, "job": "<its job while it holds writing, else null>" } ] | null,
+    "writeReservation": { "holder": "<who holds writing>", "youHold": <true if you do>, "job": "<the job>", "startedAt": "<HH:MM>", "automatic": <true for the hold given to the assistant already working when another joined>, "secondsLeft": <seconds until it ends if the holder goes quiet> } | null
   }
 }
 
@@ -125,7 +128,8 @@ the Session's real read-only/read-write toggle, distinct from the Read-only sand
 tool's own fixed script always executes under regardless of that toggle. privacySettings
 reports the Session's current Privacy levels for the Private/Living Record Flags — a level other than "all" means fhBridge.* helpers filter or redact matching
 Individuals. The values map to the Settings dialog's wording: "all" = Full access,
-"nameOnly" = Name and sex only, "exclude" = Hidden completely; this section's own flagCensus/dataQuality counts above are never filtered.`;
+"nameOnly" = Name and sex only, "exclude" = Hidden completely; this section's own flagCensus/dataQuality counts above are never filtered.
+otherAssistants lists the other AI assistants using this AI Connector (empty with just you; null when the AI Connector predates this). While any are listed, writing needs the write reservation: use write_reservation before a change and release it when done.`;
 
 // Fixed, built-in script (not Claude-authored — see CONTEXT.md "describe_project"). Runs
 // through the same sandbox/transport as run_lua, so it's limited to the same read-only
@@ -384,6 +388,7 @@ export async function handleDescribeProject(
   deps: DescribeProjectDeps = defaultDeps,
   updateCheck: UpdateCheckDeps | null = null,
   input: { project?: string } = {},
+  clientName?: string | null,
 ): Promise<CallToolResult> {
   // Started before the Bridge call so the fetch overlaps it; never rejects.
   const latest = updateCheck ? getLatestVersion(updateCheck) : Promise.resolve(null);
@@ -407,7 +412,7 @@ export async function handleDescribeProject(
     },
     SERVER_VERSION,
     DESCRIBE_PROJECT_SCRIPT,
-    undefined,
+    clientIdentity.forTool(clientName).name,
     { runDespiteOutdated: true },
   );
   // TS narrows ambiguousChoice to null here: it can't see the assignment inside the catch.
@@ -436,7 +441,7 @@ export async function handleDescribeProject(
       ? `WARNING: ${outdatedPluginMessage(state.bridgeVersion, SERVER_VERSION, state.serverPath)} Other tools are refused until this is fixed.`
       : null;
   return appendVersionNote(
-    appendVersionNote(result, outdatedNote),
+    appendVersionNote(appendVersionNote(result, outdatedNote), run.versionCheck.presenceNote),
     updateAvailableNote(await latest, SERVER_VERSION, state.bridgeVersion),
   );
 }
@@ -491,6 +496,6 @@ export function registerDescribeProjectTool(
         project: z.string().optional().describe(PROJECT_PARAM_DESCRIPTION),
       },
     },
-    (input) => handleDescribeProject(deps, updateCheck, input),
+    (input) => handleDescribeProject(deps, updateCheck, input, server.server.getClientVersion()?.name),
   );
 }

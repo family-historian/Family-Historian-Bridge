@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   BridgeConnectionRefusedError,
   queryBridgeVersion,
+  releaseOnBridge,
+  reserveOnBridge,
   runLuaOnBridge,
   undoOnBridge,
 } from "./bridgeClient.js";
@@ -361,6 +363,42 @@ describe("READY handshake", () => {
     expect(bridge.seen.firstBytes).toBe("UNDO 2 ready=1\n");
     expect(bridge.seen.afterReady).toBe("GO\n");
     expect(result).toBe('{"remainingCount":0}');
+  });
+
+  // Write reservations: each request says which Family Historian Bridge (client) sent it.
+  const client = { id: "c0ffee-1", name: "Claude Code" };
+
+  it("adds client= and assistant= to LUA, LUA_RO and UNDO when a client is given", async () => {
+    const lua = await startHandshakeBridge(() => "{}");
+    await runLuaOnBridge("return 1", { port: lua.port, handshake: true, client });
+    await lua.close();
+    expect(lua.seen.firstBytes).toBe("LUA 8 ready=1 client=c0ffee-1 assistant=Claude%20Code\n");
+
+    const ro = await startHandshakeBridge(() => "{}");
+    await runLuaOnBridge("return 1", { port: ro.port, handshake: true, forceReadOnly: true, client });
+    await ro.close();
+    expect(ro.seen.firstBytes).toBe("LUA_RO 8 ready=1 client=c0ffee-1 assistant=Claude%20Code\n");
+
+    const undo = await startHandshakeBridge(() => "{}");
+    await undoOnBridge(1, { port: undo.port, handshake: true, client: { id: "c0ffee-1", name: null } });
+    await undo.close();
+    expect(undo.seen.firstBytes).toBe("UNDO 1 ready=1 client=c0ffee-1\n");
+  });
+
+  it("sends RESERVE with the job, and RELEASE, each going ahead after READY", async () => {
+    const reserve = await startHandshakeBridge(() => '{"reserved":true}');
+    const result = await reserveOnBridge("merge the Smiths", { port: reserve.port, handshake: true, client });
+    await reserve.close();
+    expect(reserve.seen.firstBytes).toBe(
+      "RESERVE ready=1 client=c0ffee-1 assistant=Claude%20Code job=merge%20the%20Smiths\n",
+    );
+    expect(reserve.seen.afterReady).toBe("GO\n");
+    expect(result).toBe('{"reserved":true}');
+
+    const release = await startHandshakeBridge(() => '{"released":true}');
+    await releaseOnBridge({ port: release.port, handshake: true, client });
+    await release.close();
+    expect(release.seen.firstBytes).toBe("RELEASE ready=1 client=c0ffee-1 assistant=Claude%20Code\n");
   });
 
   it("does not send the body when the Bridge answers with something other than READY", async () => {

@@ -13,7 +13,7 @@ Decisions:
    over-rollback.
 3. **Serials are monotonic, the live count drops.** The log note's "(commit N)" never
    reuses an undone number.
-4. **The "undone commit N" note entry is its own commit** (kind `undoNote`). It sits in
+4. **The "undone commit N" note entry is its own commit** (kind `undoNote`, generalised to `connectorNote` by ADR 0055). It sits in
    FH's stack, so it is popped by a later undo but never counted or numbered.
 5. **FH's remaining-commit return is checked after every rollback step.** A rollback
    cannot be taken back, so a mismatch halts and reports the partial result

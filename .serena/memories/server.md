@@ -20,7 +20,7 @@ Source layout (`server/src/`, one concern per file, `*.test.ts` siblings):
   0013).
 - `index.ts` — entry point, registers tools/resources, connects over stdio. Can't be
   imported by tests: it registers and connects a stdio transport at module scope.
-- `toolNames.json` / `toolNames.ts` — single source of truth for the 8 MCP tool names
+- `toolNames.json` / `toolNames.ts` — single source of truth for the MCP tool names
   (issue #85), read by `installer/dxt/manifest.mjs` and `installer/verify-dxt.mjs` as well.
   JSON so plain-Node installer scripts read it without a build or the gitignored `dist/`.
   `toolNames.test.ts` stands up a real `McpServer`, registers everything the way `index.ts`

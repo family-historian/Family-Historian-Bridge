@@ -41,8 +41,8 @@ check(commitStack.nextSerial(s) == 1, 'the first pending commit is labelled 1')
 local serial = commitStack.push(s, 'run', { actions = { 'a' } })
 check(serial == 1 and commitStack.userCount(s) == 1 and commitStack.nextSerial(s) == 2,
   'a pushed run commit takes the next serial and counts as one user commit')
-check(commitStack.push(s, 'undoNote', {}) == nil, 'an undoNote entry takes no serial')
-check(commitStack.userCount(s) == 1, 'an undoNote entry does not count as a user commit')
+check(commitStack.push(s, 'connectorNote', {}) == nil, 'an connectorNote entry takes no serial')
+check(commitStack.userCount(s) == 1, 'an connectorNote entry does not count as a user commit')
 
 -- undo 1 of 3
 s = stackOfRuns(3)
@@ -100,14 +100,14 @@ s = stackOfRuns(2)
 r = commitStack.undo(s, 1, function() end)
 check(r.error == nil, 'a rollback that returns nothing is not treated as a mismatch')
 
--- undoNote entries are popped alongside, not counted
+-- connectorNote entries are popped alongside, not counted
 s = stackOfRuns(3)
-commitStack.push(s, 'undoNote', {})
+commitStack.push(s, 'connectorNote', {})
 fh = fakeFh(4)
 r = commitStack.undo(s, 1, fh.rollback)
 check(fh.calls == 2, 'undo 1 also rolls back the undo-note commit sitting above the newest run commit')
 check(#r.undone == 1 and r.undone[1].commit == 3, 'only the run commit is reported as undone')
-check(r.undoNotesPopped == 1, 'the popped undo-note commit is counted separately')
+check(r.connectorNotesPopped == 1, 'the popped undo-note commit is counted separately')
 check(r.remainingCount == 2, 'two user commits remain')
 
 -- a run commit that created the note
@@ -123,25 +123,25 @@ check(r.noteCreationUndone == true, 'undoing the commit that created the note re
 local function line(n) return { commit = n, actions = { 'a' .. n }, time = '10:0' .. n } end
 s = stackOfRuns(5)
 local first = commitStack.undo(s, 1, fakeFh(5).rollback)
-commitStack.push(s, 'undoNote', { lines = { line(5) } })
+commitStack.push(s, 'connectorNote', { lines = { line(5) } })
 check(first.lostLines ~= nil and #first.lostLines == 0 and #first.keptLines == 0,
   'an undo with no undo-note commit above it has nothing to re-write and nothing kept')
 r = commitStack.undo(s, 2, fakeFh(5).rollback)
-check(r.undoNotesPopped == 1 and #r.lostLines == 1 and r.lostLines[1].commit == 5,
+check(r.connectorNotesPopped == 1 and #r.lostLines == 1 and r.lostLines[1].commit == 5,
   'the undo lines rolled back with a popped undo-note commit are reported for re-writing')
 check(#r.keptLines == 0, 'with no undo-note commit left on the stack, none are kept')
-commitStack.push(s, 'undoNote', { lines = { line(5), line(4), line(3) } })
+commitStack.push(s, 'connectorNote', { lines = { line(5), line(4), line(3) } })
 
 -- a surviving undo-note commit below keeps its lines; only the newer ones are lost
 s = stackOfRuns(2)
 commitStack.undo(s, 1, fakeFh(2).rollback)
-commitStack.push(s, 'undoNote', { lines = { line(2) } })
+commitStack.push(s, 'connectorNote', { lines = { line(2) } })
 commitStack.push(s, 'run', { actions = { 'three' } })
 commitStack.push(s, 'run', { actions = { 'four' } })
 commitStack.undo(s, 1, fakeFh(4).rollback)
-commitStack.push(s, 'undoNote', { lines = { line(2), line(4) } })
+commitStack.push(s, 'connectorNote', { lines = { line(2), line(4) } })
 r = commitStack.undo(s, 1, fakeFh(4).rollback)
-check(r.undoNotesPopped == 1 and #r.lostLines == 1 and r.lostLines[1].commit == 4 and #r.keptLines == 1 and r.keptLines[1].commit == 2,
+check(r.connectorNotesPopped == 1 and #r.lostLines == 1 and r.lostLines[1].commit == 4 and #r.keptLines == 1 and r.keptLines[1].commit == 2,
   'with an older undo-note commit surviving, only the lines newer than it are re-written')
 
 -- the whole undo -> undo -> commit -> undo sequence keeps every "undone" line (issue #189)
@@ -155,12 +155,12 @@ do
   local note = {}  -- "undone" lines in the Session note, as the note itself would hold them
   local function undoAndLog(n)
     local res = commitStack.undo(st, n, fakeFh(#st.entries).rollback)
-    local toWrite, noteLines = commitStack.undoNoteLines(res)
+    local toWrite, noteLines = commitStack.connectorNoteLines(res)
     -- FH's rollback removed the lines the popped undo-note commits had written
     note = {}
     for _, entry in ipairs(res.keptLines) do note[#note + 1] = entry end
     for _, entry in ipairs(toWrite) do note[#note + 1] = entry end
-    commitStack.push(st, 'undoNote', { lines = noteLines })
+    commitStack.push(st, 'connectorNote', { lines = noteLines })
     return res
   end
   undoAndLog(1)
@@ -172,6 +172,47 @@ do
   check(lineNumbers(note) == '5,4,3,6,2,1', 'undoing every commit still leaves all the undone lines')
   check(commitStack.nextSerial(st) == 7, 'commit numbers are not reused')
 end
+
+-- undo steps back only the asker's own commits while another assistant's are in the way
+local function ownedStack(owners)
+  local st = commitStack.new()
+  for i, owner in ipairs(owners) do
+    commitStack.push(st, 'run', { actions = { 'action ' .. i }, client = owner })
+  end
+  return st
+end
+local function activeOthers(names)
+  return function(id) return names[id] end
+end
+
+s = ownedStack({ 'a', 'b', 'a', 'a' })
+fh = fakeFh(4)
+r = commitStack.undo(s, 3, fh.rollback, { client = 'a', otherName = activeOthers({ b = 'Codex' }) })
+check(r.error ~= nil and r.error:find('Codex', 1, true) and r.error:find('2', 1, true) and fh.calls == 0,
+  'undo reaching another active assistant\'s commit is refused before any rollback, naming it and the asker\'s own count')
+check(r.ownUndoable == 2 and commitStack.userCount(s) == 4, 'the refusal reports how many newest commits are the asker\'s and changes nothing')
+r = commitStack.undo(s, 2, fh.rollback, { client = 'a', otherName = activeOthers({ b = 'Codex' }) })
+check(r.error == nil and #r.undone == 2 and fh.calls == 2, 'undoing only the asker\'s own newest commits goes ahead')
+
+s = ownedStack({ 'old', 'a' })
+r = commitStack.undo(s, 2, fakeFh(2).rollback, { client = 'a', otherName = activeOthers({}) })
+check(r.error == nil and #r.undone == 2, 'a commit by an assistant no longer active does not block undo')
+
+s = ownedStack({ 'b', 'a' })
+r = commitStack.undo(s, 2, fakeFh(2).rollback)
+check(r.error == nil and #r.undone == 2, 'without ownership options undo behaves as before')
+
+-- connector note entries: the lines the note holds now, for a reservation entry with no undo
+s = commitStack.new()
+check(#commitStack.connectorLines(s) == 0, 'a stack with no connector note has no connector lines')
+commitStack.push(s, 'run', {})
+commitStack.push(s, 'connectorNote', { lines = { { text = 'Codex reserved writing: x' } } })
+commitStack.push(s, 'run', {})
+check(#commitStack.connectorLines(s) == 1 and commitStack.connectorLines(s)[1].text == 'Codex reserved writing: x',
+  'connectorLines returns the newest connector note\'s lines')
+r = commitStack.undo(s, 2, fakeFh(3).rollback)
+check(#r.lostLines == 1 and r.lostLines[1].text == 'Codex reserved writing: x',
+  'a reservation entry popped by an undo is returned to be written again')
 
 -- serials stay monotonic after an undo
 s = stackOfRuns(2)

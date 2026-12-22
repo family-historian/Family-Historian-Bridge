@@ -5,11 +5,15 @@ import { undoOnBridge as defaultUndoOnBridge } from "./bridgeClient.js";
 import { PROJECT_PARAM_DESCRIPTION, PROJECT_PARAM_SENTENCE, queryChosenBridgeVersion } from "./bridgeDiscovery.js";
 import { describeBridgeConnectionError, textResult } from "./bridgeResponse.js";
 import { SERVER_VERSION } from "./serverVersion.js";
+import { clientIdentity } from "./clientIdentity.js";
 import { appendVersionNote, checkBridgeVersion, queryForProject } from "./versionCheck.js";
 import { UPDATE_BUTTON_STEPS } from "./updateCheck.js";
 
 export interface UndoCommitsDeps {
-  undoOnBridge: (count: number, options?: { handshake?: boolean; port?: number }) => Promise<string>;
+  undoOnBridge: (
+    count: number,
+    options?: { handshake?: boolean; port?: number; client?: { id: string; name: string | null } },
+  ) => Promise<string>;
   queryBridgeVersion: (project?: string) => Promise<string>;
 }
 
@@ -22,7 +26,7 @@ export const UNDO_COMMITS_DESCRIPTION = `Undo the most recent committed changes 
 
 Before ANY write, describe to the user what you intend to change and wait for their confirmation — there is no dry run. Confirm with the user before undoing more than one commit.
 
-Only commits made in this Session can be undone; asking for more than exist is refused and nothing changes. The Session's log note gets an "undone commit N" entry; history is not deleted and commit numbers are never reused. The result lists each commit undone (with the actions it logged) and which commits remain. If "incomplete" is true the undo stopped part-way: report exactly what the result says and let the user decide — don't retry.
+Only commits made in this Session can be undone; asking for more than exist is refused and nothing changes. With another AI assistant connected, only your own commits can be undone, and only while you hold the write reservation (write_reservation). The Session's log note gets an "undone commit N" entry; history is not deleted and commit numbers are never reused. The result lists each commit undone (with the actions it logged) and which commits remain. If "incomplete" is true the undo stopped part-way: report exactly what the result says and let the user decide — don't retry.
 
 Requires an active read-write Bridge Session. ${PROJECT_PARAM_SENTENCE}`;
 
@@ -48,6 +52,7 @@ const OLD_BRIDGE_REJECTION_MESSAGE = "expected STOP or LUA <n>";
 export async function handleUndoCommits(
   input: { count?: number; project?: string },
   deps: UndoCommitsDeps = defaultDeps,
+  clientName?: string | null,
 ): Promise<CallToolResult> {
   const count = input.count ?? 1;
   const versionCheck = await checkBridgeVersion(
@@ -60,9 +65,10 @@ export async function handleUndoCommits(
 
   let raw: string;
   try {
-    const options: { handshake?: boolean; port?: number } = {};
+    const options: { handshake?: boolean; port?: number; client?: { id: string; name: string | null } } = {};
     if (versionCheck.handshake) options.handshake = true;
     if (versionCheck.port !== null) options.port = versionCheck.port;
+    if (versionCheck.clients) options.client = clientIdentity.forTool(clientName);
     raw = await (Object.keys(options).length > 0 ? deps.undoOnBridge(count, options) : deps.undoOnBridge(count));
   } catch (err) {
     return describeBridgeConnectionError(err, "undo_commits");
@@ -112,6 +118,6 @@ export function registerUndoCommitsTool(
         project: z.string().optional().describe(PROJECT_PARAM_DESCRIPTION),
       },
     },
-    (input) => handleUndoCommits(input, deps),
+    (input) => handleUndoCommits(input, deps, server.server.getClientVersion()?.name),
   );
 }

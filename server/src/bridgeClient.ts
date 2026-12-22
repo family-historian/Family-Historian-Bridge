@@ -51,6 +51,29 @@ export interface RunLuaOnBridgeOptions {
    * Bridge's VERSION reply says it supports it; an older Bridge would reject the header token.
    */
   handshake?: boolean;
+  /**
+   * Which Family Historian Bridge sent this request (clientIdentity.ts), for the AI
+   * Connector's write reservations: `client=<id>` and, when known, `assistant=<name>` on every
+   * verb. Set only when the Bridge's VERSION reply says `clients: true`; an older Bridge would
+   * reject the tokens. Replaces `assistant` when given.
+   */
+  client?: { id: string; name: string | null };
+}
+
+/** The ` client=… assistant=…` header tokens for options.client, or "". */
+function clientTokens(options: RunLuaOnBridgeOptions): string {
+  if (!options.client) return "";
+  const name = options.client.name ? ` assistant=${encodeURIComponent(options.client.name)}` : "";
+  return ` client=${options.client.id}${name}`;
+}
+
+/** Sends a bodyless header that, with the handshake, waits for READY and then says GO. */
+function sendGoRequest(header: string, options: RunLuaOnBridgeOptions): Promise<string> {
+  if (options.handshake) {
+    return sendRawToBridge(Buffer.from(header.replace(/^(\S+( \d+)?)/, "$1 ready=1") + "\n", "utf8"), options,
+      Buffer.from("GO\n", "utf8"));
+  }
+  return sendRawToBridge(Buffer.from(`${header}\n`, "utf8"), options);
 }
 
 /**
@@ -158,8 +181,9 @@ export function runLuaOnBridge(
 ): Promise<string> {
   const scriptBytes = Buffer.from(script, "utf8");
   const verb = options.forceReadOnly ? "LUA_RO" : "LUA";
-  const assistantSuffix =
-    !options.forceReadOnly && options.assistant
+  const assistantSuffix = options.client
+    ? clientTokens(options)
+    : !options.forceReadOnly && options.assistant
       ? ` assistant=${encodeURIComponent(options.assistant)}`
       : "";
   const readyToken = options.handshake ? " ready=1" : "";
@@ -193,8 +217,18 @@ export function queryBridgeVersion(
  * Bridge's raw JSON response.
  */
 export function undoOnBridge(count: number, options: RunLuaOnBridgeOptions = {}): Promise<string> {
-  if (options.handshake) {
-    return sendRawToBridge(Buffer.from(`UNDO ${count} ready=1\n`, "utf8"), options, Buffer.from("GO\n", "utf8"));
-  }
-  return sendRawToBridge(Buffer.from(`UNDO ${count}\n`, "utf8"), options);
+  return sendGoRequest(`UNDO ${count}${clientTokens(options)}`, options);
+}
+
+/**
+ * Asks the Bridge to give this client the Session's write reservation for `job`, under the
+ * bodyless `RESERVE client=<id> job=<text>` framing. Needs options.client.
+ */
+export function reserveOnBridge(job: string, options: RunLuaOnBridgeOptions): Promise<string> {
+  return sendGoRequest(`RESERVE${clientTokens(options)} job=${encodeURIComponent(job)}`, options);
+}
+
+/** Asks the Bridge to end this client's write reservation (`RELEASE client=<id>`). */
+export function releaseOnBridge(options: RunLuaOnBridgeOptions): Promise<string> {
+  return sendGoRequest(`RELEASE${clientTokens(options)}`, options);
 }

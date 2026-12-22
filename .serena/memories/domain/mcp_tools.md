@@ -31,3 +31,7 @@
   the folder via a live Session's `CI_APP_DATA_FOLDER` (falls back to confirmed `path`).
   Never overwrites — next unused `V<N>` suffix on filename and `@Title`. Writes via the MCP
   server's own filesystem access (not through the Bridge/sandbox), UTF-8 with leading BOM.
+- **write_reservation** (#217): `action` reserve (needs `job`) / release / status. status reads
+  the VERSION reply only (no request). Only matters when describe_project's
+  `bridgeState.otherAssistants` or a tool note names another assistant; refused when the AI
+  Connector's VERSION reply lacks `clients: true`.

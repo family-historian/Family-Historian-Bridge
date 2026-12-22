@@ -9,6 +9,8 @@ import { BridgeSelectionError } from "./bridgeDiscovery.js";
 import { BridgeConnectionRefusedError } from "./bridgeClient.js";
 import { UPDATE_BUTTON_STEPS } from "./updateCheck.js";
 import { SERVER_ROOT } from "./serverVersion.js";
+import { otherAssistants, parsePresence, presenceFor, presenceNote, type OtherAssistant } from "./assistantPresence.js";
+import { CLIENT_ID } from "./clientIdentity.js";
 
 // Bridge/server version-mismatch detection: resolved design at
 // https://forgejo-direct.taubman.uk/jane/fh-mcp-bridge/issues/45#issuecomment-354.
@@ -155,6 +157,19 @@ export interface BridgeState {
   // Why the Session is read-only whatever its toggle says (another AI Connector has the
   // same file open), or null.
   readOnlyReason: string | null;
+  // The other assistants active on this Session, or null when the Bridge doesn't track them.
+  otherAssistants: OtherAssistant[] | null;
+  // Who holds writing, or null when nobody does (or the Bridge doesn't track it).
+  writeReservation: WriteReservationState | null;
+}
+
+export interface WriteReservationState {
+  holder: string;
+  youHold: boolean;
+  job: string;
+  startedAt: string;
+  automatic: boolean;
+  secondsLeft: number;
 }
 
 // Builds describe_project's bridgeState section from the same VersionCheckOutcome every
@@ -180,6 +195,8 @@ function bridgeStateFor(
         accessMode: outcome.accessMode,
         privacySettings: outcome.privacySettings,
         readOnlyReason: null,
+        otherAssistants: null,
+        writeReservation: null,
       };
     case "unsupported":
     case "unparseable":
@@ -191,6 +208,8 @@ function bridgeStateFor(
         accessMode: null,
         privacySettings: null,
         readOnlyReason: null,
+        otherAssistants: null,
+        writeReservation: null,
       };
   }
 }
@@ -213,7 +232,17 @@ export type CheckBridgeVersionResult =
   // request it sends next (bridgeClient.ts).
   // port: the port the chosen AI Connector answered on (bridgeDiscovery.ts), for the request
   // that follows; null when the reply doesn't say, and the client's default port is used.
-  | { block: null; note: string | null; bridgeState: BridgeState; handshake: boolean; port: number | null };
+  // clients: the Bridge tracks clients, so requests carry client=/assistant= (bridgeClient.ts).
+  // presenceNote: the other-assistants notice alone (also in note), for describe_project.
+  | {
+      block: null;
+      note: string | null;
+      bridgeState: BridgeState;
+      handshake: boolean;
+      port: number | null;
+      clients: boolean;
+      presenceNote: string | null;
+    };
 
 /**
  * Runs the VERSION exchange and decides what a tool handler should do: `block` is set to a
@@ -274,7 +303,28 @@ export async function checkBridgeVersion(
   const handshake = bridgeSupportsHandshake(raw);
   const port = replyField(raw, "port", (v): v is number => typeof v === "number" && Number.isInteger(v));
   const readOnlyReason = replyField(raw, "readOnlyReason", (v): v is string => typeof v === "string" && v !== "");
-  const bridgeState = { ...bridgeStateFor(outcome, serverVersion, serverPath), readOnlyReason };
+  const reported = parsePresence(raw);
+  const presence = reported ? presenceFor(reported, CLIENT_ID) : null;
+  const held = presence?.reservation ?? null;
+  const bridgeState = {
+    ...bridgeStateFor(outcome, serverVersion, serverPath),
+    readOnlyReason,
+    otherAssistants: presence ? otherAssistants(presence, CLIENT_ID) : null,
+    writeReservation: held
+      ? {
+          holder: held.name,
+          youHold: held.id === CLIENT_ID,
+          job: held.job,
+          startedAt: held.startedAt,
+          automatic: held.automatic,
+          secondsLeft: held.secondsLeft,
+        }
+      : null,
+  };
+  const accessMode = outcome.status === "match" || outcome.status === "warn" || outcome.status === "block"
+    ? outcome.accessMode
+    : null;
+  const presenceLine = presence ? presenceNote(presence, CLIENT_ID, accessMode) : null;
 
   let note: string | null;
   switch (outcome.status) {
@@ -300,7 +350,8 @@ export async function checkBridgeVersion(
     const forced = `${readOnlyReason.replace(/\s*\n\s*/g, " ")} Editing two copies of one file would lose changes, so don't ask the user to switch this Session to Read-write.`;
     note = note === null ? forced : `${note}\n\n${forced}`;
   }
-  return { block: null, note, bridgeState, handshake, port };
+  if (presenceLine !== null) note = note === null ? presenceLine : `${note}\n\n${presenceLine}`;
+  return { block: null, note, bridgeState, handshake, port, clients: presence !== null, presenceNote: presenceLine };
 }
 
 /** The refusal/warning text for a Bridge plugin older than the server at major.minor. */
@@ -335,7 +386,12 @@ export function appendVersionNote(result: CallToolResult, note: string | null): 
 export interface BridgeScriptDeps {
   runLuaOnBridge: (
     script: string,
-    options?: { assistant?: string | null; handshake?: boolean; port?: number },
+    options?: {
+      assistant?: string | null;
+      handshake?: boolean;
+      port?: number;
+      client?: { id: string; name: string | null };
+    },
   ) => Promise<string>;
   /** VERSION reply of the AI Connector for `project` (bridgeDiscovery.ts's queryChosenBridgeVersion). */
   queryBridgeVersion: (project?: string) => Promise<string>;
@@ -357,7 +413,11 @@ export type VersionCheckedScriptRun =
   | { block: CallToolResult }
   // versionCheck here is always the non-blocking CheckBridgeVersionResult variant --
   // narrowed by construction below, never re-checked by callers.
-  | { block: null; versionCheck: { note: string | null; bridgeState: BridgeState }; raw: string };
+  | {
+      block: null;
+      versionCheck: { note: string | null; bridgeState: BridgeState; presenceNote: string | null };
+      raw: string;
+    };
 
 /**
  * Shared "check the Bridge's version, then run the script" steps — used by both run_lua
@@ -387,10 +447,16 @@ export async function checkVersionThenRunScript(
 
   let raw: string;
   try {
-    const options: { assistant?: string | null; handshake?: boolean; port?: number } = {};
+    const options: {
+      assistant?: string | null;
+      handshake?: boolean;
+      port?: number;
+      client?: { id: string; name: string | null };
+    } = {};
     if (assistant) options.assistant = assistant;
     if (versionCheck.handshake) options.handshake = true;
     if (versionCheck.port !== null) options.port = versionCheck.port;
+    if (versionCheck.clients) options.client = { id: CLIENT_ID, name: assistant ?? null };
     raw = await (Object.keys(options).length > 0
       ? deps.runLuaOnBridge(script, options)
       : deps.runLuaOnBridge(script));

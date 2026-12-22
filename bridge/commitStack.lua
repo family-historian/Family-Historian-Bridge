@@ -3,13 +3,14 @@
 -- this is testable outside FH.
 --
 -- Entry kinds:
---   "run"      -- a committed read-write run_lua call. Counts as a user-visible commit and
---                 takes the next serial.
---   "undoNote" -- the commit that appends "undone commit N" entries to the Session note.
---                 Occupies a slot in FH's stack but is invisible to callers: it is popped
---                 along with the run commits beneath it, never counted or numbered. Holds
---                 lines, every "undone" entry then in the note (cumulative, oldest first),
---                 because rolling it back removes them all from the note.
+--   "run"           -- a committed read-write run_lua call. Counts as a user-visible commit
+--                      and takes the next serial.
+--   "connectorNote" -- a commit of the AI Connector's own Session note entries ("undone
+--                      commit N", write reservation events). Occupies a slot in FH's stack
+--                      but is invisible to callers: it is popped along with the run commits
+--                      beneath it, never counted or numbered. Holds lines, every such entry
+--                      then in the note (cumulative, oldest first), because rolling it back
+--                      removes them all from the note.
 --
 -- Serials are monotonic for the Session: undoing a commit never frees its number.
 
@@ -25,8 +26,9 @@ function M.nextSerial(stack)
 end
 
 -- commitStack.push(stack, kind, info)
--- info: run: { actions = {string...}, createdNote = bool }; undoNote: { lines = {entry...} }.
--- Returns the serial for "run", nil for "undoNote".
+-- info: run: { actions = {string...}, createdNote = bool, client = id }; connectorNote:
+-- { lines = {entry...} }. client is the id of the assistant whose request made the commit.
+-- Returns the serial for "run", nil for "connectorNote".
 function M.push(stack, kind, info)
   local entry = { kind = kind }
   if kind == "run" then
@@ -34,6 +36,7 @@ function M.push(stack, kind, info)
     entry.serial = stack.serial
     entry.actions = info and info.actions or {}
     entry.createdNote = info and info.createdNote or false
+    entry.client = info and info.client
   else
     entry.lines = info and info.lines or {}
   end
@@ -58,27 +61,31 @@ local function remainingSerials(stack)
   return list
 end
 
--- commitStack.undo(stack, n, rollback)
--- Rolls back the newest n "run" commits (plus any "undoNote" commits above them), one
+-- commitStack.undo(stack, n, rollback, ownership)
+-- Rolls back the newest n "run" commits (plus any "connectorNote" commits above them), one
 -- rollback() call per stack entry, newest first. rollback() must return FH's remaining
 -- commit count (nil is tolerated and skips the cross-check).
 --
 -- Returns { undone = {{commit, actions}...} newest first, remaining = {serial...},
--- remainingCount, undoNotesPopped, noteCreationUndone, lostLines, keptLines }. lostLines
--- are the "undone" note entries rolled back along with popped undoNote commits, oldest first,
+-- remainingCount, connectorNotesPopped, noteCreationUndone, lostLines, keptLines }. lostLines
+-- are the "undone" note entries rolled back along with popped connectorNote commits, oldest first,
 -- for the caller to write again; keptLines are those still in the note (held by the newest
--- undoNote left on the stack). On refusal or failure returns
+-- connectorNote left on the stack). On refusal or failure returns
 -- the same fields (reflecting what was actually undone) plus error; incomplete = true when
 -- FH was already touched. FH cannot take back a rollback, so a halt mid-way leaves the
 -- earlier steps undone and reports them.
-function M.undo(stack, n, rollback)
-  local result = { undone = {}, undoNotesPopped = 0, noteCreationUndone = false, lostLines = {}, keptLines = {} }
+-- ownership (optional): { client = asker's id, otherName = function(id) -> display name when id
+-- is another assistant still active, else nil }. Undo is refused, before any rollback, when any
+-- of the newest n commits belongs to such an assistant; ownUndoable then says how many of the
+-- newest commits the asker may undo. Commits of assistants no longer active don't block.
+function M.undo(stack, n, rollback, ownership)
+  local result = { undone = {}, connectorNotesPopped = 0, noteCreationUndone = false, lostLines = {}, keptLines = {} }
   local newestPoppedNote
 
   local function finish()
     local surviving
     for i = #stack.entries, 1, -1 do
-      if stack.entries[i].kind == "undoNote" then surviving = stack.entries[i] break end
+      if stack.entries[i].kind == "connectorNote" then surviving = stack.entries[i] break end
     end
     local kept = surviving and surviving.lines or {}
     for i, entry in ipairs(kept) do result.keptLines[i] = entry end
@@ -101,6 +108,31 @@ function M.undo(stack, n, rollback)
     return finish()
   end
 
+  if ownership then
+    local seen, ownUndoable, blocker = 0, nil, nil
+    for i = #stack.entries, 1, -1 do
+      local entry = stack.entries[i]
+      if entry.kind == "run" then
+        seen = seen + 1
+        local owner = entry.client ~= ownership.client and entry.client and ownership.otherName(entry.client)
+        if owner then
+          ownUndoable = seen - 1
+          blocker = { serial = entry.serial, name = owner }
+          break
+        end
+        if seen >= n then break end
+      end
+    end
+    if blocker then
+      result.ownUndoable = ownUndoable
+      result.error = "cannot undo " .. n .. " commit(s): commit " .. blocker.serial .. " was made by " .. blocker.name ..
+        ", which is still connected, and undo only steps back your own changes. " ..
+        (ownUndoable == 0 and "The newest commit is not yours" or ("Only the newest " .. ownUndoable .. " commit(s) are yours")) ..
+        ". Nothing was changed."
+      return finish()
+    end
+  end
+
   local runsUndone = 0
   while runsUndone < n do
     local entry = stack.entries[#stack.entries]
@@ -116,7 +148,7 @@ function M.undo(stack, n, rollback)
       result.undone[#result.undone + 1] = { commit = entry.serial, actions = entry.actions }
       if entry.createdNote then result.noteCreationUndone = true end
     else
-      result.undoNotesPopped = result.undoNotesPopped + 1
+      result.connectorNotesPopped = result.connectorNotesPopped + 1
       newestPoppedNote = newestPoppedNote or entry
     end
     if type(remaining) == "number" and remaining ~= #stack.entries then
@@ -129,11 +161,25 @@ function M.undo(stack, n, rollback)
   return finish()
 end
 
--- commitStack.undoNoteLines(result)
+-- commitStack.connectorLines(stack)
+-- The Connector's own entries the Session note holds now (the newest connectorNote's lines), so
+-- a new connectorNote commit can record them plus its own.
+function M.connectorLines(stack)
+  for i = #stack.entries, 1, -1 do
+    if stack.entries[i].kind == "connectorNote" then
+      local copy = {}
+      for j, line in ipairs(stack.entries[i].lines) do copy[j] = line end
+      return copy
+    end
+  end
+  return {}
+end
+
+-- commitStack.connectorNoteLines(result)
 -- From an undo() result: the "undone" entries to write to the Session note now (those lost with
--- popped undoNote commits, then this undo's own) and the full list the note then holds, for the
--- new undoNote commit to record.
-function M.undoNoteLines(result)
+-- popped connectorNote commits, then this undo's own) and the full list the note then holds, for the
+-- new connectorNote commit to record.
+function M.connectorNoteLines(result)
   local toWrite, noteLines = {}, {}
   for _, entry in ipairs(result.lostLines) do toWrite[#toWrite + 1] = entry end
   for _, entry in ipairs(result.undone) do toWrite[#toWrite + 1] = entry end

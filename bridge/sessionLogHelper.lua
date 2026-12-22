@@ -239,18 +239,19 @@ local function createNote(caller)
     .. "Date: " .. dateOnly(now) .. "\n\n", false)
 end
 
--- sessionLogHelper.logUndo(undone, options)
--- Bridge-side only. undone: {{commit = n, actions = {string...}, time?, tag?}...}. Appends one
--- plain bullet per entry saying what that commit did; the caller commits the save. An entry that
--- already has a time and tag keeps them; any other is stamped with the current time and assistant
--- tag, which are set on the entry itself (the caller's table is modified).
+-- sessionLogHelper.logConnectorEntries(entries, options)
+-- Bridge-side only: the AI Connector's own note entries. entries: undone commits
+-- {commit = n, actions = {string...}, time?, tag?} and write reservation events {text, time?}.
+-- Appends one plain bullet per entry; the caller commits the save. An entry that already has a
+-- time and tag keeps them; any other is stamped with the current time and (for an undone
+-- commit) assistant tag, set on the entry itself (the caller's table is modified).
 -- Resyncs the buffer from disk first. Returns false, writing nothing, when this Session has no
--- note -- unless options.recreate, for a note the rollback removed, which starts a new one.
-function M.logUndo(undone, options)
+-- note -- unless options.create, which starts one (also for a note a rollback removed).
+function M.logConnectorEntries(entries, options)
   local startsFresh = false
   if not notePtr then
-    if not (options and options.recreate) then return false end
-    createNote("logUndo")
+    if not (options and options.create) then return false end
+    createNote("logConnectorEntries")
     startsFresh = true  -- the header already ends the paragraph: the first bullet needs no separator
   else
     buffer = fhGetValueAsRichText(textPtr)
@@ -259,19 +260,22 @@ function M.logUndo(undone, options)
   if callAssistant and callAssistant ~= noteAssistant then
     callTag = "[" .. callAssistant .. "] "
   end
-  for _, entry in ipairs(undone) do
+  for _, entry in ipairs(entries) do
     entry.time = entry.time or timeOnly()
-    entry.tag = entry.tag or callTag
-    local text = "undone commit " .. entry.commit
-    if #entry.actions > 0 then
-      text = text .. ": " .. table.concat(entry.actions, "; ")
+    entry.tag = entry.tag or (entry.text and "" or callTag)
+    local text = entry.text
+    if not text then
+      text = "undone commit " .. entry.commit
+      if #entry.actions > 0 then
+        text = text .. ": " .. table.concat(entry.actions, "; ")
+      end
     end
     if not startsFresh then buffer:AddText("\n", false) end
     startsFresh = false
     buffer:AddText("* ", true)
     buffer:AddText(entry.time .. " - " .. entry.tag .. text, false)
   end
-  familyHelper.checkWrite(fhSetValueAsRichText(textPtr, buffer), "logUndo: failed to save this entry to the session's research note")
+  familyHelper.checkWrite(fhSetValueAsRichText(textPtr, buffer), "logConnectorEntries: failed to save this entry to the session's research note")
   return true
 end
 

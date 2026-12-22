@@ -52,6 +52,8 @@ describe("handleDescribeProject", () => {
       accessMode: null,
       privacySettings: null,
       readOnlyReason: null,
+      otherAssistants: null,
+      writeReservation: null,
       serverPath: SERVER_ROOT,
     });
   });
@@ -327,6 +329,8 @@ describe("handleDescribeProject version check (issue #45)", () => {
       accessMode: null,
       privacySettings: null,
       readOnlyReason: null,
+      otherAssistants: null,
+      writeReservation: null,
       serverPath: SERVER_ROOT,
     });
   });
@@ -348,6 +352,8 @@ describe("handleDescribeProject version check (issue #45)", () => {
       accessMode: null,
       privacySettings: null,
       readOnlyReason: null,
+      otherAssistants: null,
+      writeReservation: null,
       serverPath: SERVER_ROOT,
     });
   });

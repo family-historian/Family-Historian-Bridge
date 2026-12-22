@@ -112,7 +112,7 @@ end
 -- fhGetFlagTag/fhGetFactTag are exempt in both modes: they are lookups unless bCreateIfNone is
 -- true, which the sandbox refuses in Read-only and tracks as a write (needing logActivity) in
 -- Read-write.
-local function preScanViolation(scriptText, accessMode)
+local function preScanViolation(scriptText, accessMode, writeBlocked)
   local code = stripCommentsAndStrings(scriptText)
   local writeName = nil
   for _, name in ipairs(sandbox.WRITE_NAMES) do
@@ -124,6 +124,10 @@ local function preScanViolation(scriptText, accessMode)
   end
   if not writeName then
     return nil
+  end
+
+  if writeBlocked then
+    return 'script calls ' .. writeName .. ', a write-capable function. ' .. writeBlocked
   end
 
   if accessMode == 'read-only' then
@@ -240,10 +244,10 @@ end
 -- run rather than stopping at the first hit, so a script tripping several hears about each
 -- in one round-trip. accessMode nil skips the write-name scan, for module text: a module may
 -- hold write helpers yet be loaded in Read-only for its read helpers.
-local function textViolations(text, accessMode)
+local function textViolations(text, accessMode, writeBlocked)
   local messages = {}
   for _, message in ipairs({
-    accessMode and preScanViolation(text, accessMode) or false,
+    accessMode and preScanViolation(text, accessMode, writeBlocked) or false,
     unrecognizedFhCallViolation(text) or false,
     dataReferenceViolation(text) or false,
   }) do
@@ -277,11 +281,13 @@ end
 -- modules ({folder=, userFolder=, sessionVisibility=}) gives the script its require() and
 -- fhBridge.listModules; attachUserModules adds require= and loadedValue= to it. Omitted, require() still exists but reports that user project
 -- modules are unavailable.
-function M.run(scriptText, accessMode, privacySettings, modules)
-  accessMode = accessMode or 'read-only'
+-- writeBlocked (optional): why this caller may not write now (another assistant holds the write
+-- reservation). The script then runs Read-only, and a write in its text is refused with this.
+function M.run(scriptText, accessMode, privacySettings, modules, writeBlocked)
+  accessMode = writeBlocked and 'read-only' or accessMode or 'read-only'
   privacySettings = privacySettings or { privateVisibility = 'all', livingVisibility = 'all' }
 
-  local violation = textViolations(scriptText, accessMode)
+  local violation = textViolations(scriptText, accessMode, writeBlocked)
   if violation then
     return json.encode({ error = violation })
   end
@@ -314,7 +320,7 @@ function M.run(scriptText, accessMode, privacySettings, modules)
     if accessMode == 'read-write' and tracker.wrote then
       return attemptRollback(result)
     end
-    return json.encode({ error = tostring(result) })
+    return json.encode({ error = tostring(result) .. (writeBlocked and (' -- ' .. writeBlocked) or '') })
   end
 
   local committed = false

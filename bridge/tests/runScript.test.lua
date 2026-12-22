@@ -312,6 +312,16 @@ do
   check(contains(response, '"error"') and contains(response, 'createIndi') and contains(response, 'Read-only'),
     'read-only script calling a write-capable function is rejected before execution with a clear message')
   check(rethrow == nil, 'a read-only pre-scan rejection returns no second value')
+
+  -- a read-write Session's assistant that may not write now (write reservations) runs Read-only,
+  -- and a write in its script is refused before it runs, with the reason
+  local blocked = runScript.run("fhu.createIndi('X')", 'read-write', nil, nil, 'Writing is reserved by Codex for "x".')
+  check(contains(blocked, 'createIndi') and contains(blocked, 'Writing is reserved by Codex') and not contains(blocked, 'Read-only mode'),
+    'a write by an assistant that may not write is refused with the reservation reason')
+  check(runScript.run("return 1 + 1", 'read-write', nil, nil, 'Writing is reserved by Codex.') == '2',
+    'that assistant can still read')
+  check(contains(runScript.run("error('no write helper here')", 'read-write', nil, nil, 'Writing is reserved by Codex.'),
+    'Writing is reserved by Codex'), 'a runtime error from such a script also gives the reason, since a write helper fails there')
 end
 
 -- Read-write script containing a write-name call with no logActivity mention: rejected

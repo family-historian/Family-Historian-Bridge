@@ -18,6 +18,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerRunLuaTool } from "./runLuaTool.js";
 import { registerUndoCommitsTool } from "./undoCommitsTool.js";
+import { registerWriteReservationTool } from "./writeReservationTool.js";
 import { registerDescribeProjectTool } from "./describeProjectTool.js";
 import { registerAuthorFhPluginTool } from "./authorFhPluginTool.js";
 import { registerInstallFhPluginTool } from "./installFhPluginTool.js";
@@ -45,6 +46,7 @@ async function registeredToolNames(): Promise<string[]> {
 
   registerRunLuaTool(server);
   registerUndoCommitsTool(server);
+  registerWriteReservationTool(server);
   registerDescribeProjectTool(server);
   registerAuthorFhPluginTool(server);
   registerInstallFhPluginTool(server);

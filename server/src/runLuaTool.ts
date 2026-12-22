@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { runLuaOnBridge as defaultRunLuaOnBridge } from "./bridgeClient.js";
-import { resolveAssistantName } from "./assistantName.js";
+import { clientIdentity } from "./clientIdentity.js";
 import { PROJECT_PARAM_DESCRIPTION, queryChosenBridgeVersion } from "./bridgeDiscovery.js";
 import { SERVER_VERSION } from "./serverVersion.js";
 import { runVersionCheckedScript, type BridgeScriptDeps } from "./versionCheck.js";
@@ -35,7 +35,7 @@ export async function handleRunLua(
   deps: RunLuaDeps = defaultDeps,
   clientName?: string | null,
 ): Promise<CallToolResult> {
-  const assistant = resolveAssistantName(input.assistant, clientName);
+  const assistant = clientIdentity.forRunLua(input.assistant, clientName).name;
   return runVersionCheckedScript(
     { ...deps, tool: "run_lua", ...(input.project !== undefined ? { project: input.project } : {}) },
     SERVER_VERSION,

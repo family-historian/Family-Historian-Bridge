@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { registerRunLuaTool } from "./runLuaTool.js";
 import { registerUndoCommitsTool } from "./undoCommitsTool.js";
+import { registerWriteReservationTool } from "./writeReservationTool.js";
 import { registerDescribeProjectTool } from "./describeProjectTool.js";
 import { registerAuthorFhPluginTool } from "./authorFhPluginTool.js";
 import { registerInstallFhPluginTool } from "./installFhPluginTool.js";
@@ -46,6 +47,7 @@ const server = new McpServer({
 
 registerRunLuaTool(server);
 registerUndoCommitsTool(server);
+registerWriteReservationTool(server);
 registerDescribeProjectTool(
   server,
   undefined,

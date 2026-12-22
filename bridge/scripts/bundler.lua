@@ -24,6 +24,7 @@ M.MODULE_NAMES = {
   "approxMatch", "bridgeSession", "candidateHelper", "commitStack", "connectorUpdate", "debugLog", "discoveryUtil", "factHelper", "familyHelper", "fhTransaction", "jsonDecode", "jsonEncode", "mediaFileSystem", "mediaHelper", "nameMatch", "noteEditHelper", "peerCheck", "personEventsHelper", "portRange", "privateSection", "requestFraming", "richTextHelper", "sourceDiscoveryHelper",
   "runScript", "sandbox", "sessionLogHelper", "sessionPolicy", "sessionSettings", "sha256",
   "sourceHelper", "textSearchHelper", "timeoutDisplay", "userModules", "utf8Fold", "versionCompare", "versionLabel", "watchdog", "witnessRoleHelper",
+  "writeReservation",
 }
 
 -- Must match bridge/AI Connector.fh_lua's Install comment byte-for-byte — if that

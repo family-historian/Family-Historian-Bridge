@@ -919,7 +919,7 @@ do
 end
 
 ------------------------------------------------------------------
--- Undo bookkeeping: takeActions / resetNote / logUndo
+-- Undo bookkeeping: takeActions / resetNote / logConnectorEntries
 ------------------------------------------------------------------
 do
   package.loaded['sessionLogHelper'] = nil
@@ -938,12 +938,12 @@ do
   slh.recoverAfterRollback()
   check(#slh.takeActions() == 0, 'a rollback discards the rolled-back call\'s pending actions')
 
-  -- logUndo appends one plain bullet per undone commit, carrying what that commit did
+  -- logConnectorEntries appends one plain bullet per undone commit, carrying what that commit did
   local notePtr = slh.getNotePtr()
   local savesBefore = #setValueCalls
-  check(slh.logUndo({ { commit = 5, actions = { "created X", "fact added Birth" } }, { commit = 4, actions = {} } }) == true,
-    'logUndo reports it appended entries when a note exists')
-  check(#setValueCalls == savesBefore + 1, 'logUndo saves the note once')
+  check(slh.logConnectorEntries({ { commit = 5, actions = { "created X", "fact added Birth" } }, { commit = 4, actions = {} } }) == true,
+    'logConnectorEntries reports it appended entries when a note exists')
+  check(#setValueCalls == savesBefore + 1, 'logConnectorEntries saves the note once')
   local function savedText()
     local out = {}
     for _, seg in ipairs(setValueCalls[#setValueCalls].richText.segments) do
@@ -955,21 +955,21 @@ do
     'the entry names the undone commit and what it did')
   check(contains(savedText(), 'undone commit 4') and not contains(savedText(), 'undone commit 4:'),
     'a commit with no logged actions is named without a colon')
-  check(slh.getNotePtr() == notePtr, 'logUndo continues the same note')
+  check(slh.getNotePtr() == notePtr, 'logConnectorEntries continues the same note')
 
-  -- resetNote forgets the note; logUndo then has nothing to append to
+  -- resetNote forgets the note; logConnectorEntries then has nothing to append to
   slh.resetNote()
   check(slh.getNotePtr() == nil, 'resetNote clears the note pointer')
   local savesAfterReset = #setValueCalls
-  check(slh.logUndo({ { commit = 1, actions = {} } }) == false, 'logUndo returns false when no note exists')
-  check(#setValueCalls == savesAfterReset, 'logUndo with no note saves nothing')
+  check(slh.logConnectorEntries({ { commit = 1, actions = {} } }) == false, 'logConnectorEntries returns false when no note exists')
+  check(#setValueCalls == savesAfterReset, 'logConnectorEntries with no note saves nothing')
   local rnotBefore = #(recordsByTag["_RNOT"] or {})
   slh.logActivity(fhCreateItem("INDI"), "created")
   check(#(recordsByTag["_RNOT"] or {}) == rnotBefore + 1, 'after resetNote the next logActivity starts a fresh note')
 end
 
 ------------------------------------------------------------------
--- logUndo keeps earlier lines' times and can recreate a note an undo removed (issue #189)
+-- logConnectorEntries keeps earlier lines' times and can recreate a note an undo removed (issue #189)
 ------------------------------------------------------------------
 do
   package.loaded['sessionLogHelper'] = nil
@@ -986,7 +986,7 @@ do
   slh.markNoteCommitted()
   local earlier = { commit = 5, actions = { "created X" }, time = "09:15", tag = "[Codex] " }
   local fresh = { commit = 4, actions = {} }
-  check(slh.logUndo({ earlier, fresh }) == true, 'logUndo appends a mix of earlier and new entries')
+  check(slh.logConnectorEntries({ earlier, fresh }) == true, 'logConnectorEntries appends a mix of earlier and new entries')
   check(contains(savedText(), '09:15 - [Codex] undone commit 5: created X'),
     'an entry written before keeps its original time and assistant tag')
   check(type(fresh.time) == 'string' and fresh.time:match('^%d%d:%d%d$') ~= nil and fresh.tag == '',
@@ -995,13 +995,21 @@ do
   -- the note was rolled back away with the commit that created it: recreate it
   slh.resetNote()
   local rnotBefore = #(recordsByTag["_RNOT"] or {})
-  check(slh.logUndo({ { commit = 1, actions = { "created Y" } } }, { recreate = true }) == true,
-    'logUndo recreates the note when asked, instead of returning false')
+  check(slh.logConnectorEntries({ { commit = 1, actions = { "created Y" } } }, { create = true }) == true,
+    'logConnectorEntries recreates the note when asked, instead of returning false')
   check(#(recordsByTag["_RNOT"] or {}) == rnotBefore + 1 and slh.getNotePtr() ~= nil, 'the recreated note is a new research note and is remembered')
   check(contains(savedText(), 'Title: AI session log') and contains(savedText(), 'Type: mcp-log')
     and contains(savedText(), 'undone commit 1: created Y'), 'the recreated note has the usual header and the undone entries')
   slh.logActivity(fhCreateItem("INDI"), "created again")
   check(#(recordsByTag["_RNOT"] or {}) == rnotBefore + 1, 'a later logActivity continues the recreated note')
+
+  -- a write reservation entry is written as given, with its time and no assistant tag
+  slh.setAssistant("Codex")
+  local reservation = { text = "Codex reserved writing: fix places" }
+  check(slh.logConnectorEntries({ reservation }) == true, 'a reservation entry is appended')
+  check(contains(savedText(), ' - Codex reserved writing: fix places') and not contains(savedText(), '[Codex] Codex'),
+    'a reservation entry is its own text, untagged')
+  check(type(reservation.time) == 'string', 'a reservation entry is stamped for any later re-write')
 end
 
 do

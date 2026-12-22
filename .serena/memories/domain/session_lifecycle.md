@@ -71,3 +71,15 @@
   the Commit count so it never reaches changes from before the Session. Distinct from **FH
   auto-undo** above. Edits made in FH's own UI can't interleave: the Bridge holds FH's main
   window locked for the whole plugin load.
+- **Client** (#217, ADR 0055): one Family Historian Bridge process, identified by the random
+  id it sends as `client=<id>` (plus `assistant=<name>`) on every AI request. Active until
+  silent 10 minutes. Avoid "connection"/"session" for it: one Session has many clients.
+- **Write reservation** (#217, ADR 0055): with two or more clients active in a Read-write
+  Session, writing (read-write run_lua, undo_commits) needs it; one holder at a time
+  (`write_reservation` tool → `RESERVE`/`RELEASE`; policy in `bridge/writeReservation.lua`).
+  Non-holder runs Read-only, writes refused before running. **Automatic hold**: a newcomer
+  joining while another client committed within 2 minutes gives that one the reservation
+  ("work in progress", 2-minute silence lease; explicit reserve: 5 minutes). Undo steps back
+  only the asker's own Commits while another client is active. Reservation events are
+  `connectorNote` commits (ADR 0043's `undoNote`, generalised). Avoid "lock" (FH's main-window
+  lock is a different thing).

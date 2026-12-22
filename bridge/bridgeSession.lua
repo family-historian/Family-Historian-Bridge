@@ -64,6 +64,7 @@ local connectorUpdate = require("connectorUpdate")
 local portRange = require("portRange")
 local peerCheck = require("peerCheck")
 local jsonDecode = require("jsonDecode")
+local writeReservation = require("writeReservation")
 
 -- The port this Session listens on, picked at Start from portRange.
 local listeningPort = nil
@@ -102,9 +103,14 @@ local currentVersionWarning = nil
 -- the Session is then read-only whatever the toggle says, and this is shown and reported.
 local readOnlyReason = nil
 
+-- The Session's assistants and write reservation (writeReservation.lua); reset at Start.
+local reservations = writeReservation.new()
+
 -- The lines appended to every status update while the Session runs.
 local function statusNotes()
-    return (readOnlyReason and ("\n" .. readOnlyReason) or "") .. (currentVersionWarning or "")
+    local assistants = writeReservation.dialogLine(reservations, os.time())
+    return (readOnlyReason and ("\n" .. readOnlyReason) or "") .. (currentVersionWarning or "") ..
+        (assistants and ("\n" .. assistants) or "")
 end
 -- Set by a VERSION request whose server differs at major.minor (either way), cleared on a
 -- match or a fresh Start: the error LUA and UNDO requests get until the versions match.
@@ -467,7 +473,7 @@ local commits = commitStack.new()
 -- socket error ("closed" when the client is gone).
 local function awaitClientAfterReady(client, request)
     if not client:send("READY\n") then return nil, "closed" end
-    if request.kind == "undo" then
+    if request.kind ~= "lua" then
         local line, err = client:receive("*l")
         if line ~= "GO" then return nil, err or "closed" end
         return line
@@ -479,23 +485,70 @@ end
 local function noteSkippedRequest(kind)
     debugLogSession:logSkipped(kind)
     lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
-        "\nSkipped a stale " .. (kind == "undo" and "UNDO" or "run_lua") .. " request at " ..
+        "\nSkipped a stale " .. (kind == "lua" and "run_lua" or kind:upper()) .. " request at " ..
         os.date("%H:%M:%S") .. ": its client had already given up." .. statusNotes()
     local changesMarker = sessionPolicy.changesAppliedMarker(commitStack.userCount(commits))
     if changesMarker then lblStatus.title = lblStatus.title .. "\n" .. changesMarker end
 end
 
+-- Writes the AI Connector's own entries (toWrite) to the Session note and commits them on
+-- their own, as a connectorNote commit recording noteLines (every such entry the note then
+-- holds), so they are never an undoable Commit and the commit-count cross-check stays in step.
+-- create: start the note when there is none. Returns "written", "none" (no note to write to),
+-- or "discarded" (the write failed and was discarded safely); or nil and the problem when a
+-- failed entry could not be discarded safely and the tree can no longer be trusted.
+local function commitConnectorEntries(toWrite, noteLines, create)
+    local ok, appended = pcall(sessionLogHelper.logConnectorEntries, toWrite, { create = create })
+    if ok and not appended then return "none" end
+    -- Discarding goes through discardPending: the write may have thrown before writing
+    -- anything, and a bare rollback would then undo one more commit.
+    if ok and pcall(fhTransaction.commit) then
+        commitStack.push(commits, "connectorNote", { lines = noteLines })
+        sessionLogHelper.markNoteCommitted()
+        return "written"
+    end
+    local discarded, problem = fhTransaction.discardPending()
+    if not discarded then return nil, problem end
+    sessionLogHelper.recoverAfterRollback()
+    return "discarded"
+end
+
+-- Message for a Connector note entry that could not be discarded safely: the plugin then ends.
+local function unsafeDiscardMessage(what, problem)
+    return what .. " could not be discarded safely: " .. problem ..
+        ". The AI Connector has closed so that Family Historian can offer to undo its " ..
+        "changes; tell the user, who must reopen it to continue"
+end
+
+-- Logs a write reservation event to the Session note (read-write Sessions only, starting the
+-- note if needed). Returns an error to re-raise, ending the plugin (ADR 0005), when the entry
+-- could not be discarded safely.
+local function logReservationEvent(event)
+    if not event or currentAccessMode() ~= "read-write" then return nil end
+    local toWrite = { { text = writeReservation.logText(event) } }
+    local noteLines = commitStack.connectorLines(commits)
+    noteLines[#noteLines + 1] = toWrite[1]
+    local outcome, problem = commitConnectorEntries(toWrite, noteLines, true)
+    if not outcome then return unsafeDiscardMessage("the write reservation note entry", problem) end
+    return nil
+end
+
 -- Handles one UNDO request: rolls back the newest n committed calls, resyncs the Session
 -- note, and (when a note exists) appends and commits "undone commit N" entries, writing
--- again any earlier ones the rollback removed. Returns the response table, plus an error to
+-- again any earlier ones the rollback removed. clientId: the asking assistant; another active
+-- assistant's commits are never undone. Returns the response table, plus an error to
 -- re-raise (ending the plugin, ADR 0005) when a failed note entry could not be discarded
 -- safely and the tree can no longer be trusted.
-local function handleUndo(count)
+local function handleUndo(count, clientId)
     if currentAccessMode() ~= "read-write" then
         return { error = "this Session is read-only, so there are no committed changes to undo" }
     end
-    local result = commitStack.undo(commits, count, fhTransaction.stepBack)
-    -- Not result.undone itself: logUndo stamps its entries with the time/tag they were written with.
+    local now = os.time()
+    local result = commitStack.undo(commits, count, fhTransaction.stepBack, {
+        client = clientId,
+        otherName = function(owner) return writeReservation.activeName(reservations, owner, now, clientId) end,
+    })
+    -- Not result.undone itself: logConnectorEntries stamps its entries with the time/tag they were written with.
     local reported = {}
     for i, entry in ipairs(result.undone) do reported[i] = { commit = entry.commit, actions = entry.actions } end
     local response = {
@@ -528,38 +581,55 @@ local function handleUndo(count)
 
     -- The rollback also took out "undone" lines written by undo commits it passed over: write
     -- those again ahead of this undo's own, and keep the whole list on the new undo commit.
-    local toWrite, noteLines = commitStack.undoNoteLines(result)
+    local toWrite, noteLines = commitStack.connectorNoteLines(result)
     -- Undoing the commit that created the note removed the note itself: start it again so the
     -- undo history survives.
-    local ok, appended = pcall(sessionLogHelper.logUndo, toWrite, { recreate = result.noteCreationUndone })
-    -- Discarding a failed note entry goes through discardPending: logUndo may have thrown
-    -- before writing anything, and a bare rollback would then undo one more commit.
-    local rethrowErr = nil
-    local function discardNoteEntry()
-        local discarded, problem = fhTransaction.discardPending()
-        if discarded then
-            sessionLogHelper.recoverAfterRollback()
-            return
-        end
-        response.error = "the undo note entry could not be discarded safely: " .. problem ..
-            ". The AI Connector has closed so that Family Historian can offer to undo its " ..
-            "changes; tell the user, who must reopen it to continue"
+    local outcome, problem = commitConnectorEntries(toWrite, noteLines, result.noteCreationUndone)
+    if not outcome then
+        response.error = unsafeDiscardMessage("the undo note entry", problem)
         response.incomplete = true
         response.writeSessionRolledBack = true
-        rethrowErr = response.error
+        return response, response.error
     end
-    if ok and appended then
-        if pcall(fhTransaction.commit) then
-            commitStack.push(commits, "undoNote", { lines = noteLines })
-            sessionLogHelper.markNoteCommitted()
-            response.noteEntry = true
-        else
-            discardNoteEntry()
+    response.noteEntry = outcome == "written"
+    return response, nil
+end
+
+-- Records the request's client (when it says which) in the Session's assistants table. A
+-- newcomer may give the assistant already mid-job an automatic hold, logged here. Returns an
+-- error to re-raise when that log entry could not be discarded safely.
+local function touchClient(request)
+    if not request.client then return nil end
+    return logReservationEvent(writeReservation.touch(reservations, request.client, request.assistant, os.time()))
+end
+
+-- Handles a RESERVE or RELEASE request. Returns the response table, plus an error to re-raise
+-- when the log entry could not be discarded safely.
+local function handleReservation(request)
+    local now = os.time()
+    if request.kind == "reserve" then
+        if currentAccessMode() ~= "read-write" then
+            return { error = "this Session is read-only, so there is no writing to reserve" }
         end
-    elseif not ok then
-        discardNoteEntry()
+        local event, refusal = writeReservation.reserve(reservations, request.client, request.job, now)
+        if not event then return { error = refusal } end
+        local rethrowErr = logReservationEvent(event)
+        if rethrowErr then return { error = rethrowErr, writeSessionRolledBack = true }, rethrowErr end
+        return { reserved = true, job = event.job, leaseSeconds = writeReservation.LEASE_SECONDS }
     end
-    return response, rethrowErr
+    local event, refusal = writeReservation.release(reservations, request.client, now)
+    if not event then return { error = refusal } end
+    local rethrowErr = logReservationEvent(event)
+    if rethrowErr then return { error = rethrowErr, writeSessionRolledBack = true }, rethrowErr end
+    return { released = true, job = event.job }
+end
+
+-- Ends the plugin with err uncaught once MainLoop returns, so FH's own auto-undo can act
+-- (ADR 0005). A callback's return value.
+local function endPluginWith(err)
+    pendingRethrow = err
+    btnStop:action()
+    return iup.CLOSE
 end
 
 -- Request framing: the bridge reads one line first, parsed by requestFraming.lua.
@@ -569,6 +639,7 @@ end
 --   LUA_RO <n>     -- same, but forces the Read-only sandbox regardless of the Session's
 --                     Access mode (used exclusively by describe_project).
 --   UNDO <n>       -- no body. Rolls back the newest n committed read-write calls.
+--   RESERVE / RELEASE -- no body. Take or give up the write reservation.
 --   VERSION <v>    -- no body. Replies with this Bridge's own version and current Access
 --                     mode, compares the version against the server's, surfacing a
 --                     mismatch via currentVersionWarning rather than the LUA/LUA_RO
@@ -585,6 +656,13 @@ function timPoll:action_cb()
     -- counts down even while idle.
     if lastActivityTime then
         updateTimeLeftLabel(currentIdleTimeoutSeconds() - (os.time() - lastActivityTime))
+    end
+
+    -- A write reservation whose holder has gone silent ends here, between requests.
+    local expired = writeReservation.expire(reservations, os.time())
+    if expired then
+        local rethrowErr = logReservationEvent(expired)
+        if rethrowErr then return endPluginWith(rethrowErr) end
     end
 
     local client = server:accept()
@@ -622,29 +700,42 @@ function timPoll:action_cb()
         return
     end
 
-    if serverMismatchError and (request.kind == "undo" or (request.kind == "lua" and not request.forceReadOnly)) then
+    if serverMismatchError and (request.kind == "undo" or request.kind == "reserve" or request.kind == "release"
+        or (request.kind == "lua" and not request.forceReadOnly)) then
         client:send(json.encode({ error = serverMismatchError }) .. "\n")
         client:close()
         return
     end
 
-    if request.kind == "undo" then
+    if request.kind == "undo" or request.kind == "reserve" or request.kind == "release" then
         if request.handshake and not awaitClientAfterReady(client, request) then
             client:close()
-            return noteSkippedRequest("undo")
+            return noteSkippedRequest(request.kind)
         end
         lastActivityTime = os.time()
         lastRequestHandledTime = lastActivityTime
-        local response, rethrowErr = handleUndo(request.count)
+        local rethrowErr = touchClient(request)
+        local response
+        if not rethrowErr then
+            if request.kind == "undo" then
+                local refusal = writeReservation.writeRefusal(reservations, request.client, os.time())
+                if refusal then
+                    response = { error = refusal }
+                else
+                    sessionLogHelper.setAssistant(request.assistant)
+                    response, rethrowErr = handleUndo(request.count, request.client)
+                end
+            else
+                response, rethrowErr = handleReservation(request)
+            end
+        else
+            response = { error = rethrowErr, writeSessionRolledBack = true }
+        end
         client:send(json.encode(response) .. "\n")
         client:close()
         -- Same send-then-rethrow ending as a failed run_lua rollback (see the end of this
         -- function).
-        if rethrowErr ~= nil then
-            pendingRethrow = rethrowErr
-            btnStop:action()
-            return iup.CLOSE
-        end
+        if rethrowErr ~= nil then return endPluginWith(rethrowErr) end
         fhUpdateDisplay()
         lblStatus.title = "Listening on 127.0.0.1:" .. listeningPort .. " (" .. currentAccessMode() .. ")" ..
             "\nLast request handled at " .. os.date("%H:%M:%S") .. statusNotes()
@@ -660,10 +751,14 @@ function timPoll:action_cb()
         -- also reports the Session's real Access mode, so the server's describe_project
         -- bridgeState can surface it without a second connection.
         -- project and port let the server tell apart several running instances.
+        -- clients: requests may carry client=/assistant=, and RESERVE/RELEASE exist;
+        -- assistants/reservation let each Family Historian Bridge tell its assistant about others.
+        local presence = writeReservation.status(reservations, os.time())
         client:send(json.encode({ version = BRIDGE_VERSION, accessMode = currentAccessMode(),
             privacySettings = currentPrivacySettings(), handshake = true,
             project = fhGetContextInfo("CI_PROJECT_NAME") or "", port = listeningPort,
-            readOnlyReason = readOnlyReason }) .. "\n")
+            readOnlyReason = readOnlyReason, clients = true, assistants = presence.assistants,
+            reservation = presence.reservation }) .. "\n")
         client:close()
         if severity == "match" then
             currentVersionWarning = nil
@@ -706,7 +801,18 @@ function timPoll:action_cb()
         return
     end
 
+    -- Registering the client may log an automatic hold, committed before the script runs.
+    local touchErr = touchClient(request)
+    if touchErr then
+        client:send(json.encode({ error = touchErr, writeSessionRolledBack = true }) .. "\n")
+        client:close()
+        return endPluginWith(touchErr)
+    end
+
     local accessMode = requestFraming.resolveAccessMode(request, currentAccessMode())
+    -- With two or more assistants active, writing needs the write reservation.
+    local writeBlocked = accessMode == "read-write"
+        and writeReservation.writeRefusal(reservations, request.client, os.time()) or nil
     -- Optimistic count-so-far, set before the script runs so a logActivity call inside it
     -- reports the right total -- see the commits comment above. Harmless to set on
     -- every call regardless of access mode: sessionLogHelper.logActivity only ever runs
@@ -726,7 +832,7 @@ function timPoll:action_cb()
     local modules = userModules.foldersFromFH()
     modules.sessionVisibility = sessionVisibility
     local response, rethrowErr, transactionResult =
-        runScript.run(script, accessMode, privacySettings, modules)
+        runScript.run(script, accessMode, privacySettings, modules, writeBlocked)
     client:send(response .. "\n")
     client:close()
 
@@ -734,7 +840,9 @@ function timPoll:action_cb()
         commitStack.push(commits, "run", {
             actions = sessionLogHelper.takeActions(),
             createdNote = not hadNote and sessionLogHelper.getNotePtr() ~= nil,
+            client = request.client,
         })
+        if request.client then writeReservation.noteCommit(reservations, request.client, os.time()) end
         -- Tells sessionLogHelper this call's note writes (if any) are now durable, so a
         -- later rollback in this Session knows the note itself survives rather than having
         -- been created in that later, uncommitted call. See noteConfirmed's own comment.
@@ -771,11 +879,7 @@ function timPoll:action_cb()
     -- so the code below can re-raise pendingRethrow once MainLoop() returns, truly at the
     -- top level. The Session does not survive this -- the user has to reopen the plugin to
     -- start a new one.
-    if rethrowErr ~= nil then
-        pendingRethrow = rethrowErr
-        btnStop:action()
-        return iup.CLOSE
-    end
+    if rethrowErr ~= nil then return endPluginWith(rethrowErr) end
 end
 
 function btnStart:action()
@@ -792,6 +896,7 @@ function btnStart:action()
     readOnlyReason = nil
     serverMismatchError = nil
     commits = commitStack.new()
+    reservations = writeReservation.new()
     fhTransaction.startSession()
     -- Persist the values that just took effect -- only here, after the bind above has
     -- already succeeded, never on every toggle/spin-box edit and never for a failed Start.
@@ -838,7 +943,12 @@ end
 -- between the three. Only the socket/timer/activity state; the "return dialog to
 -- Start-ready" UI reset stays in btnStop:action() below, since it's meaningless when the
 -- dialog is about to close rather than staying open.
-local function stopSessionIfRunning()
+local function stopSessionIfRunning(reason)
+    -- A reservation still held is logged as interrupted, never once the tree can't be trusted.
+    local ended = server and writeReservation.endSession(reservations, reason or "the Session stopped")
+    if ended and pendingRethrow == nil then
+        pendingRethrow = logReservationEvent(ended)
+    end
     timPoll.run = "NO"
     if server then
         server:close()
@@ -861,6 +971,8 @@ function btnStop:action()
     lblTimeLeft.title = ""
     dlg.bgcolor = STATUS_COLOR_STOPPED
     lblStatus.title = "Not listening."
+    -- Logging an interrupted reservation failed unsafely: end the plugin (see endPluginWith).
+    if pendingRethrow ~= nil then return iup.CLOSE end
 end
 
 -- Real FH/Windows side effects for connectorUpdate.run. os.execute takes the ANSI code page,
@@ -949,7 +1061,7 @@ local function confirmAndStopSession()
             return false
         end
     end
-    stopSessionIfRunning()
+    stopSessionIfRunning("the AI Connector was closed")
     return true
 end
 

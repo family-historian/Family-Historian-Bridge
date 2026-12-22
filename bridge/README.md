@@ -351,6 +351,22 @@ It's tested manually, inside FH:
    this file too." on a line of its own, unclipped, and a `run_lua` write to it (project
    `"<name>@<port>"`) must fail with that reason in the result. Stop all.
    The terminal checks below assume a single instance on 8734.
+4b. Write reservations (issue #217, ADR 0055): Start one AI Connector in Read-write and
+   connect two assistants to it (for example Claude Desktop and Claude Code, or two Claude
+   Desktop windows). With only the first connected, confirm a write works as before and the
+   dialog shows no "Assistants:" line. Have the first make a write; within 2 minutes have the
+   second call `describe_project`. Confirm the dialog shows "Assistants: ... <first> holds
+   writing: work in progress", the Session note gains a "writing held for <first> ..." entry,
+   and a write from the second is refused, naming the first. Confirm the first's next result
+   says the other joined and to release. Have the first call `write_reservation` with action
+   "release": the note gains "<first> released writing ...", and a write from the second is
+   now refused with "writing needs the reservation". Have the second reserve with a job, write,
+   then try `undo_commits` from the first: refused, as the newest commit is the second's.
+   Leave the second silent for 5 minutes: the note gains "... write reservation was
+   interrupted ...: no request from ... for 5 minutes". Reserve again, click Stop, and confirm
+   an interrupted entry with "the Session stopped". Then `undo_commits` over the Commits on
+   both sides of those entries and confirm the note's reservation lines come back after the
+   undo.
 5. From a terminal, send a trivial script and confirm the JSON comes back correctly:
    ```bash
    python3 -c "

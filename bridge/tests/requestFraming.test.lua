@@ -85,7 +85,25 @@ check(hsUndo ~= nil and hsUndo.kind == "undo" and hsUndo.count == 2 and hsUndo.h
 check(requestFraming.parse("UNDO 2").handshake == false, 'UNDO without ready=1 is not a handshake request')
 check(requestFraming.parse("LUA 5 ready=2") == nil, 'an unknown ready value is malformed')
 check(requestFraming.parse("LUA 5 bogus=1") == nil, 'an unknown token is malformed')
-check(requestFraming.parse("LUA_RO 7 assistant=x") == nil, 'LUA_RO still takes no assistant')
+
+-- client identity (write reservations): every AI request may say which client sent it
+local withClient = requestFraming.parse("LUA_RO 7 client=3f9a-b2 assistant=Codex")
+check(withClient.client == "3f9a-b2" and withClient.assistant == "Codex", 'LUA_RO carries the client id and its name')
+check(requestFraming.parse("LUA 5 ready=1 client=abc").client == "abc", 'LUA carries the client id')
+local undoWithClient = requestFraming.parse("UNDO 2 client=abc assistant=Claude")
+check(undoWithClient.client == "abc" and undoWithClient.assistant == "Claude", 'UNDO carries the client id and its name')
+check(requestFraming.parse("LUA 5").client == nil, 'a request without a client id has none')
+check(requestFraming.parse("LUA 5 client=a%20b") == nil, 'a client id is letters, digits and hyphens only')
+
+local reserve = requestFraming.parse("RESERVE ready=1 client=abc assistant=Claude job=Merge%20the%20Smiths")
+check(reserve and reserve.kind == "reserve" and reserve.client == "abc" and reserve.job == "Merge the Smiths"
+  and reserve.handshake == true, 'RESERVE parses with its client, job and handshake')
+local release = requestFraming.parse("RELEASE client=abc")
+check(release and release.kind == "release" and release.client == "abc", 'RELEASE parses with its client')
+check(requestFraming.parse("RESERVE job=x") == nil, 'RESERVE without a client id is malformed')
+check(requestFraming.parse("RESERVE client=abc") == nil, 'RESERVE without a job is malformed')
+check(requestFraming.parse("RELEASE client=abc job=x") == nil, 'RELEASE takes no job')
+check(#requestFraming.parse("RESERVE client=abc job=" .. string.rep("x", 200)).job == 100, 'a job description is capped')
 check(requestFraming.parse("LUA 5ready=1") == nil, 'a token must be separated by a space')
 
 if failures > 0 then

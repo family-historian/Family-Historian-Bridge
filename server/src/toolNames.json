@@ -29,6 +29,10 @@
       "bundleDescription": "Undo the newest committed run_lua changes this Session, newest first."
     },
     {
+      "name": "write_reservation",
+      "bundleDescription": "Reserve writing while another AI assistant uses the same project, and release it when done."
+    },
+    {
       "name": "describe_project",
       "bundleDescription": "Fixed, built-in census of the open FH project (record counts, flag/tag breakdowns)."
     },

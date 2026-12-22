@@ -107,6 +107,30 @@ bulleted entry with a link to the record it touched. This is built in, not optio
 you can always see what Claude changed and when, and target these notes with a Smart
 Folder later if you want to review or clean them up.
 
+### More than one assistant at once
+
+You can have several AI assistants (say Claude and Codex, or two Claude windows) using the
+same AI Connector. With just one, nothing below applies and nothing is ever blocked.
+
+When a second assistant connects, each one is told the other is there, and the dialog lists
+them. In a Read-write Session, writing then needs the **write reservation**, which only one
+assistant holds at a time. The holder can make a change that takes several steps without
+the other's writes landing in between. The other assistant can still look things up; its
+writes and undos are refused until the reservation is released, and it is told who holds it
+and for what.
+
+- An assistant reserves writing with a short description of the job, and releases it when
+  done.
+- If one assistant was in the middle of making changes when the other connected, it keeps
+  writing automatically until it finishes. That hold ends after 2 minutes with no request
+  from it.
+- A reservation also ends if its holder sends no request for 5 minutes, or when you click
+  Stop or close the AI Connector.
+- Undo only steps back an assistant's own changes. It can't undo the other assistant's.
+
+Each reservation, release and interruption is written to the Session's Research Note, with
+who held it and for what job.
+
 Getting a standalone plugin written for you (see below) is separate from either mode;
 it's not bound by the Session's Access mode at all.
 
