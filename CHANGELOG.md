@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.8.0
+
 ### Changed
 
 - `fhBridge.getNote` accepts a record pointer. For most records it reads the inline note (`NOTE2`) that `fhBridge.setNote` writes. For a shared Note or Research Note record it reads the record's text. A pointer that is neither a rich-text field nor a record is now an error instead of reading as an empty note (#214).
