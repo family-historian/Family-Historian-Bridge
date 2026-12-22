@@ -104,7 +104,7 @@ local readOnlyReason = nil
 
 -- The lines appended to every status update while the Session runs.
 local function statusNotes()
-    return (readOnlyReason and ("\n" .. readOnlyReason) or "") .. statusNotes()
+    return (readOnlyReason and ("\n" .. readOnlyReason) or "") .. (currentVersionWarning or "")
 end
 -- Set by a VERSION request whose server differs at major.minor (either way), cleared on a
 -- match or a fresh Start: the error LUA and UNDO requests get until the versions match.
