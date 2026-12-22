@@ -190,6 +190,16 @@ check(#othersOfB == 1 and othersOfB[1].id == 'a2', 'another assistant sees only 
 check(#wr.status(r, T0 + 61).assistants == 2, 'the VERSION status leaves the predecessor out')
 check(wr.activeName(r, 'a1', T0 + 61) == nil, 'and the predecessor\'s commits block nobody\'s undo')
 
+-- a successor's name ignores its predecessors: no " (2)" after each resume
+r = wr.new()
+wr.touch(r, 'a1', 'Worker A', T0)
+wr.touch(r, 'a2', 'Worker A', T0 + 60)
+wr.touch(r, 'a3', 'Worker A', T0 + 120)
+check(r.clients.a3.name == 'Worker A', 'a resumed assistant keeps its plain name')
+wr.touch(r, 'a2', 'Worker A', T0 + 121)
+check(r.clients.a2.name == 'Worker A (2)' and r.clients.a3.name == 'Worker A',
+  'but an older one making a request again runs side by side, and is told apart')
+
 -- activeName, for undo's owner check
 r = wr.new()
 wr.touch(r, 'a', 'Claude', T0)

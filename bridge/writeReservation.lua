@@ -90,15 +90,24 @@ function M.touch(r, id, name, now)
     r.clients[id] = client
     r.order[#r.order + 1] = id
   end
-  if isNew or (name and name ~= client.baseName) then
-    client.baseName = name or "An assistant"
-    local same = 0
-    for _, otherId in ipairs(r.order) do
-      if otherId ~= id and r.clients[otherId].baseName == client.baseName then same = same + 1 end
-    end
-    client.name = same == 0 and client.baseName or (client.baseName .. " (" .. (same + 1) .. ")")
-  end
+  local renamed = isNew or (name ~= nil and name ~= client.baseName)
+  if renamed then client.baseName = name or "An assistant" end
   client.lastSeen = now
+  -- Display name: the base name, with " (2)", " (3)"... when another active client already shows
+  -- it (predecessors don't count, so a resumed assistant keeps its plain name). Kept until it
+  -- clashes, so a name doesn't change mid-job.
+  local taken = {}
+  for _, other in ipairs(M.active(r, now)) do
+    if other ~= client then taken[other.name] = true end
+  end
+  if renamed or taken[client.name] then
+    local n, display = 1, client.baseName
+    while taken[display] do
+      n = n + 1
+      display = client.baseName .. " (" .. n .. ")"
+    end
+    client.name = display
+  end
   if isNew and r.holder and superseded(r, r.clients[r.holder.id]) then
     r.holder.id = id
   end
