@@ -87,7 +87,8 @@ export function parsePresence(raw: string): Presence | null {
 /**
  * presence as client ownId should see it: without its predecessors (same name, no request since
  * ownId first appeared: a restarted assistant's old process, bridge/writeReservation.lua's
- * successor rule), and without a reservation one of them holds. ownName: this client's name,
+ * successor rule). A reservation a predecessor holds is reported as ownId's, since the AI
+ * Connector hands it over on ownId's next request. ownName: this client's name,
  * for its first call, when the AI Connector hasn't seen it yet: every client of that name then
  * counts as a predecessor.
  */
@@ -99,11 +100,14 @@ export function presenceFor(presence: Presence, ownId: string, ownName: string |
     (own === undefined
       ? a.baseName === ownName
       : a.baseName === own.baseName && own.firstSeenSeconds !== null && a.lastSeenSeconds > own.firstSeenSeconds);
-  const assistants = presence.assistants.filter((a) => !isPredecessor(a));
+  const predecessors = new Set(presence.assistants.filter(isPredecessor).map((a) => a.id));
   const held = presence.reservation;
+  const inherited = held !== null && predecessors.has(held.id);
   return {
-    assistants,
-    reservation: held && assistants.some((a) => a.id === held.id) ? held : null,
+    assistants: presence.assistants
+      .filter((a) => !predecessors.has(a.id))
+      .map((a) => (inherited && a.id === ownId ? { ...a, holdsReservation: true } : a)),
+    reservation: inherited ? { ...held, id: ownId } : held,
   };
 }
 

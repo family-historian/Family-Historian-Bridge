@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { otherAssistants, parsePresence, presenceNote } from "./assistantPresence.js";
+import { otherAssistants, parsePresence, presenceFor, presenceNote } from "./assistantPresence.js";
 
 const ME = "me-1";
 
@@ -60,6 +60,17 @@ describe("a restarted assistant's silent predecessor (same name, no request sinc
     expect(otherAssistants(first, ME, "Claude").map((a) => a.name)).toEqual(["Codex"]);
     expect(presenceNote(first, ME, "read-write", "Claude")).toContain("Codex is also connected");
     expect(presenceNote(first, ME, "read-write", "Claude")).not.toContain("Claude is");
+  });
+
+  it("a reservation it holds counts as this client's: the AI Connector hands it over on this client's next request", () => {
+    const first = parsePresence(
+      reply({
+        assistants: [{ ...oldMe, holdsReservation: true }, codex],
+        reservation: { id: oldMe.id, name: "Claude", job: "fix places", startedAt: "14:02", automatic: false, secondsLeft: 250 },
+      }),
+    )!;
+    expect(presenceFor(first, ME, "Claude").reservation).toMatchObject({ id: ME, job: "fix places" });
+    expect(presenceNote(first, ME, "read-write", "Claude")).toContain('You hold writing ("fix places"');
   });
 
   it("is listed again once it has made a request since this one joined", () => {
