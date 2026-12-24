@@ -163,30 +163,100 @@ wr.touch(r, 'old', 'Claude', T0)
 wr.touch(r, 'new', 'Claude', T0 + 40)
 check(wr.dialogLine(r, T0 + 40) == nil, 'a silent predecessor is not shown as a second assistant')
 
--- a silent same-name holder does not block the restarted assistant
+-- a silent same-name holder still holds against a newcomer without its token, which is told
+-- how to take it back
 r = wr.new()
 wr.touch(r, 'old', 'Claude', T0)
 wr.touch(r, 'codex', 'Codex', T0)
-wr.reserve(r, 'old', 'job', T0)
+wr.reserve(r, 'old', 'job', T0, 'tok')
 wr.touch(r, 'new', 'Claude', T0 + 30)
-check(not contains(wr.writeRefusal(r, 'new', T0 + 30), 'Writing is reserved by Claude'),
-  'a reservation held by the silent predecessor is not held against its successor')
-check(contains(wr.writeRefusal(r, 'codex', T0 + 30), 'Writing is reserved by Claude'),
-  'but still holds against other assistants until it ends')
+local toNew = wr.writeRefusal(r, 'new', T0 + 30)
+check(contains(toNew, 'Writing is reserved by Claude') and contains(toNew, '"reservation" token'),
+  'a same-name newcomer is refused and told to pass the token if the reservation was its own')
+local toCodex = wr.writeRefusal(r, 'codex', T0 + 30)
+check(contains(toCodex, 'Writing is reserved by Claude') and not contains(toCodex, 'token'),
+  'another assistant is refused without the token hint')
+check(wr.expire(r, T0 + wr.LEASE_SECONDS + 1).kind == 'interrupted',
+  'a restart that lost the token waits out the lease')
 
--- a resumed subagent comes back as a new process: its predecessor is hidden from everyone and
--- hands it the reservation
+-- conversations sharing one client id are told apart by the token
+r = wr.new()
+wr.touch(r, 'p', 'Claude', T0)
+wr.touch(r, 'codex', 'Codex', T0)
+wr.reserve(r, 'p', 'job', T0, 'tok')
+check(wr.writeRefusal(r, 'p', T0 + 1, 'tok') == nil, 'the request with the token writes')
+check(contains(wr.writeRefusal(r, 'p', T0 + 1), '"reservation" token'),
+  'a request from the same client id without the token is refused and told to pass it')
+local again, why = wr.reserve(r, 'p', 'other job', T0 + 2)
+check(again == nil and contains(why, 'token') and r.holder.job == 'job',
+  'nor can it reserve over the holder')
+local released, whyNot = wr.release(r, 'p', T0 + 3)
+check(released == nil and contains(whyNot, 'token'), 'nor release it')
+check(wr.reserve(r, 'p', 'job, part 2', T0 + 4, 'tok').job == 'job, part 2' and r.holder.token == 'tok',
+  'the holder reserving again with its token updates the job and keeps the token')
+
+-- only requests that hold a token-bound reservation renew its lease
+r = wr.new()
+wr.touch(r, 'p', 'Claude', T0)
+wr.touch(r, 'codex', 'Codex', T0)
+wr.reserve(r, 'p', 'job', T0, 'tok')
+wr.touch(r, 'p', 'Claude', T0 + 200)
+check(wr.expire(r, T0 + wr.LEASE_SECONDS + 1) ~= nil,
+  'a holder that lost its token cannot keep the reservation alive with token-less requests')
+r = wr.new()
+wr.touch(r, 'p', 'Claude', T0)
+wr.touch(r, 'codex', 'Codex', T0)
+wr.reserve(r, 'p', 'job', T0, 'tok')
+wr.touch(r, 'p', 'Claude', T0 + 200, 'tok')
+check(wr.expire(r, T0 + wr.LEASE_SECONDS + 1) == nil, 'a request with the token renews it')
+
+-- a superseded client still holding the reservation stays listed, so everyone can see who holds it
+r = wr.new()
+wr.touch(r, 'old', 'Claude', T0)
+wr.touch(r, 'codex', 'Codex', T0)
+wr.reserve(r, 'old', 'job', T0, 'tok')
+wr.touch(r, 'new', 'Claude', T0 + 30)
+local listed = wr.status(r, T0 + 30)
+check(#listed.assistants == 3 and listed.reservation.id == 'old' and listed.reservation.name == 'Claude'
+  and r.clients.new.name == 'Claude (2)' and listed.reservation.baseName == 'Claude',
+  'the holding predecessor is still listed, the newcomer is numbered, and the reservation gives its base name')
+wr.expire(r, T0 + wr.LEASE_SECONDS + 1)
+check(#wr.status(r, T0 + wr.LEASE_SECONDS + 1).assistants == 2, 'once its reservation ends it drops out')
+
+-- a token-less reservation (an older Family Historian Bridge) is held by client id
+r = wr.new()
+wr.touch(r, 'a', 'Claude', T0)
+wr.touch(r, 'b', 'Codex', T0)
+wr.reserve(r, 'a', 'job', T0)
+check(wr.writeRefusal(r, 'a', T0, 'stray') == nil and wr.writeRefusal(r, 'b', T0, 'stray') ~= nil,
+  'without a token the client id decides, and a stray token is ignored')
+
+-- a second conversation under the same name is a newcomer, not a successor: it never takes
+-- the reservation over by name
 r = wr.new()
 wr.touch(r, 'a1', 'Worker A', T0)
 wr.touch(r, 'b1', 'Worker B', T0)
-wr.reserve(r, 'a1', 'job A', T0 + 5)
-local handedOver = wr.touch(r, 'a2', 'Worker A', T0 + 60)
-check(r.holder.id == 'a2' and r.holder.job == 'job A', 'a successor takes over its predecessor\'s reservation')
+wr.reserve(r, 'a1', 'job A', T0 + 5, 'tok-a')
+check(wr.touch(r, 'a2', 'Worker A', T0 + 60) == nil and r.holder.id == 'a1',
+  'a same-name newcomer without the token does not take the reservation')
+check(contains(wr.writeRefusal(r, 'a2', T0 + 60), 'reservation'), 'and its writes are refused')
+check(wr.release(r, 'a2', T0 + 60) == nil, 'and it cannot release it')
+wr.touch(r, 'a1', 'Worker A', T0 + 70, 'tok-a')
+check(wr.writeRefusal(r, 'a1', T0 + 70, 'tok-a') == nil, 'the first conversation keeps writing')
+check(wr.release(r, 'a1', T0 + 71, 'tok-a') ~= nil, 'and releases it normally')
+
+-- a restarted server whose conversation still has the token takes its reservation back
+r = wr.new()
+wr.touch(r, 'a1', 'Worker A', T0)
+wr.touch(r, 'b1', 'Worker B', T0)
+wr.reserve(r, 'a1', 'job A', T0 + 5, 'tok-a')
+local handedOver = wr.touch(r, 'a2', 'Worker A', T0 + 60, 'tok-a')
+check(r.holder.id == 'a2' and r.holder.job == 'job A', 'a request carrying the token takes the reservation over')
 check(handedOver and handedOver.kind == 'handedOver' and wr.logText(handedOver) ==
   'Worker A restarted and kept writing (job A, from ' .. os.date('%H:%M', T0 + 5) .. ')',
   'and the handover is logged')
-check(wr.writeRefusal(r, 'a2', T0 + 60) == nil, 'and may write')
-check(wr.release(r, 'a2', T0 + 61) ~= nil, 'and release it')
+check(wr.writeRefusal(r, 'a2', T0 + 60, 'tok-a') == nil, 'and may write')
+check(wr.release(r, 'a2', T0 + 61, 'tok-a') ~= nil, 'and release it')
 local othersOfB = wr.others(r, 'b1', T0 + 61)
 check(#othersOfB == 1 and othersOfB[1].id == 'a2', 'another assistant sees only the successor')
 check(#wr.status(r, T0 + 61).assistants == 2, 'the VERSION status leaves the predecessor out')

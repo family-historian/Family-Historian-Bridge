@@ -233,6 +233,7 @@ export type CheckBridgeVersionResult =
   // port: the port the chosen AI Connector answered on (bridgeDiscovery.ts), for the request
   // that follows; null when the reply doesn't say, and the client's default port is used.
   // clients: the Bridge tracks clients, so requests carry client=/assistant= (bridgeClient.ts).
+  // reservationTokens: requests may also carry reservation=.
   // presenceNote: the other-assistants notice alone (also in note), for describe_project.
   | {
       block: null;
@@ -241,6 +242,7 @@ export type CheckBridgeVersionResult =
       handshake: boolean;
       port: number | null;
       clients: boolean;
+      reservationTokens: boolean;
       presenceNote: string | null;
     };
 
@@ -303,6 +305,7 @@ export async function checkBridgeVersion(
   const handshake = bridgeSupportsHandshake(raw);
   const port = replyField(raw, "port", (v): v is number => typeof v === "number" && Number.isInteger(v));
   const readOnlyReason = replyField(raw, "readOnlyReason", (v): v is string => typeof v === "string" && v !== "");
+  const reservationTokens = replyField(raw, "reservationTokens", (v): v is true => v === true) === true;
   const reported = parsePresence(raw);
   // This process's own name, for its first call (before the AI Connector has registered it).
   const own = clientIdentity.forTool(null);
@@ -326,7 +329,7 @@ export async function checkBridgeVersion(
   const accessMode = outcome.status === "match" || outcome.status === "warn" || outcome.status === "block"
     ? outcome.accessMode
     : null;
-  const presenceLine = presence ? presenceNote(presence, own.id, accessMode) : null;
+  const presenceLine = presence ? presenceNote(presence, own.id, accessMode, own.name) : null;
 
   let note: string | null;
   switch (outcome.status) {
@@ -353,7 +356,11 @@ export async function checkBridgeVersion(
     note = note === null ? forced : `${note}\n\n${forced}`;
   }
   if (presenceLine !== null) note = note === null ? presenceLine : `${note}\n\n${presenceLine}`;
-  return { block: null, note, bridgeState, handshake, port, clients: presence !== null, presenceNote: presenceLine };
+  const clients = presence !== null;
+  return {
+    block: null, note, bridgeState, handshake, port, clients,
+    reservationTokens: clients && reservationTokens, presenceNote: presenceLine,
+  };
 }
 
 /** The refusal/warning text for a Bridge plugin older than the server at major.minor. */
@@ -393,6 +400,7 @@ export interface BridgeScriptDeps {
       handshake?: boolean;
       port?: number;
       client?: ClientIdentity;
+      reservation?: string;
     },
   ) => Promise<string>;
   /** VERSION reply of the AI Connector for `project` (bridgeDiscovery.ts's queryChosenBridgeVersion). */
@@ -401,6 +409,8 @@ export interface BridgeScriptDeps {
   tool?: string;
   // The tool's project parameter, when given; each tool's handler sets it.
   project?: string;
+  // run_lua's reservation argument, sent only to a Bridge that takes tokens.
+  reservation?: string;
 }
 
 /** Binds `project` into a queryBridgeVersion call, leaving the call bare when it's absent. */
@@ -454,11 +464,13 @@ export async function checkVersionThenRunScript(
       handshake?: boolean;
       port?: number;
       client?: ClientIdentity;
+      reservation?: string;
     } = {};
     if (assistant) options.assistant = assistant;
     if (versionCheck.handshake) options.handshake = true;
     if (versionCheck.port !== null) options.port = versionCheck.port;
     if (versionCheck.clients) options.client = { id: clientIdentity.id, name: assistant ?? null };
+    if (versionCheck.reservationTokens && deps.reservation) options.reservation = deps.reservation;
     raw = await (Object.keys(options).length > 0
       ? deps.runLuaOnBridge(script, options)
       : deps.runLuaOnBridge(script));

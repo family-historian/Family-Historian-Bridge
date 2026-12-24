@@ -367,6 +367,13 @@ It's tested manually, inside FH:
    an interrupted entry with "the Session stopped". Then `undo_commits` over the Commits on
    both sides of those entries and confirm the note's reservation lines come back after the
    undo.
+4c. Reservation tokens (issue #222): with two assistants connected, have the first reserve and
+   note the `reservation` token in its result. A first-assistant write without the token is
+   refused and told to pass it; with it, it works. Start a second conversation under the same
+   assistant name (for example a second Codex session with the same `FH_ASSISTANT_NAME`): its
+   write is refused, and the first's reservation stays with the first. Restart the first's
+   server (quit and reopen its app), then write passing the same token: the note gains
+   "<first> restarted and kept writing", and the write goes through.
 5. From a terminal, send a trivial script and confirm the JSON comes back correctly:
    ```bash
    python3 -c "

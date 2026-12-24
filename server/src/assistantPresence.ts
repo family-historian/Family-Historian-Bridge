@@ -14,6 +14,8 @@ export interface AssistantInfo {
 export interface ReservationInfo {
   id: string;
   name: string;
+  /** The holder's name without the " (2)" numbering; null from a Bridge that doesn't send it. */
+  baseName: string | null;
   job: string;
   /** HH:MM, the AI Connector's local time. */
   startedAt: string;
@@ -56,6 +58,7 @@ function asReservation(value: unknown): ReservationInfo | null {
   return {
     id: value.id,
     name: value.name,
+    baseName: typeof value.baseName === "string" ? value.baseName : null,
     job: typeof value.job === "string" ? value.job : "",
     startedAt: typeof value.startedAt === "string" ? value.startedAt : "",
     automatic: value.automatic === true,
@@ -85,21 +88,18 @@ export function parsePresence(raw: string): Presence | null {
 /**
  * presence as client ownId should see it. The AI Connector already leaves out a restarted
  * assistant's old process once the new one has made a request (bridge/writeReservation.lua's
- * successor rule); before that, on ownId's first call, every client named ownName is that old
- * process, so it is left out here, and a reservation it holds is reported as ownId's, since the
- * AI Connector hands it over on ownId's next request.
+ * successor rule); before that, on ownId's first call, every client named ownName is taken to
+ * be that old process and left out here, unless it holds the reservation: that stays its own
+ * until a request carrying the reservation's token takes it over, so it stays listed.
  */
 export function presenceFor(presence: Presence, ownId: string, ownName: string | null = null): Presence {
   const seen = presence.assistants.some((a) => a.id === ownId);
-  const isPredecessor = (a: AssistantInfo) => !seen && ownName !== null && a.baseName === ownName;
-  const predecessors = new Set(presence.assistants.filter(isPredecessor).map((a) => a.id));
-  const held = presence.reservation;
-  const inherited = held !== null && predecessors.has(held.id);
+  const holderId = presence.reservation?.id ?? null;
+  const isPredecessor = (a: AssistantInfo) =>
+    !seen && ownName !== null && a.baseName === ownName && a.id !== holderId;
   return {
-    assistants: presence.assistants
-      .filter((a) => !predecessors.has(a.id))
-      .map((a) => (inherited && a.id === ownId ? { ...a, holdsReservation: true } : a)),
-    reservation: inherited ? { ...held, id: ownId } : held,
+    assistants: presence.assistants.filter((a) => !isPredecessor(a)),
+    reservation: presence.reservation,
   };
 }
 
@@ -136,19 +136,26 @@ export function presenceNote(
 ): string | null {
   const presence = presenceFor(seen, ownId, ownName);
   const others = presence.assistants.filter((a) => a.id !== ownId);
+  const held = presence.reservation;
+  // A holder the AI Connector no longer lists (an older AI Connector hid a predecessor) is still named.
+  if (held && held.id !== ownId && !others.some((a) => a.id === held.id)) {
+    others.push({ id: held.id, name: held.name, baseName: held.baseName, lastSeenSeconds: 0, holdsReservation: true });
+  }
   if (others.length === 0) return null;
   const names = joinNames(others.map((a) => a.name));
   const verb = others.length === 1 ? "is" : "are";
-  const held = presence.reservation;
 
   if (held && held.id === ownId) {
     const release = 'call write_reservation with action "release" as soon as this job is done, so the others can write.';
     return held.automatic
       ? `${names} has joined this project. You hold writing for your work in progress; ${release}`
-      : `${names} ${verb} also connected to this project. You hold writing ("${held.job}"); ${release}`;
+      : `${names} ${verb} also connected to this project. Writing is reserved through your connection ("${held.job}"). If you reserved it, pass its "reservation" token on each write (without it your writes are refused), and ${release}`;
   }
   if (held) {
-    return `${names} ${verb} also connected to this project. ${held.name} holds writing ("${held.job}", since ${held.startedAt}); it ends when ${held.name} releases it or within ${minutes(held.secondsLeft)} if ${held.name} goes quiet. You can still read; your writes and undo_commits are refused until then.`;
+    const own = ownName !== null && (held.baseName ?? held.name) === ownName
+      ? ` If you reserved it before a restart, pass its "reservation" token to take it back.`
+      : "";
+    return `${names} ${verb} also connected to this project. ${held.name} holds writing ("${held.job}", since ${held.startedAt}); it ends when ${held.name} releases it or within ${minutes(held.secondsLeft)} if ${held.name} goes quiet. You can still read; your writes and undo_commits are refused until then.${own}`;
   }
   if (accessMode !== "read-write") return `${names} ${verb} also connected to this project.`;
   return `${names} ${verb} also connected to this project. Writing needs the reservation: before writing, call write_reservation with action "reserve" and a short description of the job, and release it when done.`;

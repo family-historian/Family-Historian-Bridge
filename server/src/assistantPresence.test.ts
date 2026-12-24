@@ -21,7 +21,7 @@ describe("parsePresence", () => {
     const reservation = { id: "codex-1", name: "Codex", job: "fix places", startedAt: "14:02", automatic: false, secondsLeft: 280 };
     expect(parsePresence(reply({ assistants: [me, codex], reservation }))).toEqual({
       assistants: [me, codex].map((a) => ({ ...a, baseName: null })),
-      reservation,
+      reservation: { ...reservation, baseName: null },
     });
   });
 });
@@ -52,15 +52,32 @@ describe("this client's first call, before the AI Connector has seen it", () => 
     expect(presenceNote(first, ME, "read-write", "Claude")).not.toContain("Claude is");
   });
 
-  it("counts a reservation the predecessor holds as this client's: the AI Connector hands it over on this client's next request", () => {
+  it("does not count a reservation the same-name client holds as this one's: only its token hands it over", () => {
     const first = parsePresence(
       reply({
         assistants: [{ ...oldMe, holdsReservation: true }, codex],
         reservation: { id: oldMe.id, name: "Claude", job: "fix places", startedAt: "14:02", automatic: false, secondsLeft: 250 },
       }),
     )!;
-    expect(presenceFor(first, ME, "Claude").reservation).toMatchObject({ id: ME, job: "fix places" });
-    expect(presenceNote(first, ME, "read-write", "Claude")).toContain('You hold writing ("fix places"');
+    expect(presenceFor(first, ME, "Claude").reservation).toMatchObject({ id: oldMe.id, job: "fix places" });
+    expect(otherAssistants(first, ME, "Claude").map((a) => a.name)).toEqual(["Claude", "Codex"]);
+    const note = presenceNote(first, ME, "read-write", "Claude")!;
+    expect(note).toContain("Claude holds writing");
+    expect(note).toContain('"reservation" token');
+  });
+
+  it("tells a restarted assistant who holds writing even when the holder is the only other client", () => {
+    const first = parsePresence(
+      reply({
+        assistants: [{ ...oldMe, name: "Claude (2)", holdsReservation: true }],
+        reservation: {
+          id: oldMe.id, name: "Claude (2)", baseName: "Claude", job: "fix places", startedAt: "14:02", automatic: false, secondsLeft: 250,
+        },
+      }),
+    )!;
+    const note = presenceNote(first, ME, "read-write", "Claude")!;
+    expect(note).toContain("Claude (2) holds writing");
+    expect(note).toContain('"reservation" token');
   });
 
   it("once the AI Connector lists this client, takes its list as it is", () => {

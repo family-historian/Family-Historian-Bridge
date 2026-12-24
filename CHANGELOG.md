@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- `write_reservation` "reserve" now returns a `reservation` token. The holder passes it as `reservation` on `run_lua`, `undo_commits` and `write_reservation`. Without the token, even its own writes are refused. A second conversation under the same assistant name, or one sharing the same Family Historian Bridge process, no longer takes over or uses another conversation's reservation. A restarted conversation takes its reservation back by passing the token. The Session Log says "restarted and kept writing" only then. (#222)
+
 ### Fixed
 
 - AI Connector finds Claude Desktop installed from the Microsoft Store (alias `claude-desktop-msstore.exe`), installs the Family Historian Bridge with it, and reports the version installed in that Claude rather than a stale copy left by an earlier install (#221).

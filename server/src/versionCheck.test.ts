@@ -559,6 +559,30 @@ describe("other assistants and write reservations (#217)", () => {
     });
   });
 
+  it("sends the reservation token only to a Bridge that takes them", async () => {
+    const calls: unknown[] = [];
+    const run = (reply: string) =>
+      runVersionCheckedScript(
+        {
+          runLuaOnBridge: async (_script, options) => {
+            calls.push(options);
+            return "1";
+          },
+          queryBridgeVersion: async () => reply,
+          reservation: "tok",
+        },
+        "0.4.0",
+        "return 1",
+        "Claude",
+      );
+    await run(JSON.stringify({ ...JSON.parse(presenceReply), reservationTokens: true }));
+    await run(presenceReply);
+    expect(calls).toEqual([
+      { assistant: "Claude", handshake: true, client: { id: CLIENT_ID, name: "Claude" }, reservation: "tok" },
+      { assistant: "Claude", handshake: true, client: { id: CLIENT_ID, name: "Claude" } },
+    ]);
+  });
+
   it("reports no other assistants and sends no client for a Bridge that does not track them", async () => {
     const check = await checkBridgeVersion(async () => '{"version":"0.4.0"}', "0.4.0");
     expect(check).toMatchObject({ block: null, clients: false, note: null, bridgeState: { otherAssistants: null } });

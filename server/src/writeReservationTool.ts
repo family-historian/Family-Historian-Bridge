@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -27,9 +28,18 @@ const defaultDeps: WriteReservationDeps = {
 
 export const WRITE_RESERVATION_DESCRIPTION = `Reserve writing to the Family Historian project while another AI assistant is connected to the same AI Connector, so a job spanning several run_lua calls isn't interleaved with its writes. Only needed when describe_project or a tool result says another assistant is connected; with one assistant, nothing needs reserving.
 
-action "reserve" (with "job", a short description of the work) takes the reservation; only one assistant holds it at a time. While it's held, the other assistants can still read, but their writes and undo_commits are refused. action "release" gives it up: release as soon as the job is done. action "status" reports the connected assistants and who holds writing.
+action "reserve" (with "job", a short description of the work) takes the reservation; only one assistant holds it at a time. While it's held, the other assistants can still read, but their writes and undo_commits are refused. The result carries a "reservation" token: pass it as "reservation" on every run_lua, undo_commits and write_reservation call until you release, or your own writes are refused too. action "release" gives it up: release as soon as the job is done. action "status" reports the connected assistants and who holds writing.
 
 A reservation also ends after 5 minutes without a request from its holder, or when the user clicks Stop. Each run_lua call is still its own commit: a reservation doesn't make a job one undoable step. ${PROJECT_PARAM_SENTENCE}`;
+
+/** The reservation argument of run_lua, undo_commits and write_reservation. */
+export const RESERVATION_PARAM = z
+  .string()
+  .regex(/^[A-Za-z0-9-]{1,40}$/)
+  .optional()
+  .describe(
+    'The token write_reservation "reserve" returned. Pass it on every call while you hold the reservation; omit it otherwise.',
+  );
 
 const OLD_BRIDGE_MESSAGE = `The running AI Connector does not support write reservations. Tell the user: ${UPDATE_BUTTON_STEPS}.`;
 
@@ -41,7 +51,7 @@ function withoutPresence(note: string | null, presenceNote: string | null): stri
 }
 
 export async function handleWriteReservation(
-  input: { action: "reserve" | "release" | "status"; job?: string; project?: string },
+  input: { action: "reserve" | "release" | "status"; job?: string; reservation?: string; project?: string },
   deps: WriteReservationDeps = defaultDeps,
   clientName?: string | null,
 ): Promise<CallToolResult> {
@@ -70,6 +80,11 @@ export async function handleWriteReservation(
   const options: RunLuaOnBridgeOptions = { client: clientIdentity.forTool(clientName) };
   if (versionCheck.handshake) options.handshake = true;
   if (versionCheck.port !== null) options.port = versionCheck.port;
+  // A reserve without the holder's token gets a new one, which a held reservation refuses.
+  if (versionCheck.reservationTokens) {
+    const reservation = input.reservation ?? (input.action === "reserve" ? randomUUID() : undefined);
+    if (reservation !== undefined) options.reservation = reservation;
+  }
 
   let raw: string;
   try {
@@ -92,7 +107,11 @@ export async function handleWriteReservation(
   if (typeof obj.error === "string") {
     return appendVersionNote(textResult(`${input.action === "reserve" ? "Reserve" : "Release"} refused: ${obj.error}`, true), note);
   }
-  return appendVersionNote(textResult(JSON.stringify(obj)), note);
+  const token = typeof obj.reservation === "string" ? obj.reservation : null;
+  const tokenNote = token === null
+    ? null
+    : `Until you release it, pass "reservation": "${token}" on every run_lua, undo_commits and write_reservation call. Without it your writes are refused.`;
+  return appendVersionNote(textResult(JSON.stringify(obj)), tokenNote === null ? note : note === null ? tokenNote : `${tokenNote}\n\n${note}`);
 }
 
 export function registerWriteReservationTool(server: McpServer, deps: WriteReservationDeps = defaultDeps): void {
@@ -109,6 +128,7 @@ export function registerWriteReservationTool(server: McpServer, deps: WriteReser
           .max(100)
           .optional()
           .describe('For "reserve": a short description of the work, e.g. "merge duplicate Smith families".'),
+        reservation: RESERVATION_PARAM,
         project: z.string().optional().describe(PROJECT_PARAM_DESCRIPTION),
       },
     },

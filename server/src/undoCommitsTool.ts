@@ -8,11 +8,12 @@ import { SERVER_VERSION } from "./serverVersion.js";
 import { clientIdentity, type ClientIdentity } from "./clientIdentity.js";
 import { appendVersionNote, checkBridgeVersion, queryForProject } from "./versionCheck.js";
 import { UPDATE_BUTTON_STEPS } from "./updateCheck.js";
+import { RESERVATION_PARAM } from "./writeReservationTool.js";
 
 export interface UndoCommitsDeps {
   undoOnBridge: (
     count: number,
-    options?: { handshake?: boolean; port?: number; client?: ClientIdentity },
+    options?: { handshake?: boolean; port?: number; client?: ClientIdentity; reservation?: string },
   ) => Promise<string>;
   queryBridgeVersion: (project?: string) => Promise<string>;
 }
@@ -50,7 +51,7 @@ function reshape(parsed: Record<string, unknown>): Record<string, unknown> {
 const OLD_BRIDGE_REJECTION_MESSAGE = "expected STOP or LUA <n>";
 
 export async function handleUndoCommits(
-  input: { count?: number; project?: string },
+  input: { count?: number; reservation?: string; project?: string },
   deps: UndoCommitsDeps = defaultDeps,
   clientName?: string | null,
 ): Promise<CallToolResult> {
@@ -65,10 +66,11 @@ export async function handleUndoCommits(
 
   let raw: string;
   try {
-    const options: { handshake?: boolean; port?: number; client?: ClientIdentity } = {};
+    const options: { handshake?: boolean; port?: number; client?: ClientIdentity; reservation?: string } = {};
     if (versionCheck.handshake) options.handshake = true;
     if (versionCheck.port !== null) options.port = versionCheck.port;
     if (versionCheck.clients) options.client = clientIdentity.forTool(clientName);
+    if (versionCheck.reservationTokens && input.reservation) options.reservation = input.reservation;
     raw = await (Object.keys(options).length > 0 ? deps.undoOnBridge(count, options) : deps.undoOnBridge(count));
   } catch (err) {
     return describeBridgeConnectionError(err, "undo_commits");
@@ -115,6 +117,7 @@ export function registerUndoCommitsTool(
           .describe(
             "How many of the newest commits to undo. Default 1. Confirm with the user before using more than 1.",
           ),
+        reservation: RESERVATION_PARAM,
         project: z.string().optional().describe(PROJECT_PARAM_DESCRIPTION),
       },
     },

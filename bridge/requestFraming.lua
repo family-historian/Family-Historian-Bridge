@@ -13,7 +13,8 @@
 -- RESERVE client=<id> job=<text> / RELEASE client=<id> -- no body. Take or give up the
 --              Session's write reservation (write_reservation's requests; writeReservation.lua).
 -- Every AI request (LUA, LUA_RO, UNDO, RESERVE, RELEASE) may carry `client=<id>` (the
--- Family Historian Bridge's random per-process id) and `assistant=<name>`.
+-- Family Historian Bridge's random per-process id), `assistant=<name>` and
+-- `reservation=<token>` (the write reservation's token).
 -- VERSION <server-version> -- sent as its own connection ahead of every
 --                             LUA/LUA_RO request, carrying the server's version so each
 --                             side can compare it against its own (see versionCompare.lua
@@ -27,8 +28,8 @@ local M = {}
 --   { kind = "lua", byteCount = <n>, forceReadOnly = <bool>, assistant = <string|nil>, handshake = <bool> }
 --   { kind = "undo", count = <n>, handshake = <bool> }   -- n >= 1
 --   { kind = "reserve", job = <string>, handshake = <bool> } / { kind = "release", handshake = <bool> }
--- lua/undo/reserve/release also carry client = <string|nil> and assistant = <string|nil>; reserve
--- and release require a client.
+-- lua/undo/reserve/release also carry client, assistant and reservation (each <string|nil>);
+-- reserve and release require a client.
 -- handshake is true when the header carries `ready=1`: the Bridge then replies READY before the
 -- body (LUA/LUA_RO) or go-ahead line (UNDO) is read, so a request whose client gave up while it
 -- sat in the accept queue never runs.
@@ -49,7 +50,8 @@ function M.parse(header)
     local job = isReserve and M.decodeText(options.job, 100) or nil
     if isReserve and not job then return nil end
     return { kind = isReserve and "reserve" or "release", job = job, client = options.client,
-      assistant = M.decodeAssistant(options.assistant), handshake = options.handshake }
+      assistant = M.decodeAssistant(options.assistant), handshake = options.handshake,
+      reservation = options.reservation }
   end
 
   local verb, count, rest = header:match("^(%u[%u_]*) (%d+)(.*)$")
@@ -60,7 +62,7 @@ function M.parse(header)
     if verb == "UNDO" then
       if count < 1 then return nil end
       return { kind = "undo", count = count, handshake = options.handshake, client = options.client,
-        assistant = M.decodeAssistant(options.assistant) }
+        assistant = M.decodeAssistant(options.assistant), reservation = options.reservation }
     end
     return {
       kind = "lua",
@@ -68,6 +70,7 @@ function M.parse(header)
       forceReadOnly = verb == "LUA_RO",
       assistant = M.decodeAssistant(options.assistant),
       client = options.client,
+      reservation = options.reservation,
       handshake = options.handshake,
     }
   end
@@ -81,9 +84,9 @@ function M.parse(header)
 end
 
 -- Parses the optional space-separated tokens after a header's verb and count: `ready=1` (the
--- request uses the READY handshake), `client=<id>` (letters, digits, hyphens; at most 40),
--- `assistant=<percent-encoded name>` and, when allowJob, `job=<percent-encoded text>`. Returns
--- { handshake = bool, client, assistant, job }, or nil when any other token appears (or one
+-- request uses the READY handshake), `client=<id>` and `reservation=<token>` (each letters,
+-- digits, hyphens; at most 40), `assistant=<percent-encoded name>` and, when allowJob,
+-- `job=<percent-encoded text>`. Returns { handshake = bool, client, reservation, assistant, job }, or nil when any other token appears (or one
 -- appears twice), so an unknown token is still malformed framing.
 function M.parseOptions(rest, allowJob)
   local options = { handshake = false }
@@ -91,8 +94,9 @@ function M.parseOptions(rest, allowJob)
     local key, value = token:match("^(%l+)=(%S*)$")
     if token == "ready=1" and not options.handshake then
       options.handshake = true
-    elseif key == "client" and not options.client and value:match("^[%w%-]+$") and #value <= 40 then
-      options.client = value
+    elseif (key == "client" or key == "reservation") and not options[key]
+      and value:match("^[%w%-]+$") and #value <= 40 then
+      options[key] = value
     elseif key == "assistant" and not options.assistant then
       options.assistant = value
     elseif key == "job" and allowJob and not options.job then
@@ -102,6 +106,7 @@ function M.parseOptions(rest, allowJob)
     end
   end
   if rest ~= "" and not rest:match("^ %S") then return nil end
+  if options.reservation and not options.client then return nil end
   return options
 end
 

@@ -59,13 +59,19 @@ export interface RunLuaOnBridgeOptions {
    * reject the tokens. Replaces `assistant` when given.
    */
   client?: ClientIdentity;
+  /**
+   * The write reservation's token, sent as `reservation=<token>` after the client
+   * tokens, and only with them. Set only when the VERSION reply says `reservationTokens: true`.
+   */
+  reservation?: string;
 }
 
-/** The ` client=… assistant=…` header tokens for options.client, or "". */
+/** The ` client=… assistant=… reservation=…` header tokens for options.client, or "". */
 function clientTokens(options: RunLuaOnBridgeOptions): string {
   if (!options.client) return "";
   const name = options.client.name ? ` assistant=${encodeURIComponent(options.client.name)}` : "";
-  return ` client=${options.client.id}${name}`;
+  const reservation = options.reservation ? ` reservation=${options.reservation}` : "";
+  return ` client=${options.client.id}${name}${reservation}`;
 }
 
 /** Sends a bodyless header that, with the handshake, waits for READY and then says GO. */

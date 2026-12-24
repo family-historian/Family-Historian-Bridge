@@ -38,6 +38,15 @@ describe("handleUndoCommits handshake", () => {
 
     expect(undo.mock.calls).toEqual([[2, { handshake: true }], [2]]);
   });
+
+  it("sends the reservation token only to an AI Connector that takes them", async () => {
+    const undo = vi.fn(async (_count: number, _options?: { reservation?: string }) => reply);
+    const version = (fields: Record<string, unknown>) => async () =>
+      JSON.stringify({ version: SERVER_VERSION, clients: true, assistants: [], ...fields });
+    await handleUndoCommits({ reservation: "tok" }, { undoOnBridge: undo, queryBridgeVersion: version({ reservationTokens: true }) });
+    await handleUndoCommits({ reservation: "tok" }, { undoOnBridge: undo, queryBridgeVersion: version({}) });
+    expect(undo.mock.calls.map(([, options]) => options?.reservation)).toEqual(["tok", undefined]);
+  });
 });
 
 describe("handleUndoCommits", () => {

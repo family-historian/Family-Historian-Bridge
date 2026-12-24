@@ -6,6 +6,7 @@ import { clientIdentity } from "./clientIdentity.js";
 import { PROJECT_PARAM_DESCRIPTION, queryChosenBridgeVersion } from "./bridgeDiscovery.js";
 import { SERVER_VERSION } from "./serverVersion.js";
 import { runVersionCheckedScript, type BridgeScriptDeps } from "./versionCheck.js";
+import { RESERVATION_PARAM } from "./writeReservationTool.js";
 
 export type RunLuaDeps = BridgeScriptDeps;
 
@@ -31,13 +32,18 @@ Call fhBridge.logActivity(ptrRecord, action) after every record-touching action,
 If a person is redacted/Excluded, stop. Never get their data another way.`;
 
 export async function handleRunLua(
-  input: { script: string; assistant?: string; project?: string },
+  input: { script: string; assistant?: string; reservation?: string; project?: string },
   deps: RunLuaDeps = defaultDeps,
   clientName?: string | null,
 ): Promise<CallToolResult> {
   const assistant = clientIdentity.forRunLua(input.assistant, clientName).name;
   return runVersionCheckedScript(
-    { ...deps, tool: "run_lua", ...(input.project !== undefined ? { project: input.project } : {}) },
+    {
+      ...deps,
+      tool: "run_lua",
+      ...(input.project !== undefined ? { project: input.project } : {}),
+      ...(input.reservation !== undefined ? { reservation: input.reservation } : {}),
+    },
     SERVER_VERSION,
     input.script,
     assistant,
@@ -64,6 +70,7 @@ export function registerRunLuaTool(
           .describe(
             "Your own name as an AI assistant (e.g. Claude, Codex, ChatGPT, Gemini). Titles the session's Research Note log; pass it on every call.",
           ),
+        reservation: RESERVATION_PARAM,
         project: z.string().optional().describe(PROJECT_PARAM_DESCRIPTION),
       },
     },

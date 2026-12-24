@@ -34,4 +34,6 @@
 - **write_reservation** (#217): `action` reserve (needs `job`) / release / status. status reads
   the VERSION reply only (no request). Only matters when describe_project's
   `bridgeState.otherAssistants` or a tool note names another assistant; refused when the AI
-  Connector's VERSION reply lacks `clients: true`.
+  Connector's VERSION reply lacks `clients: true`. Reserve returns a `reservation` token
+  (#222): with `reservationTokens: true` in VERSION, the holder must pass it on run_lua /
+  undo_commits / write_reservation; only the token (never a same name) hands a reservation over.

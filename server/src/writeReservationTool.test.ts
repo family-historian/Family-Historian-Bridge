@@ -88,6 +88,40 @@ describe("write_reservation", () => {
     expect(text(result)).toContain("Codex holds writing");
   });
 
+  describe("with an AI Connector that takes reservation tokens", () => {
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+    it("reserve sends a new token, returns the one the AI Connector stored, and says to pass it", async () => {
+      const { d, sent } = deps(
+        versionReply({ reservationTokens: true }),
+        '{"reserved":true,"job":"fix places","leaseSeconds":300,"reservation":"stored-tok"}',
+      );
+      const result = await handleWriteReservation({ action: "reserve", job: "fix places" }, d, "Claude");
+      expect((sent[0]!.options as { reservation?: string }).reservation).toMatch(UUID);
+      expect(JSON.parse(text(result).split("\n\n")[0]!)).toMatchObject({ reserved: true, reservation: "stored-tok" });
+      expect(text(result)).toContain('"reservation": "stored-tok"');
+      expect(text(result)).toContain("run_lua");
+    });
+
+    it("reserve again with the token sends that token", async () => {
+      const { d, sent } = deps(versionReply({ reservationTokens: true }));
+      await handleWriteReservation({ action: "reserve", job: "fix places", reservation: "my-tok" }, d, "Claude");
+      expect((sent[0]!.options as { reservation?: string }).reservation).toBe("my-tok");
+    });
+
+    it("release sends the token", async () => {
+      const { d, sent } = deps(versionReply({ reservationTokens: true }), '{"released":true,"job":"fix places"}');
+      await handleWriteReservation({ action: "release", reservation: "my-tok" }, d, "Claude");
+      expect((sent[0]!.options as { reservation?: string }).reservation).toBe("my-tok");
+    });
+  });
+
+  it("sends no token to an AI Connector that does not take them", async () => {
+    const { d, sent } = deps(versionReply());
+    await handleWriteReservation({ action: "release", reservation: "my-tok" }, d, "Claude");
+    expect((sent[0]!.options as { reservation?: string }).reservation).toBeUndefined();
+  });
+
   it("tells the agent when the AI Connector predates write reservations", async () => {
     const { d, sent } = deps(JSON.stringify({ version: SERVER_VERSION, handshake: true }));
     const result = await handleWriteReservation({ action: "reserve", job: "x" }, d, "Claude");

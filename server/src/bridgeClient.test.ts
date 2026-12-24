@@ -401,6 +401,38 @@ describe("READY handshake", () => {
     expect(release.seen.firstBytes).toBe("RELEASE ready=1 client=c0ffee-1 assistant=Claude%20Code\n");
   });
 
+  it("adds reservation= after the client tokens on LUA, UNDO, RESERVE and RELEASE when a token is given", async () => {
+    const reservation = "3f2a9c1e-0b7d-4e5f-9a8b-1c2d3e4f5a6b";
+    const lua = await startHandshakeBridge(() => "{}");
+    await runLuaOnBridge("return 1", { port: lua.port, handshake: true, client, reservation });
+    await lua.close();
+    expect(lua.seen.firstBytes).toBe(`LUA 8 ready=1 client=c0ffee-1 assistant=Claude%20Code reservation=${reservation}\n`);
+
+    const undo = await startHandshakeBridge(() => "{}");
+    await undoOnBridge(1, { port: undo.port, handshake: true, client, reservation });
+    await undo.close();
+    expect(undo.seen.firstBytes).toBe(`UNDO 1 ready=1 client=c0ffee-1 assistant=Claude%20Code reservation=${reservation}\n`);
+
+    const reserve = await startHandshakeBridge(() => '{"reserved":true}');
+    await reserveOnBridge("x", { port: reserve.port, handshake: true, client, reservation });
+    await reserve.close();
+    expect(reserve.seen.firstBytes).toBe(
+      `RESERVE ready=1 client=c0ffee-1 assistant=Claude%20Code reservation=${reservation} job=x\n`,
+    );
+
+    const release = await startHandshakeBridge(() => '{"released":true}');
+    await releaseOnBridge({ port: release.port, handshake: true, client, reservation });
+    await release.close();
+    expect(release.seen.firstBytes).toBe(`RELEASE ready=1 client=c0ffee-1 assistant=Claude%20Code reservation=${reservation}\n`);
+  });
+
+  it("sends no reservation= without a client, since an AI Connector that predates clients rejects it", async () => {
+    const lua = await startHandshakeBridge(() => "{}");
+    await runLuaOnBridge("return 1", { port: lua.port, handshake: true, reservation: "tok" });
+    await lua.close();
+    expect(lua.seen.firstBytes).toBe("LUA 8 ready=1\n");
+  });
+
   it("does not send the body when the Bridge answers with something other than READY", async () => {
     const bridge = await startHandshakeBridge(() => "", '{"error":"expected STOP or LUA <n>"}\n');
     const result = await runLuaOnBridge("return 1", { port: bridge.port, handshake: true });

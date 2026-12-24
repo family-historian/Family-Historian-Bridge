@@ -630,7 +630,8 @@ end
 -- error to re-raise when that log entry could not be discarded safely.
 local function touchClient(request)
     if not request.client then return nil end
-    return logReservationEvent(writeReservation.touch(reservations, request.client, request.assistant, os.time()))
+    return logReservationEvent(writeReservation.touch(reservations, request.client, request.assistant, os.time(),
+        request.reservation))
 end
 
 -- Bodyless requests that change the Session's state: UNDO, RESERVE, RELEASE.
@@ -646,15 +647,17 @@ local function handleReservation(request)
     end
     local event, refusal
     if reserving then
-        event, refusal = writeReservation.reserve(reservations, request.client, request.job, now)
+        event, refusal = writeReservation.reserve(reservations, request.client, request.job, now, request.reservation)
     else
-        event, refusal = writeReservation.release(reservations, request.client, now)
+        event, refusal = writeReservation.release(reservations, request.client, now, request.reservation)
     end
     if not event then return { error = refusal } end
     local rethrowErr = logReservationEvent(event)
     if rethrowErr then return { error = rethrowErr, writeSessionRolledBack = true }, rethrowErr end
     if reserving then
-        return { reserved = true, job = event.job, leaseSeconds = writeReservation.LEASE_SECONDS }
+        -- The stored token, which a reserve again keeps: the one later requests must carry.
+        return { reserved = true, job = event.job, leaseSeconds = writeReservation.LEASE_SECONDS,
+            reservation = reservations.holder.token }
     end
     return { released = true, job = event.job }
 end
@@ -756,7 +759,8 @@ function timPoll:action_cb()
         local response
         if not rethrowErr then
             if request.kind == "undo" then
-                local refusal = writeReservation.writeRefusal(reservations, request.client, os.time())
+                local refusal = writeReservation.writeRefusal(reservations, request.client, os.time(),
+                    request.reservation)
                 if refusal then
                     response = { error = refusal }
                 else
@@ -787,12 +791,14 @@ function timPoll:action_cb()
         -- bridgeState can surface it without a second connection.
         -- project and port let the server tell apart several running instances.
         -- clients: requests may carry client=/assistant=, and RESERVE/RELEASE exist;
+        -- reservationTokens: they may also carry reservation=;
         -- assistants/reservation let each Family Historian Bridge tell its assistant about others.
         local presence = writeReservation.status(reservations, os.time())
         client:send(json.encode({ version = BRIDGE_VERSION, accessMode = currentAccessMode(),
             privacySettings = currentPrivacySettings(), handshake = true,
             project = fhGetContextInfo("CI_PROJECT_NAME") or "", port = listeningPort,
-            readOnlyReason = readOnlyReason, clients = true, assistants = presence.assistants,
+            readOnlyReason = readOnlyReason, clients = true, reservationTokens = true,
+            assistants = presence.assistants,
             reservation = presence.reservation }) .. "\n")
         client:close()
         if severity == "match" then
@@ -847,7 +853,7 @@ function timPoll:action_cb()
     local accessMode = requestFraming.resolveAccessMode(request, currentAccessMode())
     -- With two or more assistants active, writing needs the write reservation.
     local writeBlocked = accessMode == "read-write"
-        and writeReservation.writeRefusal(reservations, request.client, os.time()) or nil
+        and writeReservation.writeRefusal(reservations, request.client, os.time(), request.reservation) or nil
     -- Optimistic count-so-far, set before the script runs so a logActivity call inside it
     -- reports the right total -- see the commits comment above. Harmless to set on
     -- every call regardless of access mode: sessionLogHelper.logActivity only ever runs

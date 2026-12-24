@@ -84,3 +84,59 @@ Decided:
 Consequences: a reservation does not make a job atomic: each `run_lua` call is still its own
 Commit. The newcomer waits at most 2 minutes after the first assistant's last request, and
 its refusal says how long. The holder can hand over sooner with one `release`.
+
+## Amendment (issue #222): reservations carry a token
+
+Testing showed the successor rule's accepted cost is worse than assumed. Two Codex
+conversations configured with the same `FH_ASSISTANT_NAME` run side by side, and the second
+one's first request took over the first's explicit reservation. The first could then neither
+write nor release, and the log said it had restarted. Conversations that share one server
+process (Claude Desktop runs one per app) share one client id, so the id cannot tell them
+apart either.
+
+Decided:
+
+- **Token.** `write_reservation` `reserve` returns a `reservation` token. The Family
+  Historian Bridge makes it (a random UUID) and sends it as `reservation=<token>` on the
+  `RESERVE` request, and the AI Connector stores it with the reservation. `run_lua`,
+  `undo_commits` and `write_reservation` take an optional `reservation` argument, sent the
+  same way on `LUA`, `UNDO`, `RESERVE` and `RELEASE`. Same alphabet and length cap as
+  `client=`. The token is never in the `VERSION` reply or the log. The server sends it only
+  when the `VERSION` reply says `reservationTokens: true`, because an older AI Connector
+  rejects the unknown token.
+- **What the token proves.** While a reservation has a token, a request counts as the
+  holder's only if it carries that token. The client id alone no longer does: a holder that
+  leaves it out has its writes, undo and release refused, with a message saying to pass the
+  token. A reserve without the token, while the reservation is held, is refused the same way.
+  So two conversations behind one client id are told apart.
+- **Handover by token, never by name.** A request from a different client id that carries
+  the holder's token takes the reservation over (a restarted server, with the conversation
+  still holding its token). That is the only handover, and the only time the log says
+  "restarted and kept writing". The successor rule no longer moves a reservation, explicit
+  or automatic. It still decides who counts as active, whose commits block undo, and the
+  display names. A restart that lost the token waits out the lease: up to 5 minutes for an
+  explicit reservation, 2 for an automatic hold. On its first call the Family Historian
+  Bridge no longer reports a same-name predecessor's reservation as its own.
+- **Lease.** A reservation's lease runs from the last request that held it. A token-less
+  request from the holder's client id doesn't renew a token-bound reservation, so a holder
+  that lost its token can't keep everyone locked out just by reading.
+- **A holding predecessor stays listed.** A superseded client that still holds the
+  reservation counts as active, so every assistant is told who holds writing, and its
+  same-name successor is numbered ("Claude (2)"). The `VERSION` reservation carries the
+  holder's `baseName`, so a same-name assistant is told it can pass the token to take the
+  reservation back.
+- **Automatic holds and token-less reservations.** An automatic hold has no token and stays
+  tied to its holder's client id. A `RESERVE` without `reservation=` (an older Family
+  Historian Bridge) makes a token-less reservation, which also works by client id as before.
+- Rejected: keeping name-based handover for automatic holds (a same-name second
+  conversation would take the hold and then refuse the first's next write), the server
+  remembering the token so the model needn't pass it (conversations sharing one process
+  would share it), and the client's own conversation id (Codex's `_meta.threadId` is
+  undocumented, and Claude Desktop has none).
+
+Consequences: an assistant holding a reservation must pass its token on every write. The
+tool descriptions and the reserve result say so, and the refusal names the fix. Same-name
+conversations in separate processes, and conversations sharing one process, are protected
+from each other once one holds the reservation. Conversations sharing one process still
+count as one assistant, so neither is asked to reserve before writing: only a reservation
+one of them takes separates them.

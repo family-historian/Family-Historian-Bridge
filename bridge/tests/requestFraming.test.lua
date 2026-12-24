@@ -106,6 +106,17 @@ check(requestFraming.parse("RELEASE client=abc job=x") == nil, 'RELEASE takes no
 check(#requestFraming.parse("RESERVE client=abc job=" .. string.rep("x", 200)).job == 100, 'a job description is capped')
 check(requestFraming.parse("LUA 5ready=1") == nil, 'a token must be separated by a space')
 
+local tokenId = "3f2a9c1e-0b7d-4e5f-9a8b-1c2d3e4f5a6b"
+check(requestFraming.parse("LUA 5 client=abc reservation=" .. tokenId).reservation == tokenId,
+  'LUA carries the reservation token')
+check(requestFraming.parse("UNDO 1 client=abc reservation=tok").reservation == "tok", 'UNDO carries it')
+check(requestFraming.parse("RESERVE client=abc job=x reservation=tok").reservation == "tok", 'RESERVE carries it')
+check(requestFraming.parse("RELEASE client=abc reservation=tok").reservation == "tok", 'RELEASE carries it')
+check(requestFraming.parse("LUA 5 reservation=tok") == nil, 'a reservation token needs a client id')
+check(requestFraming.parse("LUA 5 client=a reservation=a%20b") == nil, 'a reservation token is letters, digits and hyphens only')
+check(requestFraming.parse("LUA 5 client=a reservation=" .. string.rep("x", 41)) == nil, 'a reservation token is at most 40 characters')
+check(requestFraming.parse("LUA 5 client=a reservation=a reservation=b") == nil, 'a reservation token appears at most once')
+
 if failures > 0 then
   print(string.format('\n%d assertion(s) failed', failures))
   os.exit(1)
