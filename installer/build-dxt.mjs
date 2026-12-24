@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Builds a .mcpb (MCPB/DXT) bundle for fh-mcp-bridge's server. Claude Desktop installs it
-// from Settings -> Extensions, or when opened with `claude-desktop.exe "<file>"` on Windows
+// from Settings -> Extensions, or when opened with its alias (`claude-desktop.exe "<file>"`, or
+// `claude-desktop-msstore.exe` for the Store build) on Windows
 // (the AI Connector's update button). Double-click doesn't work on Windows: the MSIX
 // package registers no .mcpb file type. Cross-platform (Node, not PowerShell/bash) since, unlike the Setup.exe
 // installer (installer/fh-mcp-bridge.iss, Windows-only), a .mcpb doesn't need a bundled

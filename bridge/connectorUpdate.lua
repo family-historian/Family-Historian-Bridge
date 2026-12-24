@@ -8,7 +8,7 @@
 --
 -- Gotchas:
 --   * Claude's MSIX package registers no .mcpb file type, so fhShellExecute(file) fails
---     with error 5. Opening via the claude-desktop.exe execution alias works.
+--     with error 5. Opening via its execution alias (findClaudeAlias) works.
 --   * Download is curl.exe (ships with Windows 10/11) via os.execute: WinHTTP over luacom
 --     can't pass the response bytes through, and FH's Lua has no HTTPS. The site's links
 --     are Download Monitor redirects, hence -L.
@@ -79,10 +79,28 @@ function M.ownPluginPath(appDataFolder, pluginName)
   return appDataFolder .. "\\Plugins\\" .. pluginName .. ".fh_lua"
 end
 
--- Claude Desktop's execution alias, the one openMcpb runs. Only fhFileUtils.fileExists (or
--- lfs) sees it: it is a zero-byte reparse point that io.open can't open.
-function M.claudeAliasPath(localAppData)
-  return localAppData .. "\\Microsoft\\WindowsApps\\claude-desktop.exe"
+-- Claude Desktop's execution aliases, in preference order: the direct download's, then the
+-- Microsoft Store build's.
+M.CLAUDE_ALIASES = { "claude-desktop.exe", "claude-desktop-msstore.exe" }
+
+-- Finds Claude Desktop's execution alias, the one openMcpb runs. Returns { name, packageFamily }
+-- or nil when none is installed. packageFamily is the WindowsApps subfolder holding the same
+-- alias (e.g. "AnthropicPBC.Claude_fnn82j28hfe8t"), nil if none does. Aliases are zero-byte
+-- reparse points: only fhFileUtils.fileExists (or lfs) sees them, io.open can't open them.
+--   fs: { listFolder(path) -> {paths} | nil, fileExists(path) }
+function M.findClaudeAlias(localAppData, fs)
+  local apps = localAppData .. "\\Microsoft\\WindowsApps"
+  for _, name in ipairs(M.CLAUDE_ALIASES) do
+    if fs.fileExists(apps .. "\\" .. name) then
+      for _, path in ipairs(fs.listFolder(apps) or {}) do
+        if fs.fileExists(path .. "\\" .. name) then
+          return { name = name, packageFamily = path:match("[^\\/]+$") }
+        end
+      end
+      return { name = name }
+    end
+  end
+  return nil
 end
 
 M.CLAUDE_MISSING = "Claude Desktop not found."
@@ -92,33 +110,54 @@ M.CLAUDE_LINK_TITLE = "Get Claude Desktop"
 M.EXTENSION_ID = "local.mcpb.calico-pie-limited.fh-mcp-bridge"
 
 -- The installed Claude Desktop extension's version, read from Claude Desktop's own files:
--- <data>\Claude Extensions\<EXTENSION_ID>\manifest.json, where <data> is each
--- %LOCALAPPDATA%\Claude-Data\claude_* (Store/MSIX) and %APPDATA%\Claude (older installs).
+-- <data>\Claude Extensions\<EXTENSION_ID>\manifest.json. <data> is the installed package's own
+-- %LOCALAPPDATA%\Claude-Data\<packageFamily, lowercased> when that exists, since an uninstalled
+-- build's data folder stays behind with a stale copy. Otherwise every Claude-Data folder whose
+-- name contains "claude_" plus %APPDATA%\Claude (older installs), highest version winning.
 -- Undocumented layout, so only a hint. Returns the version string; false when Claude
 -- Desktop's extensions folder exists without this extension; nil when unknown.
---   env: { localAppData, appData }   (either may be nil)
+--   env: { localAppData, appData, packageFamily }   (any may be nil; packageFamily from findClaudeAlias)
 --   fs:  { listFolder(path) -> {paths} | nil, folderExists(path), fileExists(path), readFile(path) }
 function M.installedConnection(env, fs)
-  local roots = {}
-  if env.localAppData then
-    for _, path in ipairs(fs.listFolder(env.localAppData .. "\\Claude-Data") or {}) do
-      if path:match("[\\/]claude_[^\\/]+$") then roots[#roots + 1] = path end
+  -- version | false (extensions folder, no Bridge) | nil (unreadable manifest); then whether
+  -- root has an extensions folder at all.
+  local function manifestIn(root)
+    local extensions = root .. "\\Claude Extensions"
+    if not fs.folderExists(extensions) then return nil, false end
+    local manifest = extensions .. "\\" .. M.EXTENSION_ID .. "\\manifest.json"
+    if not fs.fileExists(manifest) then return false, true end
+    local body = jsonDecode.decode(fs.readFile(manifest) or "")
+    return type(body) == "table" and type(body.version) == "string" and body.version or nil, true
+  end
+
+  local dataFolder = env.localAppData and env.localAppData .. "\\Claude-Data"
+  if dataFolder and env.packageFamily then
+    local own = dataFolder .. "\\" .. env.packageFamily:lower()
+    if fs.folderExists(own) then
+      -- No extensions folder yet: this Claude Desktop has never had one installed.
+      local version, hasFolder = manifestIn(own)
+      if not hasFolder then return false end
+      return version
     end
+  end
+
+  local roots = {}
+  for _, path in ipairs(dataFolder and fs.listFolder(dataFolder) or {}) do
+    if path:match("[\\/][^\\/]*claude_[^\\/]+$") then roots[#roots + 1] = path end
   end
   if env.appData then roots[#roots + 1] = env.appData .. "\\Claude" end
 
-  local sawExtensionsFolder = false
+  local best, sawExtensionsFolder, sawUnreadable = nil, false, false
   for _, root in ipairs(roots) do
-    local extensions = root .. "\\Claude Extensions"
-    if fs.folderExists(extensions) then
-      sawExtensionsFolder = true
-      local manifest = extensions .. "\\" .. M.EXTENSION_ID .. "\\manifest.json"
-      if fs.fileExists(manifest) then
-        local body = jsonDecode.decode(fs.readFile(manifest) or "")
-        return type(body) == "table" and type(body.version) == "string" and body.version or nil
-      end
+    local version, hasFolder = manifestIn(root)
+    sawExtensionsFolder = sawExtensionsFolder or hasFolder
+    if version == nil and hasFolder then sawUnreadable = true end
+    if type(version) == "string" and (not best or (M.compareVersions(version, best) or 0) > 0) then
+      best = version
     end
   end
+  if best then return best end
+  if sawUnreadable then return nil end
   if sawExtensionsFolder then return false end
   return nil
 end

@@ -73,6 +73,50 @@ check(cu.installedConnection({ localAppData = LAD, appData = AD },
 check(cu.installedConnection({ localAppData = LAD, appData = AD },
   fakeFs({ [manifestPath] = 'garbage' }, { [store .. "\\Claude Extensions"] = true }, listing)) == nil,
   'installedConnection: an unreadable manifest is unknown')
+local function manifestAt(root) return root .. "\\Claude Extensions\\" .. cu.EXTENSION_ID .. "\\manifest.json" end
+local stale = LAD .. "\\Claude-Data\\claude_pzs8sxrjxfjjc"
+local msstore = LAD .. "\\Claude-Data\\anthropicpbc.claude_fnn82j28hfe8t"
+local bothListing = { [LAD .. "\\Claude-Data"] = { msstore, stale, LAD .. "\\Claude-Data\\README.txt" } }
+local storeEnv = { localAppData = LAD, appData = AD, packageFamily = "AnthropicPBC.Claude_fnn82j28hfe8t" }
+local function bothFs(storeVersion, staleVersion, storeHasExtensions)
+  local files = { [manifestAt(stale)] = '{"version": "' .. staleVersion .. '"}' }
+  local folders = { [msstore] = true, [stale] = true, [stale .. "\\Claude Extensions"] = true }
+  if storeVersion then files[manifestAt(msstore)] = '{"version": "' .. storeVersion .. '"}' end
+  if storeHasExtensions ~= false then folders[msstore .. "\\Claude Extensions"] = true end
+  return fakeFs(files, folders, bothListing)
+end
+check(cu.installedConnection(storeEnv, bothFs("2.8.0", "2.2.0")) == "2.8.0",
+  'installedConnection reads the installed package\'s folder, not a stale one left by an uninstalled build')
+check(cu.installedConnection(storeEnv, bothFs("2.6.0", "2.8.0")) == "2.6.0",
+  'installedConnection: the installed package\'s folder wins even over a newer stale copy')
+check(cu.installedConnection(storeEnv, bothFs(nil, "2.8.0")) == false,
+  'installedConnection: installed package without the Bridge is "not installed", whatever a stale folder holds')
+check(cu.installedConnection(storeEnv, bothFs(nil, "2.8.0", false)) == false,
+  'installedConnection: installed package with no extensions folder yet is "not installed"')
+check(cu.installedConnection({ localAppData = LAD, appData = AD }, bothFs("2.8.0", "2.2.0")) == "2.8.0",
+  'installedConnection without a package: highest version across Claude-Data folders, Store-named included')
+check(cu.installedConnection({ localAppData = LAD, appData = AD, packageFamily = "Claude_gone" }, bothFs("2.2.0", "2.8.0")) == "2.8.0",
+  'installedConnection: package folder missing falls back to the highest version')
+
+-- findClaudeAlias
+local APPS = "C:\\U\\AppData\\Local\\Microsoft\\WindowsApps"
+local function aliasFs(names, family)
+  local files, entries = {}, { APPS .. "\\Microsoft.Other_8wekyb3d8bbwe", APPS .. "\\python.exe" }
+  for _, name in ipairs(names) do files[APPS .. "\\" .. name] = "" end
+  if family then
+    entries[#entries + 1] = APPS .. "\\" .. family
+    for _, name in ipairs(names) do files[APPS .. "\\" .. family .. "\\" .. name] = "" end
+  end
+  return fakeFs(files, {}, { [APPS] = entries })
+end
+local alias = cu.findClaudeAlias(LAD, aliasFs({ "claude-desktop.exe" }, "Claude_pzs8sxrjxfjjc"))
+check(alias and alias.name == "claude-desktop.exe" and alias.packageFamily == "Claude_pzs8sxrjxfjjc", 'findClaudeAlias: direct download')
+alias = cu.findClaudeAlias(LAD, aliasFs({ "claude-desktop-msstore.exe" }, "AnthropicPBC.Claude_fnn82j28hfe8t"))
+check(alias and alias.name == "claude-desktop-msstore.exe" and alias.packageFamily == "AnthropicPBC.Claude_fnn82j28hfe8t",
+  'findClaudeAlias: Microsoft Store build')
+alias = cu.findClaudeAlias(LAD, aliasFs({ "claude-desktop.exe" }))
+check(alias and alias.name == "claude-desktop.exe" and alias.packageFamily == nil, 'findClaudeAlias: alias without its package folder')
+check(cu.findClaudeAlias(LAD, aliasFs({})) == nil, 'findClaudeAlias: no Claude Desktop')
 check(cu.connectionLabel("2.4.0") == "Family Historian Bridge 2.4.0 installed", 'label for an installed version')
 check(cu.connectionLabel(false) == "Family Historian Bridge not installed", 'label when not installed')
 check(cu.connectionLabel(nil) == "", 'no label when unknown')
@@ -151,8 +195,6 @@ local function fakeDeps(opts)
   }
   return deps, log
 end
-
-check(cu.claudeAliasPath("C:\\Users\\u\\AppData\\Local") == "C:\\Users\\u\\AppData\\Local\\Microsoft\\WindowsApps\\claude-desktop.exe", 'Claude Desktop alias path')
 
 local deps, log
 local r = cu.run((fakeDeps({ isWine = true })))

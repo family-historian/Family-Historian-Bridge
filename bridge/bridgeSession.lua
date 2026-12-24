@@ -193,43 +193,57 @@ local lblConnection = iup.label{title=connectorUpdate.connectionLabel("99.99.99"
 local lnkInstallBridge = iup.link{title=connectorUpdate.INSTALL_BRIDGE_LINK, url=""}
 local lnkClaudeMissing = iup.link{title=connectorUpdate.CLAUDE_LINK_TITLE, url=connectorUpdate.CLAUDE_DOWNLOAD_URL}
 
--- true/false on Windows; nil under Wine or when it can't be checked.
-local function claudeDesktopFound()
+-- fhFileUtils behind connectorUpdate's fs interface.
+local function claudeFs()
+    local fhfu = require("fhFileUtils")
+    return {
+        listFolder = function(path)
+            if not fhfu.folderExists(path) then return nil end
+            local paths = {}
+            for _, item in ipairs(fhfu.getFolderContents(path, false, false) or {}) do
+                paths[#paths + 1] = item.path
+            end
+            return paths
+        end,
+        folderExists = function(path) return fhfu.folderExists(path) == true end,
+        fileExists = function(path) return fhfu.fileExists(path) == true end,
+        readFile = function(path)
+            local handle = io.open(path, "rb")
+            if not handle then return nil end
+            local text = handle:read("a")
+            handle:close()
+            return text
+        end,
+    }
+end
+
+-- connectorUpdate.findClaudeAlias's result (nil when Claude Desktop is missing), and whether
+-- it could be checked: false under Wine or on error.
+local function claudeAlias()
     local okWine, isWine = pcall(function() return require("fhUtils").isWine() end)
     local localAppData = os.getenv("LOCALAPPDATA")
-    if (okWine and isWine) or not localAppData then return nil end
-    local ok, exists = pcall(function()
-        return require("fhFileUtils").fileExists(connectorUpdate.claudeAliasPath(localAppData))
-    end)
-    if not ok then return nil end
-    return exists == true
+    if (okWine and isWine) or not localAppData then return nil, false end
+    local ok, alias = pcall(function() return connectorUpdate.findClaudeAlias(localAppData, claudeFs()) end)
+    if not ok then return nil, false end
+    return alias, true
+end
+
+-- true/false on Windows; nil under Wine or when it can't be checked.
+local function claudeDesktopFound()
+    local alias, checked = claudeAlias()
+    if not checked then return nil end
+    return alias ~= nil
 end
 
 -- The installed Claude Desktop extension's version, false, or nil (connectorUpdate.installedConnection).
 local function installedConnection()
     local ok, result = pcall(function()
-        local fhfu = require("fhFileUtils")
-        local fs = {
-            listFolder = function(path)
-                if not fhfu.folderExists(path) then return nil end
-                local paths = {}
-                for _, item in ipairs(fhfu.getFolderContents(path, false, false) or {}) do
-                    paths[#paths + 1] = item.path
-                end
-                return paths
-            end,
-            folderExists = function(path) return fhfu.folderExists(path) == true end,
-            fileExists = function(path) return fhfu.fileExists(path) == true end,
-            readFile = function(path)
-                local handle = io.open(path, "rb")
-                if not handle then return nil end
-                local text = handle:read("a")
-                handle:close()
-                return text
-            end,
-        }
-        return connectorUpdate.installedConnection(
-            { localAppData = os.getenv("LOCALAPPDATA"), appData = os.getenv("APPDATA") }, fs)
+        local alias = claudeAlias()
+        return connectorUpdate.installedConnection({
+            localAppData = os.getenv("LOCALAPPDATA"),
+            appData = os.getenv("APPDATA"),
+            packageFamily = alias and alias.packageFamily,
+        }, claudeFs())
     end)
     if ok then return result end
     return nil
@@ -1027,7 +1041,9 @@ local function connectorUpdateDeps()
             return messageBox("Update AI Connector", connectorUpdate.wrap(question), "YESNO")
         end,
         openMcpb = function(path)
-            local ok, code, text = fhShellExecute("claude-desktop.exe", '"' .. path .. '"')
+            local alias = claudeAlias()
+            local exe = alias and alias.name or connectorUpdate.CLAUDE_ALIASES[1]
+            local ok, code, text = fhShellExecute(exe, '"' .. path .. '"')
             if ok then return true end
             return nil, text or ("error " .. tostring(code))
         end,

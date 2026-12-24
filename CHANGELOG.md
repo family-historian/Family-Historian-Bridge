@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- AI Connector finds Claude Desktop installed from the Microsoft Store (alias `claude-desktop-msstore.exe`), installs the Family Historian Bridge with it, and reports the version installed in that Claude rather than a stale copy left by an earlier install (#221).
+
 ## 2.9.0-beta.1
 
 ### Added
