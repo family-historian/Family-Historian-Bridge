@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.9.0-beta.3
+
 ### Fixed
 
 - `undo_commits` steps back only your own commits, even after a restart: a commit made under a write reservation needs that reservation's token, and another assistant can no longer undo a restarted assistant's commits. `write_reservation` now says to keep the token after releasing. (#224)
