@@ -52,8 +52,9 @@ check(wr.reserve(r, 'b', 'fix places and dates', T0 + 10).job == 'fix places and
 r = wr.new()
 wr.touch(r, 'a', 'Claude', T0)
 wr.touch(r, 'b', 'Claude', T0)
-check(r.clients.a.name == 'Claude' and r.clients.b.name == 'Claude (2)',
-  'a second client with the same name gets a number')
+wr.touch(r, 'a', 'Claude', T0)
+check(r.clients.b.name == 'Claude' and r.clients.a.name == 'Claude (2)',
+  'a second client with the same name running side by side gets a number')
 
 -- lease: an explicit reservation ends after the holder's silence
 r = wr.new()
@@ -269,6 +270,16 @@ check(r.clients.a3.name == 'Worker A', 'a resumed assistant keeps its plain name
 wr.touch(r, 'a2', 'Worker A', T0 + 121)
 check(r.clients.a2.name == 'Worker A (2)' and r.clients.a3.name == 'Worker A',
   'but an older one making a request again runs side by side, and is told apart')
+
+-- a restart in the same second as its predecessor's last request is still a successor
+r = wr.new()
+wr.touch(r, 'a1', 'Worker A', T0)
+wr.touch(r, 'a2', 'Worker A', T0)
+check(r.clients.a2.name == 'Worker A' and #wr.others(r, 'a2', T0) == 0,
+  'a same-second successor keeps its plain name and its predecessor is not another assistant')
+check(wr.writeRefusal(r, 'a2', T0) == nil, 'and it may write without reserving')
+wr.touch(r, 'a1', 'Worker A', T0)
+check(#wr.others(r, 'a2', T0) == 1, 'but a predecessor that makes a request again, even in the same second, runs side by side')
 
 -- nameOf and heldToken, for undo's owner check
 r = wr.new()

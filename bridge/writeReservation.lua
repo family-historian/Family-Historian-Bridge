@@ -25,7 +25,7 @@ M.LEASE_SECONDS = 300
 M.AUTO_HOLD_SECONDS = 120
 
 function M.new()
-  return { clients = {}, order = {} }
+  return { clients = {}, order = {}, requests = 0 }
 end
 
 local function clock(time)
@@ -38,11 +38,12 @@ local function minutes(seconds)
 end
 
 -- True when a newer client of the same name has appeared since client's last request (see
--- the successor rule above).
+-- the successor rule above). Compares request numbers, not times: os.time() has whole-second
+-- resolution, so a restart in the same second would otherwise tie.
 local function superseded(r, client)
   for _, id in ipairs(r.order) do
     local other = r.clients[id]
-    if other ~= client and other.baseName == client.baseName and other.firstSeen > client.lastSeen then
+    if other ~= client and other.baseName == client.baseName and other.firstRequest > client.lastRequest then
       return true
     end
   end
@@ -115,10 +116,13 @@ function M.touch(r, id, name, now, token)
   local client = r.clients[id]
   local isNew = client == nil
   if not client then
-    client = { id = id, firstSeen = now }
+    client = { id = id }
     r.clients[id] = client
     r.order[#r.order + 1] = id
   end
+  r.requests = r.requests + 1
+  client.firstRequest = client.firstRequest or r.requests
+  client.lastRequest = r.requests
   local renamed = isNew or (name ~= nil and name ~= client.baseName)
   if renamed then client.baseName = name or "An assistant" end
   client.lastSeen = now

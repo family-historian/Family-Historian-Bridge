@@ -165,5 +165,8 @@ Decided:
   minutes.
 
 Consequences: a restarted assistant that lost its token can't undo its token-bound Commits;
-the user fixes those in FH. The same-second `firstSeen`/`lastSeen` tie no longer affects
-undo; it still affects active lists and numbering (tracked separately).
+the user fixes those in FH.
+
+Follow-up (#225): the successor rule compares request numbers (a counter bumped on every
+request), not `os.time()` seconds, so a restart in the same second as its predecessor's last
+request is still taken as a successor.

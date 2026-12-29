@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- An assistant that restarts within the same second as its last request is no longer counted as a second assistant: it keeps its plain name and isn't asked to reserve writing. (#225)
+
 ## 2.9.0-beta.3
 
 ### Fixed
