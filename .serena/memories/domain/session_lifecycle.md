@@ -76,6 +76,15 @@
 - **Client** (#217, ADR 0055): one Family Historian Bridge process, identified by the random
   id it sends as `client=<id>` (plus `assistant=<name>`) on every AI request. Active until
   silent 10 minutes. Avoid "connection"/"session" for it: one Session has many clients.
+- **Predecessor / Successor** (ADR 0055, #224): a client with the same name as a newer one
+  that has made no request since the newer one first appeared is the newer one's
+  predecessor (a restarted assistant, a resumed subagent, or a same-name second
+  conversation: indistinguishable). A predecessor isn't active unless it holds the
+  reservation. Succession decides who counts as active and display names, never who owns a
+  Commit. Avoid "old/new client".
+- **Commit owner** (#224): the reservation token a Commit was made under, or its client id
+  when made without one. While another client is active, only a request with that token
+  (or, token-less, that client id) may undo it.
 - **Write reservation** (#217, ADR 0055): with two or more clients active in a Read-write
   Session, writing (read-write run_lua, undo_commits) needs it; one holder at a time
   (`write_reservation` tool → `RESERVE`/`RELEASE`; policy in `bridge/writeReservation.lua`).

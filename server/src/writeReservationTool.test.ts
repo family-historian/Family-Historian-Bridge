@@ -114,6 +114,18 @@ describe("write_reservation", () => {
       await handleWriteReservation({ action: "release", reservation: "my-tok" }, d, "Claude");
       expect((sent[0]!.options as { reservation?: string }).reservation).toBe("my-tok");
     });
+
+    it("reserve and release both say to keep the token for undo_commits", async () => {
+      const reserved = deps(versionReply({ reservationTokens: true }),
+        '{"reserved":true,"job":"fix places","leaseSeconds":300,"reservation":"stored-tok"}');
+      const r1 = await handleWriteReservation({ action: "reserve", job: "fix places" }, reserved.d, "Claude");
+      expect(text(r1)).toMatch(/after releasing.*undo_commits/s);
+      const released = deps(versionReply({ reservationTokens: true }), '{"released":true,"job":"fix places"}');
+      const r2 = await handleWriteReservation({ action: "release", reservation: "my-tok" }, released.d, "Claude");
+      expect(JSON.parse(text(r2).split("\n\n")[0]!)).toMatchObject({ released: true });
+      expect(text(r2)).toContain('"reservation": "my-tok"');
+      expect(text(r2)).toContain("undo_commits");
+    });
   });
 
   it("sends no token to an AI Connector that does not take them", async () => {

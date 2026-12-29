@@ -173,30 +173,50 @@ do
   check(commitStack.nextSerial(st) == 7, 'commit numbers are not reused')
 end
 
--- undo steps back only the asker's own commits while another assistant's are in the way
+-- undo steps back only the asker's own commits: a token-bound commit needs its token; a
+-- token-less one its client id, unless no other assistant is active
 local function ownedStack(owners)
   local st = commitStack.new()
   for i, owner in ipairs(owners) do
-    commitStack.push(st, 'run', { actions = { 'action ' .. i }, client = owner })
+    local client, token = owner:match('^([^:]+):?(.*)$')
+    commitStack.push(st, 'run', { actions = { 'action ' .. i }, client = client, token = token ~= '' and token or nil })
   end
   return st
 end
-local function activeOthers(names)
-  return function(id) return names[id] end
+local names = { b = 'Codex', old = 'Build A' }
+local function asker(client, token, othersActive)
+  return { client = client, token = token, othersActive = othersActive, nameOf = function(id) return names[id] end }
 end
 
 s = ownedStack({ 'a', 'b', 'a', 'a' })
 fh = fakeFh(4)
-r = commitStack.undo(s, 3, fh.rollback, { client = 'a', otherName = activeOthers({ b = 'Codex' }) })
+r = commitStack.undo(s, 3, fh.rollback, asker('a', nil, true))
 check(r.error ~= nil and r.error:find('Codex', 1, true) and r.error:find('2', 1, true) and fh.calls == 0,
-  'undo reaching another active assistant\'s commit is refused before any rollback, naming it and the asker\'s own count')
+  'undo reaching another assistant\'s commit is refused before any rollback, naming it and the asker\'s own count')
 check(r.ownUndoable == 2 and commitStack.userCount(s) == 4, 'the refusal reports how many newest commits are the asker\'s and changes nothing')
-r = commitStack.undo(s, 2, fh.rollback, { client = 'a', otherName = activeOthers({ b = 'Codex' }) })
+check(not r.error:find('still connected', 1, true), 'and no longer says the owner is still connected')
+r = commitStack.undo(s, 2, fh.rollback, asker('a', nil, true))
 check(r.error == nil and #r.undone == 2 and fh.calls == 2, 'undoing only the asker\'s own newest commits goes ahead')
 
+s = ownedStack({ 'old' })
+r = commitStack.undo(s, 1, fakeFh(1).rollback, asker('b', nil, true))
+check(r.error ~= nil and r.error:find('Build A', 1, true),
+  'a restarted assistant\'s earlier commit is not undoable by another while anyone else is active')
+
 s = ownedStack({ 'old', 'a' })
-r = commitStack.undo(s, 2, fakeFh(2).rollback, { client = 'a', otherName = activeOthers({}) })
-check(r.error == nil and #r.undone == 2, 'a commit by an assistant no longer active does not block undo')
+r = commitStack.undo(s, 2, fakeFh(2).rollback, asker('a', nil, false))
+check(r.error == nil and #r.undone == 2, 'with no other assistant active, a token-less commit by any client id is undoable')
+
+s = ownedStack({ 'old:tok-a' })
+r = commitStack.undo(s, 1, fakeFh(1).rollback, asker('new', 'tok-a', true))
+check(r.error == nil and #r.undone == 1, 'a token-bound commit is undoable by its token from another client id')
+
+s = ownedStack({ 'old:tok-a' })
+r = commitStack.undo(s, 1, fakeFh(1).rollback, asker('new', nil, false))
+check(r.error ~= nil and r.error:find('another write reservation', 1, true) and r.error:find('token', 1, true),
+  'a token-bound commit needs its token even with no other assistant active, and the refusal says to pass it')
+r = commitStack.undo(s, 1, fakeFh(1).rollback, asker('old', 'tok-b', false))
+check(r.error ~= nil, 'and a different token does not do, even from the same client id')
 
 s = ownedStack({ 'b', 'a' })
 r = commitStack.undo(s, 2, fakeFh(2).rollback)

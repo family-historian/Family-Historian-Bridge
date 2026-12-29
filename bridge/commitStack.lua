@@ -26,8 +26,9 @@ function M.nextSerial(stack)
 end
 
 -- commitStack.push(stack, kind, info)
--- info: run: { actions = {string...}, createdNote = bool, client = id }; connectorNote:
--- { lines = {entry...} }. client is the id of the assistant whose request made the commit.
+-- info: run: { actions = {string...}, createdNote = bool, client = id, token = token }; connectorNote:
+-- { lines = {entry...} }. client is the id of the assistant whose request made the commit; token
+-- the token-bound write reservation that request held, if any. Together they are its owner.
 -- Returns the serial for "run", nil for "connectorNote".
 function M.push(stack, kind, info)
   local entry = { kind = kind }
@@ -37,6 +38,7 @@ function M.push(stack, kind, info)
     entry.actions = info and info.actions or {}
     entry.createdNote = info and info.createdNote or false
     entry.client = info and info.client
+    entry.token = info and info.token
   else
     entry.lines = info and info.lines or {}
   end
@@ -74,10 +76,12 @@ end
 -- the same fields (reflecting what was actually undone) plus error; incomplete = true when
 -- FH was already touched. FH cannot take back a rollback, so a halt mid-way leaves the
 -- earlier steps undone and reports them.
--- ownership (optional): { client = asker's id, otherName = function(id) -> display name when id
--- is another assistant still active, else nil }. Undo is refused, before any rollback, when any
--- of the newest n commits belongs to such an assistant; ownUndoable then says how many of the
--- newest commits the asker may undo. Commits of assistants no longer active don't block.
+-- ownership (optional): { client = asker's id, token = asker's reservation token, othersActive =
+-- bool, nameOf = function(id) -> display name or nil }. Undo is refused, before any rollback, when
+-- any of the newest n commits isn't the asker's; ownUndoable then says how many of the newest
+-- commits are. A commit made under a token is the asker's only with that token, whoever is
+-- connected; one made without is the asker's from the same client id, or from any while no other
+-- assistant is active. Succession never transfers ownership: a restarted assistant has a new id.
 function M.undo(stack, n, rollback, ownership)
   local result = { undone = {}, connectorNotesPopped = 0, noteCreationUndone = false, lostLines = {}, keptLines = {} }
   local newestPoppedNote
@@ -114,10 +118,16 @@ function M.undo(stack, n, rollback, ownership)
       local entry = stack.entries[i]
       if entry.kind == "run" then
         seen = seen + 1
-        local owner = entry.client ~= ownership.client and entry.client and ownership.otherName(entry.client)
-        if owner then
+        local mine
+        if entry.token then
+          mine = ownership.token == entry.token
+        else
+          mine = not entry.client or entry.client == ownership.client or not ownership.othersActive
+        end
+        if not mine then
           ownUndoable = seen - 1
-          blocker = { serial = entry.serial, name = owner }
+          blocker = { serial = entry.serial, token = entry.token ~= nil,
+            name = entry.client and ownership.nameOf(entry.client) or "another assistant" }
           break
         end
         if seen >= n then break end
@@ -125,8 +135,10 @@ function M.undo(stack, n, rollback, ownership)
     end
     if blocker then
       result.ownUndoable = ownUndoable
-      result.error = "cannot undo " .. n .. " commit(s): commit " .. blocker.serial .. " was made by " .. blocker.name ..
-        ", which is still connected, and undo only steps back your own changes. " ..
+      result.error = "cannot undo " .. n .. " commit(s): commit " .. blocker.serial .. " was made " ..
+        (blocker.token and "under another write reservation" or ("by " .. blocker.name)) ..
+        ", and undo only steps back your own changes. " ..
+        (blocker.token and "If you made it, pass the \"reservation\" token write_reservation gave you. " or "") ..
         (ownUndoable == 0 and "The newest commit is not yours" or ("Only the newest " .. ownUndoable .. " commit(s) are yours")) ..
         ". Nothing was changed."
       return finish()

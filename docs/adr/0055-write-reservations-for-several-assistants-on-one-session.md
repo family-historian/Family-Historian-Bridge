@@ -140,3 +140,30 @@ conversations in separate processes, and conversations sharing one process, are 
 from each other once one holds the reservation. Conversations sharing one process still
 count as one assistant, so neither is asked to reserve before writing: only a reservation
 one of them takes separates them.
+
+## Amendment (issue #224): a Commit's owner is its token, or its client id
+
+A restarted assistant gets a new client id, so its earlier Commits counted as a
+predecessor's and blocked no one: another assistant could undo them while the author was
+still connected. Undo only pops newest-first, so the rule only decides who may undo the top
+of the stack, and anything that hands that to someone other than the author is a takeover.
+
+Decided:
+
+- **Commit owner.** Each `run` entry records the reservation token its request held, or,
+  when the request held no token-bound reservation, its client id.
+- **Token-bound Commits need the token**, always, even with one assistant connected. A
+  request carrying it may undo them whatever its client id.
+- **Token-less Commits** may be undone by their own client id. Another client id may undo
+  them only when no other client is active, so with one assistant undo is unchanged.
+- **Succession never transfers ownership.** It still decides who is active and display names.
+- The `reserve` and `release` results and the `undo_commits` description say to keep the
+  token after releasing and pass it to undo. The refusal names the owner (an assistant, or
+  "another write reservation") and says to pass the token; it no longer says "still connected".
+- Rejected: following the successor chain to the caller (a same-name second conversation
+  would inherit the Commits), and letting a quiet author's Commits become anyone's after 10
+  minutes.
+
+Consequences: a restarted assistant that lost its token can't undo its token-bound Commits;
+the user fixes those in FH. The same-second `firstSeen`/`lastSeen` tie no longer affects
+undo; it still affects active lists and numbering (tracked separately).

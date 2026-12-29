@@ -8,8 +8,8 @@
 -- Successor rule: a restarted assistant (or a resumed subagent, whose inline MCP server starts
 -- again) comes back with a new id under the same name. A client of the same name as a newer
 -- one that has made no request since the newer one first appeared is taken to be its
--- predecessor: it is not active for anyone and its commits don't block undo. It keeps any
--- reservation it holds: a same-name newcomer may be a second conversation, not a restart.
+-- predecessor: it is not active for anyone. It keeps any reservation it holds, and its commits
+-- stay its own for undo: a same-name newcomer may be a second conversation, not a restart.
 --
 -- Reservation token: an explicit reserve may carry a token. While the
 -- reservation has one, only requests carrying it count as the holder's, whatever their client
@@ -256,11 +256,16 @@ function M.writeRefusal(r, id, now, token)
     "and a short description of the job first."
 end
 
--- Display name of client id while it is active, else nil.
-function M.activeName(r, id, now)
-  for _, client in ipairs(M.active(r, now)) do
-    if client.id == id then return client.name end
-  end
+-- Display name of client id, active or not; nil when unknown.
+function M.nameOf(r, id)
+  local client = r.clients[id]
+  return client and client.name
+end
+
+-- The token of the token-bound reservation a request from client id carrying token holds,
+-- else nil: what a commit it makes records as its owner.
+function M.heldToken(r, id, token)
+  if r.holder and r.holder.token and holds(r, id, token) then return r.holder.token end
   return nil
 end
 

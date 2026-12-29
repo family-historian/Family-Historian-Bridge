@@ -28,7 +28,7 @@ const defaultDeps: WriteReservationDeps = {
 
 export const WRITE_RESERVATION_DESCRIPTION = `Reserve writing to the Family Historian project while another AI assistant is connected to the same AI Connector, so a job spanning several run_lua calls isn't interleaved with its writes. Only needed when describe_project or a tool result says another assistant is connected; with one assistant, nothing needs reserving.
 
-action "reserve" (with "job", a short description of the work) takes the reservation; only one assistant holds it at a time. While it's held, the other assistants can still read, but their writes and undo_commits are refused. The result carries a "reservation" token: pass it as "reservation" on every run_lua, undo_commits and write_reservation call until you release, or your own writes are refused too. action "release" gives it up: release as soon as the job is done. action "status" reports the connected assistants and who holds writing.
+action "reserve" (with "job", a short description of the work) takes the reservation; only one assistant holds it at a time. While it's held, the other assistants can still read, but their writes and undo_commits are refused. The result carries a "reservation" token: pass it as "reservation" on every run_lua, undo_commits and write_reservation call until you release, or your own writes are refused too. Keep it after releasing: undo_commits needs it to undo the commits you made under it (pass it to "reserve" too if you must reserve again to undo). action "release" gives it up: release as soon as the job is done. action "status" reports the connected assistants and who holds writing.
 
 A reservation also ends after 5 minutes without a request from its holder, or when the user clicks Stop. Each run_lua call is still its own commit: a reservation doesn't make a job one undoable step. ${PROJECT_PARAM_SENTENCE}`;
 
@@ -38,7 +38,7 @@ export const RESERVATION_PARAM = z
   .regex(/^[A-Za-z0-9-]{1,40}$/)
   .optional()
   .describe(
-    'The token write_reservation "reserve" returned. Pass it on every call while you hold the reservation; omit it otherwise.',
+    'The token write_reservation "reserve" returned. Pass it on every call while you hold the reservation, and to undo_commits afterwards to undo commits made under it; omit it otherwise.',
   );
 
 const OLD_BRIDGE_MESSAGE = `The running AI Connector does not support write reservations. Tell the user: ${UPDATE_BUTTON_STEPS}.`;
@@ -108,9 +108,12 @@ export async function handleWriteReservation(
     return appendVersionNote(textResult(`${input.action === "reserve" ? "Reserve" : "Release"} refused: ${obj.error}`, true), note);
   }
   const token = typeof obj.reservation === "string" ? obj.reservation : null;
-  const tokenNote = token === null
-    ? null
-    : `Until you release it, pass "reservation": "${token}" on every run_lua, undo_commits and write_reservation call. Without it your writes are refused.`;
+  const keep = (t: string) => `Keep "reservation": "${t}" after releasing: undo_commits needs it to undo the commits you made under this reservation.`;
+  const tokenNote = token !== null
+    ? `Until you release it, pass "reservation": "${token}" on every run_lua, undo_commits and write_reservation call. Without it your writes are refused. ${keep(token)}`
+    : input.action === "release" && input.reservation && obj.released === true
+      ? keep(input.reservation)
+      : null;
   return appendVersionNote(textResult(JSON.stringify(obj)), tokenNote === null ? note : note === null ? tokenNote : `${tokenNote}\n\n${note}`);
 }
 

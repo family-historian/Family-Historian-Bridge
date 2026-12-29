@@ -596,18 +596,20 @@ end
 
 -- Handles one UNDO request: rolls back the newest n committed calls, resyncs the Session
 -- note, and (when a note exists) appends and commits "undone commit N" entries, writing
--- again any earlier ones the rollback removed. clientId: the asking assistant; another active
--- assistant's commits are never undone. Returns the response table, plus an error to
+-- again any earlier ones the rollback removed. clientId, token: the asking assistant and the
+-- reservation token it sent; only its own commits are undone (commitStack.undo). Returns the response table, plus an error to
 -- re-raise (ending the plugin, ADR 0005) when a failed note entry could not be discarded
 -- safely and the tree can no longer be trusted.
-local function handleUndo(count, clientId)
+local function handleUndo(count, clientId, token)
     if currentAccessMode() ~= "read-write" then
         return { error = "this Session is read-only, so there are no committed changes to undo" }
     end
     local now = os.time()
     local result = commitStack.undo(commits, count, fhTransaction.stepBack, {
         client = clientId,
-        otherName = function(owner) return writeReservation.activeName(reservations, owner, now) end,
+        token = token,
+        othersActive = #writeReservation.others(reservations, clientId, now) > 0,
+        nameOf = function(owner) return writeReservation.nameOf(reservations, owner) end,
     })
     -- Not result.undone itself: logConnectorEntries stamps its entries with the time/tag they were written with.
     local reported = {}
@@ -796,7 +798,7 @@ function timPoll:action_cb()
                     response = { error = refusal }
                 else
                     sessionLogHelper.setAssistant(request.assistant)
-                    response, rethrowErr = handleUndo(request.count, request.client)
+                    response, rethrowErr = handleUndo(request.count, request.client, request.reservation)
                 end
             else
                 response, rethrowErr = handleReservation(request)
@@ -913,6 +915,7 @@ function timPoll:action_cb()
             actions = sessionLogHelper.takeActions(),
             createdNote = not hadNote and sessionLogHelper.getNotePtr() ~= nil,
             client = request.client,
+            token = writeReservation.heldToken(reservations, request.client, request.reservation),
         })
         if request.client then writeReservation.recordCommit(reservations, request.client, os.time()) end
         -- Tells sessionLogHelper this call's note writes (if any) are now durable, so a

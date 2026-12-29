@@ -148,7 +148,6 @@ wr.recordCommit(r, 'old', T0 + 10)
 check(wr.touch(r, 'new', 'Claude', T0 + 40) == nil and r.holder == nil,
   'a newcomer with the same name gives its predecessor no automatic hold')
 check(wr.writeRefusal(r, 'new', T0 + 40) == nil, 'the restarted assistant can write, as with one assistant')
-check(wr.activeName(r, 'old', T0 + 40, 'new') == nil, 'nor does its predecessor block its undo')
 check(#wr.others(r, 'new', T0 + 40) == 0, 'and the predecessor is not counted as another assistant')
 local st = wr.status(r, T0 + 50)
 check(#st.assistants == 1 and st.assistants[1].id == 'new' and st.assistants[1].baseName == 'Claude',
@@ -260,7 +259,6 @@ check(wr.release(r, 'a2', T0 + 61, 'tok-a') ~= nil, 'and release it')
 local othersOfB = wr.others(r, 'b1', T0 + 61)
 check(#othersOfB == 1 and othersOfB[1].id == 'a2', 'another assistant sees only the successor')
 check(#wr.status(r, T0 + 61).assistants == 2, 'the VERSION status leaves the predecessor out')
-check(wr.activeName(r, 'a1', T0 + 61) == nil, 'and the predecessor\'s commits block nobody\'s undo')
 
 -- a successor's name ignores its predecessors: no " (2)" after each resume
 r = wr.new()
@@ -272,12 +270,18 @@ wr.touch(r, 'a2', 'Worker A', T0 + 121)
 check(r.clients.a2.name == 'Worker A (2)' and r.clients.a3.name == 'Worker A',
   'but an older one making a request again runs side by side, and is told apart')
 
--- activeName, for undo's owner check
+-- nameOf and heldToken, for undo's owner check
 r = wr.new()
 wr.touch(r, 'a', 'Claude', T0)
 wr.touch(r, 'b', 'Codex', T0 + 100)
-check(wr.activeName(r, 'b', T0 + 100) == 'Codex', 'activeName names an active client')
-check(wr.activeName(r, 'a', T0 + wr.ACTIVE_SECONDS + 1) == nil, 'activeName is nil for a client no longer active')
-check(wr.activeName(r, 'zzz', T0) == nil, 'activeName is nil for an unknown client')
+check(wr.nameOf(r, 'b') == 'Codex', 'nameOf names a client')
+check(wr.nameOf(r, 'zzz') == nil, 'nameOf is nil for an unknown client')
+check(wr.heldToken(r, 'a', 'tok') == nil, 'heldToken is nil with no reservation')
+wr.reserve(r, 'a', 'job', T0 + 101, 'tok')
+check(wr.heldToken(r, 'a', 'tok') == 'tok', 'heldToken is the token of a token-bound reservation the request holds')
+check(wr.heldToken(r, 'a', 'other') == nil and wr.heldToken(r, 'b', nil) == nil, 'and nil for a request that doesn\'t hold it')
+wr.release(r, 'a', T0 + 102, 'tok')
+wr.reserve(r, 'a', 'job', T0 + 103)
+check(wr.heldToken(r, 'a', nil) == nil, 'and nil for a token-less reservation')
 
 t.report()
