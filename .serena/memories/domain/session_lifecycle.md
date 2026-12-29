@@ -22,7 +22,9 @@
   stored keys `privateVisibility`/`livingVisibility` keep the old name): two independent
   **Privacy levels**, the **Private level** and the **Living level**, one per Record Flag,
   each Full access (`"all"`) / Name and sex only (`"nameOnly"`) / Hidden completely
-  (`"exclude"`). "Restricted" = either level below Full access. Avoid "Visibility" in new
+  (`"exclude"`). "Restricted" = either level below Full access. Remembered **per project**
+  (#223), along with Access mode and Debug logging; idle timeout and AI client are remembered
+  per machine. Unreadable remembered levels count as Hidden completely, never Full access. Avoid "Visibility" in new
   UI/docs. Was: two independent levels, one for the Private Record
   Flag and one for the Living Record Flag, each `"exclude"`/`"nameOnly"`/`"all"`, set once
   at Start in the same Settings popup as Debug logging (`bridgeSession.lua`'s

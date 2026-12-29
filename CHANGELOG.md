@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- The AI Connector now remembers Privacy levels, Access mode and Debug logging separately for each project, so one project's Privacy levels no longer carry over when another project's AI Connector is Exited and relaunched. If a project's remembered Privacy levels can't be read, both are set to Hidden completely and the dialog says why, instead of quietly becoming Full access. Settings are also saved when the Settings popup closes, and the dialog warns if this project's settings can't be saved. Idle timeout and AI client are still remembered per machine. With a GEDCOM file open and no project, the per-project settings aren't remembered, and the dialog says so. (#223)
+
 ## 2.9.0-beta.2
 
 ### Changed

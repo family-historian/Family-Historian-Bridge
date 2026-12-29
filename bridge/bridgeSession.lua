@@ -29,9 +29,8 @@
 -- describe_project's fixed script instead always forces the Read-only sandbox, via the
 -- LUA_RO request form -- see requestFraming.lua.
 --
--- The Access-mode, idle-timeout and Debug logging selections a Start succeeds with are
--- persisted (sessionSettings.lua) via fhu.loadOptions/saveOptions, so the dialog reopens
--- with last time's choices. This is a different code path from bridge/sandbox.lua's block
+-- The dialog's settings are remembered (sessionSettings.lua, ADR 0056) at Start and when the
+-- Settings popup closes, so the dialog reopens with last time's choices. This is a different code path from bridge/sandbox.lua's block
 -- on those same fhu functions for run_lua-submitted scripts -- that block is about keeping
 -- filesystem access out of Claude-authored scripts, not this file's own dialog code.
 --
@@ -68,10 +67,21 @@ local writeReservation = require("writeReservation")
 
 -- The port this Session listens on, picked at Start from portRange.
 local listeningPort = nil
--- Last-used Access mode and idle-timeout minutes, loaded once here so the widgets below
--- can seed themselves from it. sessionSettings.load() falls back to (read-only, 15) on a
--- missing/unreadable settings file, so this is safe to use unconditionally.
-local lastSettings = sessionSettings.load()
+-- Remembered settings, loaded once here so the widgets below can seed themselves from them.
+-- sessionSettings.load() never raises.
+-- A GEDCOM file opened without a project has no project record to remember them in.
+local GEDCOM_MODE = fhGetContextInfo("CI_APP_MODE") ~= "Project Mode"
+local lastSettings = sessionSettings.load(GEDCOM_MODE)
+-- Shown under the status while it applies: the stored Privacy levels couldn't be read (so
+-- both are Hidden completely), the last save to this project's record failed, or there is
+-- no project to remember them in.
+local UNREADABLE_NOTE = "This project's Privacy settings couldn't be read: both levels are Hidden completely."
+local SAVE_FAILED_NOTE = "Settings couldn't be saved for this project."
+local GEDCOM_NOTE = "Settings aren't remembered for a GEDCOM file; open it as a project to keep them."
+local settingsNote = (lastSettings.unreadable and UNREADABLE_NOTE) or (GEDCOM_MODE and GEDCOM_NOTE) or nil
+local function notListening()
+    return "Not listening." .. (settingsNote and ("\n" .. settingsNote) or "")
+end
 local DEFAULT_IDLE_TIMEOUT_MINUTES = lastSettings.idleTimeoutMinutes
 -- Exit (and the window's X) only prompts to confirm closing a running Session when the
 -- last request was handled this recently -- the only observable proxy for "Claude might
@@ -109,7 +119,8 @@ local reservations = writeReservation.new()
 -- The lines appended to every status update while the Session runs.
 local function statusNotes()
     local assistants = writeReservation.dialogLine(reservations, os.time())
-    return (readOnlyReason and ("\n" .. readOnlyReason) or "") .. (currentVersionWarning or "") ..
+    return (settingsNote and ("\n" .. settingsNote) or "") ..
+        (readOnlyReason and ("\n" .. readOnlyReason) or "") .. (currentVersionWarning or "") ..
         (assistants and ("\n" .. assistants) or "")
 end
 -- Set by a VERSION request whose server differs at major.minor (either way), cleared on a
@@ -329,7 +340,7 @@ lblStatus.title = "Listening on 127.0.0.1:" .. portRange.LAST_PORT .. " (read-wr
 -- off-screen.
 dlg:map()
 dlg.minsize = dlg.rastersize
-lblStatus.title = "Not listening."
+lblStatus.title = notListening()
 -- After MINSIZE is captured, so the hint's line is reserved even when it starts empty.
 refreshClaudeDesktopHint()
 
@@ -415,12 +426,6 @@ function btnSettingsHelp:action()
     iup.Help(SETTINGS_HELP_URL)
 end
 
-function btnSettings:action()
-    dlgSettings:popup(iup.CENTERPARENT, iup.CENTERPARENT)
-    sessionSettings.saveAiClient(currentAiClient())
-    refreshClaudeDesktopHint()
-end
-
 local function currentAccessMode()
     if readOnlyReason then return "read-only" end
     return togReadWrite.value == "ON" and "read-write" or "read-only"
@@ -439,6 +444,32 @@ end
 
 local function currentDebugLogging()
     return togDebugLogging.value == "ON"
+end
+
+-- Saves the dialog's current settings (sessionSettings.save) and sets settingsNote from the
+-- result. idleTimeoutMinutes is the clamped minutes figure, not currentIdleTimeoutSeconds().
+local function saveSettings()
+    local privacySettings = currentPrivacySettings()
+    -- The toggle, not currentAccessMode(): a stale readOnlyReason from a forced-read-only
+    -- Session that has since stopped must not be remembered as the user's choice.
+    local saved = sessionSettings.save({
+        accessMode = togReadWrite.value == "ON" and "read-write" or "read-only",
+        idleTimeoutMinutes = timeoutDisplay.clampMinutes(txtIdleTimeout.value),
+        debugLogging = currentDebugLogging(),
+        privateVisibility = privacySettings.privateVisibility,
+        livingVisibility = privacySettings.livingVisibility,
+        aiClient = currentAiClient(),
+    }, GEDCOM_MODE)
+    settingsNote = ((not saved) and SAVE_FAILED_NOTE) or (GEDCOM_MODE and GEDCOM_NOTE) or nil
+end
+
+-- Saves on close (OK or the window's X), not only at Start, so a level changed and then
+-- Exited without starting is still remembered. Settings is only enabled while stopped.
+function btnSettings:action()
+    dlgSettings:popup(iup.CENTERPARENT, iup.CENTERPARENT)
+    saveSettings()
+    lblStatus.title = notListening()
+    refreshClaudeDesktopHint()
 end
 
 -- The active debug-log session -- see debugLog.lua. Always a Session object once a Session
@@ -936,20 +967,8 @@ function btnStart:action()
     commits = commitStack.new()
     reservations = writeReservation.new()
     fhTransaction.startSession()
-    -- Persist the values that just took effect -- only here, after the bind above has
-    -- already succeeded, never on every toggle/spin-box edit and never for a failed Start.
-    -- clampMinutes(txtIdleTimeout.value) is the minutes figure the settings file stores
-    -- (not currentIdleTimeoutSeconds(), which is seconds for the idle-Session clock). A
-    -- write failure inside save() is swallowed silently and never blocks Start.
-    local privacySettings = currentPrivacySettings()
-    sessionSettings.save({
-        accessMode = currentAccessMode(),
-        idleTimeoutMinutes = timeoutDisplay.clampMinutes(txtIdleTimeout.value),
-        debugLogging = currentDebugLogging(),
-        privateVisibility = privacySettings.privateVisibility,
-        livingVisibility = privacySettings.livingVisibility,
-        aiClient = currentAiClient(),
-    })
+    -- After the bind above has succeeded, never for a failed Start.
+    saveSettings()
     -- After the save above, so the toggle the user chose is what's remembered.
     local otherPorts = {}
     for port = portRange.FIRST_PORT, portRange.LAST_PORT do
@@ -1008,7 +1027,7 @@ function btnStop:action(reason)
     txtIdleTimeout.active = "YES"
     lblTimeLeft.title = ""
     dlg.bgcolor = STATUS_COLOR_STOPPED
-    lblStatus.title = "Not listening."
+    lblStatus.title = notListening()
     -- Logging an interrupted reservation failed unsafely: end the plugin (see endPluginWith).
     if pendingRethrow ~= nil then return iup.CLOSE end
 end
@@ -1072,7 +1091,7 @@ function btnUpdate:action()
     btnStart.active = "YES"
     btnSettings.active = "YES"
     btnUpdate.active = "YES"
-    lblStatus.title = "Not listening."
+    lblStatus.title = notListening()
     if result.message then messageBox("Update AI Connector", connectorUpdate.wrap(result.message)) end
     if result.openUrl then iup.Help(result.openUrl) end
     -- This plugin's file now holds the new version; the code running here is the old one.

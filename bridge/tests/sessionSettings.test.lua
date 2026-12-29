@@ -32,13 +32,7 @@ end
 -- 1. Normal load: fhu.loadOptions returns a well-formed table, both fields pass through
 -- (in-range timeout, valid accessMode).
 withFakeFhu({
-  loadOptions = function(defaults, scope)
-    check(scope == 'LOCAL_MACHINE', 'load() calls fhu.loadOptions with LOCAL_MACHINE scope')
-    check(type(defaults) == 'table' and defaults.accessMode == 'read-only' and defaults.idleTimeoutMinutes == 15
-      and defaults.debugLogging == false,
-      'load() passes today\'s hardcoded values (read-only, 15, debug logging off) as the defaults argument')
-    return { accessMode = 'read-write', idleTimeoutMinutes = 45, debugLogging = true }
-  end,
+  loadOptions = function() return { accessMode = 'read-write', idleTimeoutMinutes = 45, debugLogging = true } end,
 }, function(sessionSettings)
   local settings = sessionSettings.load()
   check(settings.accessMode == 'read-write', 'a valid stored accessMode passes through unchanged')
@@ -117,12 +111,10 @@ withFakeFhu({
   check(settings.idleTimeoutMinutes == 20, 'a valid stored idleTimeoutMinutes alongside an invalid accessMode still passes through')
 end)
 
--- 6b. Visibility levels: valid stored values pass through, invalid/missing
--- fall back to "all" (today's unfiltered behavior), each field independently.
+-- 6b. Privacy levels: valid stored values pass through, a missing field (never set) is
+-- Full access, an unrecognised value counts as Hidden completely.
 withFakeFhu({
-  loadOptions = function(defaults, scope)
-    check(defaults.privateVisibility == 'all' and defaults.livingVisibility == 'all',
-      'load() passes "all"/"all" as the Visibility defaults argument')
+  loadOptions = function()
     return { accessMode = 'read-only', idleTimeoutMinutes = 15, privateVisibility = 'exclude', livingVisibility = 'nameOnly' }
   end,
 }, function(sessionSettings)
@@ -141,19 +133,9 @@ withFakeFhu({
   loadOptions = function() return { accessMode = 'read-only', idleTimeoutMinutes = 15, privateVisibility = 'sudo', livingVisibility = 42 } end,
 }, function(sessionSettings)
   local settings = sessionSettings.load()
-  check(settings.privateVisibility == 'all', 'an invalid stored privateVisibility falls back to all')
-  check(settings.livingVisibility == 'all', 'a non-string stored livingVisibility falls back to all')
-end)
-
--- 7. save() forwards the settings and LOCAL_MACHINE scope to fhu.saveOptions.
-withFakeFhu({
-  saveOptions = function(settings, scope)
-    check(settings.accessMode == 'read-write' and settings.idleTimeoutMinutes == 60,
-      'save() forwards the given settings table to fhu.saveOptions unchanged')
-    check(scope == 'LOCAL_MACHINE', 'save() calls fhu.saveOptions with LOCAL_MACHINE scope')
-  end,
-}, function(sessionSettings)
-  sessionSettings.save({ accessMode = 'read-write', idleTimeoutMinutes = 60 })
+  check(settings.privateVisibility == 'exclude', 'an invalid stored privateVisibility counts as Hidden completely')
+  check(settings.livingVisibility == 'exclude', 'a non-string stored livingVisibility counts as Hidden completely')
+  check(settings.unreadable == true, 'an invalid stored level is reported as unreadable')
 end)
 
 -- 8. save() swallows a fhu.saveOptions error rather than propagating it (e.g. a
@@ -176,18 +158,167 @@ withFakeFhu({ loadOptions = function() return { aiClient = 'chatgpt' } end }, fu
   check(sessionSettings.load().aiClient == 'claude', 'an unknown aiClient falls back to claude')
 end)
 
--- 10. saveAiClient keeps the other stored values and only changes aiClient.
-local saved
-withFakeFhu({
-  loadOptions = function() return { accessMode = 'read-write', idleTimeoutMinutes = 30, debugLogging = true,
-    privateVisibility = 'exclude', livingVisibility = 'nameOnly', aiClient = 'claude' } end,
-  saveOptions = function(settings) saved = settings end,
-}, function(sessionSettings)
-  sessionSettings.saveAiClient('other')
+-- Per-scope fake: stores[scope] is the saved record (nil = no file), or the string
+-- 'raise' to simulate an unreadable file. saves[scope] captures what save() wrote.
+local function scopedFhu(stores, saves)
+  return {
+    loadOptions = function(defaults, scope)
+      local stored = stores[scope]
+      if stored == 'raise' then error('simulated unreadable settings file') end
+      if stored == nil then return defaults end
+      local copy = {}
+      for k, v in pairs(stored) do copy[k] = v end
+      return copy
+    end,
+    saveOptions = function(settings, scope)
+      if saves then
+        if saves.fail and saves.fail[scope] then error('simulated write failure') end
+        saves[scope] = settings
+      end
+    end,
+  }
+end
+
+-- 11. Privacy levels come from the project's own record, not the machine-wide one.
+withFakeFhu(scopedFhu({
+  CURRENT_PROJECT = { privateVisibility = 'exclude', livingVisibility = 'nameOnly' },
+  LOCAL_MACHINE = { privateVisibility = 'all', livingVisibility = 'all' },
+}), function(sessionSettings)
+  local settings = sessionSettings.load()
+  check(settings.privateVisibility == 'exclude' and settings.livingVisibility == 'nameOnly',
+    'Privacy levels are read from the project record, ignoring the machine-wide one')
 end)
-check(saved and saved.aiClient == 'other' and saved.accessMode == 'read-write' and saved.idleTimeoutMinutes == 30
-  and saved.debugLogging == true and saved.privateVisibility == 'exclude' and saved.livingVisibility == 'nameOnly',
-  'saveAiClient changes only aiClient')
+
+-- 12. A project with no record of its own falls back to the machine-wide record (#223
+-- migration), for Privacy levels, Access mode and Debug logging.
+withFakeFhu(scopedFhu({
+  LOCAL_MACHINE = { accessMode = 'read-write', debugLogging = true, privateVisibility = 'exclude', livingVisibility = 'nameOnly' },
+}), function(sessionSettings)
+  local settings = sessionSettings.load()
+  check(settings.privateVisibility == 'exclude' and settings.livingVisibility == 'nameOnly'
+    and settings.accessMode == 'read-write' and settings.debugLogging == true,
+    'a project with no record uses the machine-wide record\'s values')
+  check(settings.unreadable == false, 'a readable fallback is not reported as unreadable')
+end)
+
+-- 13. A project record wins for Access mode and Debug logging too.
+withFakeFhu(scopedFhu({
+  CURRENT_PROJECT = { accessMode = 'read-only', debugLogging = false, privateVisibility = 'all', livingVisibility = 'all' },
+  LOCAL_MACHINE = { accessMode = 'read-write', debugLogging = true },
+}), function(sessionSettings)
+  local settings = sessionSettings.load()
+  check(settings.accessMode == 'read-only' and settings.debugLogging == false,
+    'Access mode and Debug logging are read from the project record')
+end)
+
+-- 14. Idle timeout and AI client always come from the machine record.
+withFakeFhu(scopedFhu({
+  CURRENT_PROJECT = { idleTimeoutMinutes = 90, aiClient = 'claude', privateVisibility = 'all' },
+  LOCAL_MACHINE = { idleTimeoutMinutes = 30, aiClient = 'other' },
+}), function(sessionSettings)
+  local settings = sessionSettings.load()
+  check(settings.idleTimeoutMinutes == 30 and settings.aiClient == 'other',
+    'idle timeout and AI client are read from the machine record')
+end)
+
+-- 15. No records anywhere: first run, Full access.
+withFakeFhu(scopedFhu({}), function(sessionSettings)
+  local settings = sessionSettings.load()
+  check(settings.privateVisibility == 'all' and settings.livingVisibility == 'all' and settings.unreadable == false,
+    'with no records at all, both levels are Full access')
+end)
+
+-- 16. An unreadable project record: both levels Hidden completely, reported.
+withFakeFhu(scopedFhu({
+  CURRENT_PROJECT = 'raise',
+  LOCAL_MACHINE = { privateVisibility = 'all', livingVisibility = 'all' },
+}), function(sessionSettings)
+  local settings = sessionSettings.load()
+  check(settings.privateVisibility == 'exclude' and settings.livingVisibility == 'exclude' and settings.unreadable == true,
+    'an unreadable project record makes both levels Hidden completely')
+end)
+
+-- 17. No project record and an unreadable machine record: Hidden completely too.
+withFakeFhu(scopedFhu({ LOCAL_MACHINE = 'raise' }), function(sessionSettings)
+  local settings = sessionSettings.load()
+  check(settings.privateVisibility == 'exclude' and settings.livingVisibility == 'exclude' and settings.unreadable == true,
+    'an unreadable fallback record makes both levels Hidden completely')
+end)
+
+-- 18. save() splits the settings: per-project fields to the project record, idle timeout
+-- and AI client to the machine record. Returns true when the project record was written.
+local current = { accessMode = 'read-write', idleTimeoutMinutes = 60, debugLogging = true,
+  privateVisibility = 'exclude', livingVisibility = 'nameOnly', aiClient = 'other' }
+local saves = {}
+withFakeFhu(scopedFhu({}, saves), function(sessionSettings)
+  check(sessionSettings.save(current) == true, 'save() returns true when the project record is written')
+end)
+local p, m = saves.CURRENT_PROJECT or {}, saves.LOCAL_MACHINE or {}
+check(p.accessMode == 'read-write' and p.debugLogging == true and p.privateVisibility == 'exclude'
+  and p.livingVisibility == 'nameOnly', 'save() writes Privacy levels, Access mode and Debug logging to the project record')
+check(p.idleTimeoutMinutes == nil and p.aiClient == nil, 'save() keeps idle timeout and AI client out of the project record')
+check(m.idleTimeoutMinutes == 60 and m.aiClient == 'other', 'save() writes idle timeout and AI client to the machine record')
+check(m.privateVisibility == nil and m.livingVisibility == nil and m.accessMode == nil and m.debugLogging == nil,
+  'save() never writes this project\'s Privacy levels to the machine record')
+
+-- 19. The machine record's pre-#223 fields stay frozen, so other projects' fallback holds.
+saves = {}
+withFakeFhu(scopedFhu({ LOCAL_MACHINE = { privateVisibility = 'exclude', livingVisibility = 'exclude',
+  accessMode = 'read-only', debugLogging = false, idleTimeoutMinutes = 15 } }, saves), function(sessionSettings)
+  sessionSettings.save(current)
+end)
+m = saves.LOCAL_MACHINE or {}
+check(m.privateVisibility == 'exclude' and m.livingVisibility == 'exclude' and m.accessMode == 'read-only'
+  and m.debugLogging == false and m.idleTimeoutMinutes == 60,
+  'save() keeps the machine record\'s old per-project fields unchanged')
+
+-- 20. Machine record unreadable at save time: a project with no record of its own that later
+-- falls back to the rewritten record still gets Hidden completely, and is told why.
+saves = {}
+withFakeFhu(scopedFhu({ LOCAL_MACHINE = 'raise' }, saves), function(sessionSettings)
+  sessionSettings.save(current)
+end)
+check(saves.LOCAL_MACHINE and saves.LOCAL_MACHINE.aiClient == 'other', 'an unreadable machine record is rewritten with the machine fields')
+withFakeFhu(scopedFhu({ LOCAL_MACHINE = saves.LOCAL_MACHINE or {} }), function(sessionSettings)
+  local settings = sessionSettings.load()
+  check(settings.privateVisibility == 'exclude' and settings.livingVisibility == 'exclude' and settings.unreadable == true,
+    'a fallback rewritten from an unreadable record still loads as Hidden completely, reported as unreadable')
+end)
+
+-- 21. Project write fails: save() returns false; the machine record is still written.
+saves = { fail = { CURRENT_PROJECT = true } }
+withFakeFhu(scopedFhu({}, saves), function(sessionSettings)
+  check(sessionSettings.save(current) == false, 'save() returns false when the project record can\'t be written')
+end)
+check(saves.LOCAL_MACHINE and saves.LOCAL_MACHINE.aiClient == 'other', 'a failed project write still saves the machine record')
+
+-- 22. Machine write fails: swallowed; save() still reports the project write.
+saves = { fail = { LOCAL_MACHINE = true } }
+withFakeFhu(scopedFhu({}, saves), function(sessionSettings)
+  check(sessionSettings.save(current) == true, 'a failed machine write is swallowed')
+end)
+
+-- 23. GEDCOM mode (no project): the project record is never read; the machine record's
+-- fallback copies are used.
+withFakeFhu(scopedFhu({
+  CURRENT_PROJECT = 'raise',
+  LOCAL_MACHINE = { privateVisibility = 'nameOnly', livingVisibility = 'exclude', accessMode = 'read-write' },
+}), function(sessionSettings)
+  local settings = sessionSettings.load(true)
+  check(settings.privateVisibility == 'nameOnly' and settings.livingVisibility == 'exclude'
+    and settings.accessMode == 'read-write' and settings.unreadable == false,
+    'in GEDCOM mode, load() uses the machine record\'s copies and never reads a project record')
+end)
+
+-- 24. GEDCOM mode: save() writes no project record and leaves the machine copies alone.
+saves = {}
+withFakeFhu(scopedFhu({ LOCAL_MACHINE = { privateVisibility = 'all', livingVisibility = 'all' } }, saves), function(sessionSettings)
+  check(sessionSettings.save(current, true) == true, 'in GEDCOM mode, save() reports success')
+end)
+m = saves.LOCAL_MACHINE or {}
+check(saves.CURRENT_PROJECT == nil, 'in GEDCOM mode, save() writes no project record')
+check(m.privateVisibility == 'all' and m.livingVisibility == 'all' and m.aiClient == 'other' and m.idleTimeoutMinutes == 60,
+  'in GEDCOM mode, save() writes only idle timeout and AI client to the machine record')
 
 if failures > 0 then
   print(string.format('\n%d assertion(s) failed', failures))
