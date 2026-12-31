@@ -820,6 +820,75 @@ do
 end
 
 do
+  -- A witness (_SHAR) on a visible person's Fact pointing at an Excluded Individual: the
+  -- entry's own value is the witness's display text, so it must go too, not just link.text.
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "exclude" })
+  local child = newIndi("Alex Visible", "Male")
+  local witness = newIndi("Blair Quenbyvale", "Male")
+  addFlag(witness, "__LIVING")
+  local birt = { tag = "BIRT", children = {}, parent = child }
+  table.insert(child.children, birt)
+  local shar = addLinkChild(birt, "_SHAR", witness)
+  shar.display = "Witness: Blair Quenbyvale"
+  addTextChild(shar, "ROLE", "Informant")
+  addTextChild(shar, "NOTE2", "Blair Quenbyvale signed the register")
+
+  local details = familyHelper.getAllDetails(ptrFor(child))
+  local birtNode
+  for _, c in ipairs(details.children) do
+    if c.tag == "BIRT" then birtNode = c end
+  end
+  local sharNode = birtNode and birtNode.children and birtNode.children[1]
+  check(sharNode ~= nil and sharNode.tag == "_SHAR" and sharNode.link.redacted == true,
+    'a witness link to an Excluded Individual keeps its redacted link descriptor')
+  check(sharNode.value == nil and sharNode.redacted == true,
+    'the witness entry itself is flagged redacted and carries no value (the display text names the witness)')
+  check(sharNode.children == nil,
+    'a redacted witness entry carries no children (ROLE/notes under it describe the hidden person)')
+  local function anyText(node)
+    if type(node.value) == "string" and node.value:find("Quenbyvale", 1, true) then return true end
+    for _, c in ipairs(node.children or {}) do if anyText(c) then return true end end
+    return false
+  end
+  check(not anyText(details), 'the Excluded witness\'s surname appears nowhere in the visible person\'s getAllDetails tree')
+
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
+  local fullShar = familyHelper.getAllDetails(ptrFor(child)).children[3].children[1]
+  check(fullShar.value == "Witness: Blair Quenbyvale" and fullShar.redacted == nil and fullShar.link.text == "Blair Quenbyvale"
+      and #fullShar.children == 2,
+    'Full access still shows the witness entry, its link and its children')
+end
+
+do
+  -- A visible child's FAMC link to a Family with an Excluded spouse: the Family's display text
+  -- names the spouses, so link.text and the entry's value are withheld; the id stays usable.
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "exclude" })
+  local dad = newIndi("Hidden Dad", "Male")
+  addFlag(dad, "__LIVING")
+  local kid = newIndi("Shown Kid", "Female")
+  local fam = newFamily(dad, nil, { kid })
+  fam.display = "Hidden Dad & (unknown)"
+  local famcNode
+  for _, c in ipairs(kid.children) do
+    if c.tag == "FAMC" then c.display = fam.display end
+  end
+  for _, c in ipairs(familyHelper.getAllDetails(ptrFor(kid)).children) do
+    if c.tag == "FAMC" then famcNode = c end
+  end
+  check(famcNode ~= nil and famcNode.link.qualifiedId ~= nil and famcNode.link.text == nil and famcNode.link.textRedacted == true,
+    'a link to a Family with an Excluded spouse keeps its id but withholds the display text')
+  check(famcNode.value == nil and famcNode.redacted == true,
+    'the FAMC entry\'s own value (the Family display text) is withheld too')
+
+  familyHelper.setPrivacySettings({ privateVisibility = "all", livingVisibility = "all" })
+  for _, c in ipairs(familyHelper.getAllDetails(ptrFor(kid)).children) do
+    if c.tag == "FAMC" then famcNode = c end
+  end
+  check(famcNode.link.text == "Hidden Dad & (unknown)" and famcNode.value == "Hidden Dad & (unknown)" and famcNode.redacted == nil,
+    'Full access shows the Family link text and value')
+end
+
+do
   -- A pointer on a child item of an Excluded Individual is gated like the Individual itself.
   familyHelper.setPrivacySettings({ privateVisibility = "exclude", livingVisibility = "all" })
   local excluded = newIndi("Hidden Child Plugin", "Female")

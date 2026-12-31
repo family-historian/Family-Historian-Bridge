@@ -593,6 +593,18 @@ function M.getDescendants(indiPtr, maxGenerations, dnaLine)
   return results
 end
 
+local function hasExcludedSpouse(fam)
+  for _, spouseTag in ipairs({ "HUSB", "WIFE" }) do
+    local spouse = fhNewItemPtr()
+    spouse:MoveTo(fam, "~." .. spouseTag)
+    local target = spouse:IsNotNull() and fhGetValueAsLink(spouse)
+    if target and target:IsNotNull() and recordVisibility(target) == "exclude" then
+      return true
+    end
+  end
+  return false
+end
+
 -- Resolves a link-classed item to a plain descriptor of the record it points to (never
 -- the raw pointer). Deliberately doesn't recurse into the target's own fields -- unlike
 -- describeItem's recursion into an item's children, following a link back out could walk
@@ -609,12 +621,19 @@ local function linkDescriptor(ptr)
   if recordVisibility(target) == "exclude" then
     return { redacted = true, tag = fhGetTag(target), note = REDACTED_NOTE }
   end
-  return {
+  local descriptor = {
     tag = fhGetTag(target),
     id = fhGetRecordId(target),
     qualifiedId = fhGetQualifiedRecordId(target),
-    text = fhGetDisplayText(target),
   }
+  -- A Family's display text names its spouses, so it is withheld when either is Excluded.
+  if descriptor.tag == "FAM" and hasExcludedSpouse(target) then
+    descriptor.textRedacted = true
+    descriptor.note = REDACTED_NOTE
+  else
+    descriptor.text = fhGetDisplayText(target)
+  end
+  return descriptor
 end
 
 -- True while the Session restricts the Private level (anything below Full access).
@@ -642,7 +661,9 @@ function M.visiblePlainText(rt)
 end
 
 -- Recursively describes one item and its children as a plain tree: { tag, id/qualifiedId
--- (record items only), value, link (link-classed items only), children }.
+-- (record items only), value, link (link-classed items only), children }. A link item whose
+-- target text is withheld (see linkDescriptor) gets redacted = true and no value; one to an
+-- Excluded Individual also loses its children.
 --
 -- .value uses fhGetDisplayText(ptr, "~", "min") for most value types, except:
 --   - richtext: fhGetItemText/fhGetValueAsText/fhGetDisplayText all return raw FTF markup
@@ -673,6 +694,14 @@ local function describeItem(ptr)
     end
     if valueType == "link" then
       node.link = linkDescriptor(ptr)
+      -- A link item's display text is the target's (e.g. "Witness: <name>"), so it is
+      -- withheld whenever the descriptor withholds the target's text.
+      if node.link and (node.link.redacted or node.link.textRedacted) then
+        node.value = nil
+        node.redacted = true
+        -- Children of a link to an Excluded person (a witness's ROLE, notes) describe them.
+        if node.link.redacted then return node end
+      end
     end
   end
 
