@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.9.0-beta.5
+
 ### Fixed
 
 - `fhBridge.getAllDetails` (and `getFactsByTag`) no longer show a person hidden completely by Privacy settings through a link's own text: a witness entry linking to them is marked `redacted` with no value or sub-fields, and a link to a family with such a spouse keeps its id but drops the family's name text. (#226)
